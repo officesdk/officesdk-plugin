@@ -67,7 +67,7 @@ export class DocumentController {
     this.request = { loaded, failed };
     this.controller = new AbortController();
     const { signal } = this.controller;
-    this.set({ mode, dirty: false, diverged: false, loading: true, ready: false, error: undefined, errorCode:undefined, diskSaveConfirmed:false, autoSaving:false, engine: undefined, reconnecting, url: previousUrl, fallback: undefined, handEdited: undefined, autosaveFailed: undefined, modeBlocked: undefined, history: undefined,
+    this.set({ mode, dirty: false, diverged: false, loading: true, ready: false, error: undefined, errorCode:undefined, plannedSlides:undefined, diskSaveConfirmed:false, autoSaving:false, engine: undefined, reconnecting, url: previousUrl, fallback: undefined, handEdited: undefined, autosaveFailed: undefined, modeBlocked: undefined, history: undefined,
       saveState: undefined, saveFailed: undefined, saveFailedSeen: undefined, authorizePrompt: undefined, pendingOpen: undefined, changeAnchors:undefined });
     this.scheduler.clearTimeout(this.savedTick);
     // The mode a retry or reopen returns to; a preview is only ever a fallback from it.
@@ -121,9 +121,10 @@ export class DocumentController {
       if (lease.slideProgress) {
         url.searchParams.set('generation', 'ppt-template');
         url.searchParams.set('slideProgress', JSON.stringify(lease.slideProgress));
+        if (lease.slidePlan) url.searchParams.set('slidePlan', JSON.stringify(lease.slidePlan));
       }
       // A parked session comes back in edit mode with its unsaved changes, whatever mode was asked for.
-      this.set({ url: url.href, capabilities: lease.capabilities, format: lease.format, mode: lease.mode ?? mode, dirty: lease.unsaved === true, saveNeedsApproval: lease.saveNeedsApproval === true || undefined,
+      this.set({ url: url.href, plannedSlides: lease.slidePlan?.slideCount, capabilities: lease.capabilities, format: lease.format, mode: lease.mode ?? mode, dirty: lease.unsaved === true, saveNeedsApproval: lease.saveNeedsApproval === true || undefined,
         backend: lease.backend, diskChanged: lease.diskChanged === true || undefined, overwritePrompt: undefined,
         // PPT's toolbar undo/redo stay in place, unavailable, until the new frame announces its history.
         history: lease.backend === 'kit' && lease.format === 'pptx' ? { canUndo: false, canRedo: false } : undefined,

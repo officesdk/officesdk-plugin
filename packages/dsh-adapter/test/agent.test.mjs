@@ -363,7 +363,7 @@ test('tools: model-facing tools call the service with the agent Session; save as
   };
   const approval = { request: async request => { asked.push(request); return 'allowed-once'; } };
   applyTools({ tools: { register: tool => tools.set(tool.name, tool) }, shimoPreview: service, get: name => name === 'approval' ? approval : undefined });
-  assert.deepEqual([...tools.keys()], ['presentation_create', 'presentation_suggest_styles', 'presentation_read', 'presentation_edit', 'presentation_undo', 'presentation_save', 'document_create', 'document_read', 'document_edit', 'document_finish_project_table', 'document_finish_meeting_table', 'document_finish_proposal_table', 'document_save', 'spreadsheet_create', 'spreadsheet_read', 'spreadsheet_edit', 'spreadsheet_save', 'selection_rewrite']);
+  assert.deepEqual([...tools.keys()], ['presentation_plan', 'presentation_create', 'presentation_suggest_styles', 'presentation_read', 'presentation_edit', 'presentation_undo', 'presentation_save', 'document_create', 'document_read', 'document_edit', 'document_finish_project_table', 'document_finish_meeting_table', 'document_finish_proposal_table', 'document_save', 'spreadsheet_create', 'spreadsheet_read', 'spreadsheet_edit', 'spreadsheet_save', 'selection_rewrite']);
   const exec = { agent: { session: { id: 's9' } }, name: 'presentation_save', callId: 'c1', signal: new AbortController().signal };
   assert.deepEqual(await tools.get('presentation_read').execute({ path: 'a.pptx' }, exec), { deck: {} });
   await assert.rejects(tools.get('presentation_edit').execute({ path: 'a.pptx', summary: 'x', operations: [] }, exec), /invalid-edit: Operation 1: bad/);

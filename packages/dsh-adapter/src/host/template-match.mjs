@@ -3,11 +3,10 @@ const wordIntents = {
   'meeting-minutes': ['会议纪要','会议记录','例会纪要','例会记录','meeting minutes','meeting notes','会后纪要','会后整理','整理会议决定'],
   'weekly-report': ['工作周报','个人周报','工作日报','周报','日报','weekly report','weekly update','daily report'],
   'product-requirements': ['产品需求文档','产品需求','需求说明','功能需求','需求文档','product requirements','prd'],
-  'project-plan': ['项目计划','项目排期','里程碑计划','实施计划','project plan','project schedule','milestone plan'],
+  'project-plan': ['项目计划','项目计划书','项目排期','里程碑计划','实施计划','project plan','project schedule','milestone plan'],
   'project-proposal': ['项目建议书','立项建议','立项申请','项目提案','立项建议书','project proposal','business case'],
   'formal-letter': ['正式信函','商务信函','邀请函','致函','formal letter','business letter'],
-  gongwen: ['公文','红头','通报','请示','official notice','notice','通知','official document'],
-  blank: ['空白文档','空白页','blank document'],
+  gongwen: ['公文','公文版式','红头','红头公文','通报','请示','下发通知','正式公文通知','机关通知','official notice','official document'],
 };
 const pptIntents = {
   'slide-002':['季度复盘','季度总结','工作总结','经营分析','工作汇报','团队汇报','经营汇报','业绩汇报','进度汇报','季度汇报','team performance','quarterly results','季度业绩','年终总结','quarterly review','business review','team update','work report','retrospective'],
@@ -28,13 +27,35 @@ function bestMatch(text, entries) {
   }
   return best;
 }
-function byPurpose(intent, path, entries) {
-  return bestMatch(intent, entries) ?? bestMatch(String(path).split(/[\\/]/).pop()?.replace(/\.[^.]+$/,''), entries);
+// A conversion request can name the genre twice: once for the source and once for the output.
+function targetPurpose(intent, path) {
+  const filename = String(path ?? '').split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+  const purpose = normalize(intent) || normalize(filename);
+  return purpose.split(/(?:改写|整理|改编|转换|做)(?:成|为)|\binto\s+|[,，]\s*(?=(?:请|帮我)?(?:起草|生成|写|撰写|整理成))/u).at(-1).trim();
 }
 export function wordTemplate(intent, path, ids) {
-  return byPurpose(intent, path, Object.entries(wordIntents).filter(([id]) => ids.includes(id))) ?? (ids.includes('blank') ? 'blank' : 'gongwen');
+  // The agent selects a template from the full conversation. Older callers can
+  // supply a purpose or just a filename. Only infer a specialized genre where the
+  // wording identifies it as the output, never from a mention inside the topic.
+  const target = targetPurpose(intent, path);
+  // A negated style is a constraint, never a requested layout.
+  const positive = target.replace(/(?:不要|不用|无需|不采用|不使用|without|do not use)[^，,。.;；]*/gu, '');
+  const entries = Object.entries(wordIntents).filter(([id]) => ids.includes(id));
+  // A short purpose such as "会议纪要，列明负责人" names the genre before its
+  // requirements; "介绍会议纪要怎么写" names it only in the subject matter.
+  const [head] = positive.split(/(?:用来|用于|介绍|讲解|解读|关于|\s+(?:about|explaining|on the topic of)\s+|[：:,，])/u);
+  const headText = head.trim();
+  const targetText = positive.trim().replace(/[。.!！]+$/u, '');
+  for (const [id, terms] of entries) {
+    for (const term of terms) {
+      const label = normalize(term);
+      if (headText === label || headText.endsWith(' ' + label)) return id;
+      if (!/^[a-z]/u.test(label) && (headText.endsWith(label) || targetText.endsWith('的' + label))) return id;
+    }
+  }
+  return 'blank';
 }
 export function pptTemplate(intent, path, packs, count) {
   const entries = packs.filter(pack => !count || !pack.count || count === pack.count).map(({id, terms})=>[id,[...(pptIntents[id] ?? []),...terms]]);
-  return byPurpose(intent, path, entries);
+  return bestMatch(targetPurpose(intent, path), entries);
 }

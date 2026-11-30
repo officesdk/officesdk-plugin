@@ -9,7 +9,7 @@
     "scenarios": {"zh": ["公司介绍", "业务汇报", "产品方案", "数据分析"], "en": ["Company profile", "Business review", "Product proposal", "Data report"]},
     "requires": {
       "photos": {"slots": 7, "required": 1, "per_slide_max": 3},
-      "note": {"zh": "照片可选，只有图像陈述页需要一张；缺图时自动生成配图", "en": "Photos are optional; only the image-statement page needs one. Missing photos are filled with generated art."}
+      "note": {"zh": "一般插图优先生图，实拍照片从可用图库中选择。", "en": "Generate illustrations when available and use photo libraries for real photographs."}
     },
     "thumb": "thumb.png",
     "previews": ["preview-3.png", "preview-4.png", "preview-8.png"],
@@ -29,7 +29,6 @@
     "pt_per_px": 0.75
   },
   "default_palette": "color-1",
-  "default_deck_length": 13,
   "fonts": {
     "cjk": "Noto Sans SC",
     "latin": "Poppins",

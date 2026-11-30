@@ -64,7 +64,7 @@ function applyFormat(paragraph, format = {}) {
  * reads the paragraph count before and after and inserts (or removes) that many keys where it acted, so numbers from
  * the read keep naming the same paragraphs. `tableOrder` does the same for tables.
  */
-export async function runDocxSteps(Word, steps, doc, { signal, onStep = () => {}, onDone = () => {}, onSelect = async () => {}, onWrite = () => {}, onFinish = () => {}, chunk = text => [text], tracks = 3, wait = () => Promise.resolve(), pause = 0, writingPause = 0, track = {}, projectCreation = false, templateCreation = false, meetingCreation = false, proposalCreation = false } = {}) {
+export async function runDocxSteps(Word, steps, doc, { signal, writerImages, onStep = () => {}, onDone = () => {}, onSelect = async () => {}, onWrite = () => {}, onFinish = () => {}, chunk = text => [text], tracks = 3, wait = () => Promise.resolve(), pause = 0, writingPause = 0, track = {}, projectCreation = false, templateCreation = false, meetingCreation = false, proposalCreation = false } = {}) {
   const order = doc.paragraphs.map((_, number) => `#${number}`);
   const tableOrder = doc.tables.map((_, number) => `#${number}`);
   const texts = new Map(doc.paragraphs.map((paragraph, number) => [`#${number}`, paragraph.text]));
@@ -336,6 +336,20 @@ export async function runDocxSteps(Word, steps, doc, { signal, onStep = () => {}
         focus = { index: at, text: step.text, tone: 'edit' };
         break;
       }
+      case 'addImage': {
+        const at = indexOf(step.target);
+        await writerImages.insert(step, signal, displayBase64 => Word.run(async ctx => {
+          const paragraph = (await load(ctx))[at];
+          paragraph?.load('text');
+          await ctx.sync();
+          if (!paragraph || paragraph.text !== texts.get(order[at])) throw agentError('source-changed', 'The target paragraph changed. Read it again before inserting the picture.');
+          signal?.throwIfAborted();
+          paragraph.getRange('End').insertInlinePictureFromBase64(displayBase64, 'End');
+          await ctx.sync();
+        }));
+        focus = { index: at, text: texts.get(order[at]), tone: 'add' };
+        break;
+      }
       case 'formatParagraph': {
         const at = indexOf(step.target);
         if (step.style) { await style(at, step.style); track.partial = number; }
@@ -434,7 +448,7 @@ export function refsNow(track) {
   return out;
 }
 
-export function createKitDocumentAgent({ editor, document, animate = () => true, locale = 'zh', wait = ms => new Promise(resolve => setTimeout(resolve, ms)), pauseMs = 120, enabled = DOCX_OPS }) {
+export function createKitDocumentAgent({ editor, document, writerImages, animate = () => true, locale = 'zh', wait = ms => new Promise(resolve => setTimeout(resolve, ms)), pauseMs = 120, enabled = DOCX_OPS }) {
   const Word = () => editor.api.writer.Word;
   const reads = createDocxReadHistory();
   const labels = DOC_LABELS[locale] ?? DOC_LABELS.zh;
@@ -628,7 +642,7 @@ export function createKitDocumentAgent({ editor, document, animate = () => true,
           return parts.filter((part,i)=>i===parts.length-1 || Array.from(part).length>=count);
         };
         const outcome = await runDocxSteps(word, steps, doc, {
-          signal, wait, pause:moving ? pauseMs : 0, writingPause:moving && creation.active ? pauseMs / 2 : 0, track, chunk, projectCreation: creation.active && !!tableStage?.active, templateCreation: creation.active ? templateMode : false, meetingCreation: creation.active && meetingMode, proposalCreation: creation.active && proposalMode,
+          signal, writerImages, wait, pause:moving ? pauseMs : 0, writingPause:moving && creation.active ? pauseMs / 2 : 0, track, chunk, projectCreation: creation.active && !!tableStage?.active, templateCreation: creation.active ? templateMode : false, meetingCreation: creation.active && meetingMode, proposalCreation: creation.active && proposalMode,
           onSelect: async (number, target, step, currentTexts) => {
             if (selectionWork) return;
             overlay.say(labels.step(number + 1, total));

@@ -1,6 +1,7 @@
 import { createFrameChannel, quietModals, serveAgent } from './frame.mjs';
 
 export { quietModals };
+import { createWriterImages } from './kit-writer-images.mjs';
 import { installSheetMediaBridge, sheetMediaReference } from './kit-sheet-assets.mjs';
 import { createSelectionFeature, createSelectionUi } from './selection-ui.mjs';
 import { installEditorChrome } from './editor-chrome.mjs';
@@ -162,10 +163,11 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     // The editor only reads resources under `assets.baseUrl`, so each reference becomes one path segment there.
     // The editor's asset proxy resolves every URL the SDK requests, including one it already resolved and
     // extended (Sheet adds `?sm_xform=` for thumbnails): a URL under this view's media/ stays as it is.
+    let writerImages;
     const mediaBase = new URL('media/', base);
     const mediaUrl = reference => {
       if (typeof reference === 'string' && reference.startsWith(mediaBase.href)) return reference;
-      const kitReference = meta.suite === 'sheet' ? sheetMediaReference(reference) ?? reference : reference;
+      const kitReference = meta.suite === 'sheet' ? sheetMediaReference(reference) ?? reference : writerImages?.resolve(reference) ?? reference;
       return new URL(encodeURIComponent(kitReference), mediaBase).href;
     };
 
@@ -181,7 +183,9 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     };
     const attachmentStore = {
       async store({ bucket, name, mime, file, signal }) {
-        const extension = /\.([a-z0-9]{1,8})$/i.exec(name ?? '')?.[1]?.toLowerCase();
+        const suffix = /\.([a-z0-9]{1,8})$/i.exec(name ?? '')?.[1]?.toLowerCase();
+        // Kit's DOCX exporter registers JPEG content types under .jpeg.
+        const extension = meta.suite === 'document' && bucket === 'images' && suffix === 'jpg' ? 'jpeg' : suffix;
         if (!extension) throw new Error('This file type cannot be inserted.');
         const kind = attachmentKind(editorModule, meta.suite, bucket, mime);
         const response = await call(fetchImpl, new URL(`media?extension=${extension}${kind ? `&kind=${kind}` : ''}`, base), { method: 'POST', body: await file.arrayBuffer(), signal, headers: { 'content-type': 'application/octet-stream' } });
@@ -312,6 +316,11 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     }
 
     async function mount() {
+      const images = meta.suite === 'document' && meta.mode === 'edit' ? createWriterImages(attachmentStore, async () => {
+        await queue.idle();
+        if (queue.stopped || rebuilding || writerImages !== images) throw new PageError('stage-failed', 'The picture did not reach the document service.');
+      }) : undefined;
+      writerImages = images;
       const created = await createEditor(root, displayMode, meta.mode === 'edit');
       // Whether a change is the user's is decided when the editor makes it, not when the Host accepts it.
       created.on('change', change => {
@@ -321,7 +330,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         const inert = !acted;
         const manual = !applying && !inert;
         if (manual) agent?.handOff?.();
-        queue.push(change, { manual, ...(inert && { inert: true }) });
+        queue.push(images ? images.change(change) : change, { manual, ...(inert && { inert: true }) });
       });
       // A fault while the editor is still mounting fails the mount itself (start() rejects); only a mounted editor rebuilds.
       created.on('transferFault', () => { if (editor === created) void rebuild(new PageError('unavailable', 'A change could not be delivered.', { rebuild: true })); });
@@ -331,6 +340,8 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       if (meta.mode === 'edit' && window.MutationObserver) {
         chrome?.dispose();
         chrome = installEditorChrome({ root, window, document, suite: meta.suite, locale, signal: lifetime.signal, onWebsite:()=>channel.notify('open-website'), onGeometry:()=>selection?.layoutChanged(), onStatusInset: dockBottom => channel.notify('document-ui', { dockBottom }) });
+        // Starting a slide plan locks pointer input. Finish restoring the native ribbon first.
+        if (meta.suite === 'presentation') await chrome.ready;
       }
       if (meta.suite === 'document') {
         // Limit the font correction to our meeting template; it survives opening an already saved file.
@@ -344,7 +355,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         void fitWholeWriterPage(document);
       }
       watchHistory();
-      agent = createAgent?.({ editor, document, channel, view: base, locale });
+      agent = createAgent?.({ editor, document, channel, view: base, locale, writerImages: images });
       if (meta.mode === 'edit' && document.body && agent && (meta.suite === 'presentation' || typeof agent.readSelection === 'function')) {
         selection = createSelectionFeature({ ui: createSelectionUi(document, { locale }), agent, window, document, reviews,
           allowSelection: typeof agent.readSelection === 'function', notify: (event, payload) => channel.notify(event, payload) });
@@ -418,7 +429,8 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         if (!editor) throw new PageError('no-editor', 'The editor is not ready.');
         const api = meta.suite === 'presentation' ? editor.api.presentation : meta.suite === 'document' ? editor.api.writer : undefined;
         if (!api?.exportSnapshot) throw new PageError('unsupported-operation', 'This editor has no model snapshot.');
-        return { content: await api.exportSnapshot() };
+        const content = await api.exportSnapshot();
+        return { content: writerImages?.snapshot(content) ?? content };
       },
       async inspect(args, abort) {
         if (!agent) throw new PageError('unsupported-operation', 'This editor has no AI support.');
@@ -452,7 +464,10 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
           return {ok:true};
         }
         if (args?.retryReviews) await reviews?.flush();
-        if (typeof args?.focusMode === 'boolean') chrome?.focusMode(args.focusMode);
+        if (typeof args?.focusMode === 'boolean') {
+          if (meta.suite === 'presentation') await commit(undefined, () => chrome?.focusMode(args.focusMode));
+          else chrome?.focusMode(args.focusMode);
+        }
         return selection?.hydrate(args) ?? { ok: false };
       },
       changeDetail: async (args, abort) => {
@@ -528,7 +543,15 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       root.style.visibility = '';
     }
     if (preparingPresentation) await agent.beginExistingTemplate();
-    if (initiallyBlankDeck) { await agent.beginExistingTemplate(JSON.parse(params.get('slideProgress') || '{}')); root.style.visibility = ''; }
+    if (initiallyBlankDeck) {
+      const plan = JSON.parse(params.get('slidePlan') || 'null');
+      if (plan && !(await agent.inspect()).slides.length) {
+        await agent.apply({prepareSlideCount: plan.slideCount, slideLayouts: plan.slideLayouts}, lifetime.signal);
+      } else {
+        await agent.beginExistingTemplate(JSON.parse(params.get('slideProgress') || '{}'));
+      }
+      root.style.visibility = '';
+    }
     channel.notify('ready', { mode: meta.mode, ...(meta.diskChanged && { diskChanged: true }) });
     // Unloading tears the editor down with the page; destroying it during pagehide only trips the SDK's own disposal.
     window.addEventListener('pagehide', () => lifetime.abort(), { once: true });

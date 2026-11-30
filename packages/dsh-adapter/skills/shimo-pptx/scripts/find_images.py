@@ -164,9 +164,9 @@ def cmd_search(a):
         print('（编号只对这次 search 有效：下一次 search 会换掉候选。先 fetch 这次要的，再搜下一批。）')
         return 0
     if len(errors) == calls:
-        print('图库都连不上（见上面的 warning），不用再换关键词：直接用 theme_art.py 生成配图。')
+        print('图库都连不上（见上面的 warning），需要实拍时改用其他真实图源；允许示意图时可用 theme_art.py。')
         return 1
-    print('没有找到可商用、可修改授权的图片：换英文、更具体或更宽泛的关键词再搜；仍没有就用 theme_art.py 生成配图。')
+    print('没有找到可商用、可修改授权的图片：换英文、更具体或更宽泛的关键词再搜；仍没有合适照片时可更换版式，允许示意图时可用 theme_art.py。')
     return 0
 
 
@@ -297,8 +297,34 @@ def cmd_fit(a):
     return 0
 
 
+def cmd_record_generated(a):
+    """Register an image actually returned by a model tool for cropping and credits."""
+    with image_module().open(a.input) as image:
+        image.verify()
+    digest = file_sha256(a.input)
+    path = os.path.join(a.dir, 'sources.json')
+    records = load(path, [])
+    if any(record.get('kind') != 'model-image' and
+           (same_file(record['file'], a.input) or digest in [record.get('sha256'), record.get('download_sha256'), *record.get('fitted_sha256', [])])
+           for record in records):
+        raise SystemExit('这张图片已有其他来源记录，请沿用原署名。')
+    record = {'file': a.input, 'kind': 'model-image', 'title': a.title, 'sha256': digest}
+    previous = next((item for item in records if same_file(item['file'], a.input)), None)
+    if previous is None:
+        records.append(record)
+    elif previous.get('sha256') == digest:
+        previous['title'] = a.title
+    else:
+        records[records.index(previous)] = record
+    save(path, records)
+    print(json.dumps(record, ensure_ascii=False))
+    return 0
+
+
 def credit_line(s):
     name = os.path.basename(s['file'])
+    if s.get('kind') == 'model-image':
+        return f"{name}：AI 生成示意图（{s['title']}）"
     if s.get('kind') == 'generated':
         return f"{name}：按主题生成的示意配图（{s.get('title') or '本地生成'}），无版权限制"
     return f"{name}：「{s.get('title')}」，作者 {s.get('creator') or '未署名'}，{s.get('license')}（{s.get('license_url') or '-'}），来源 {s.get('page')}"
@@ -334,10 +360,14 @@ def main(argv=None):
     t.add_argument('--darken', type=float, default=0.0)
     t.add_argument('--out')
     t.add_argument('--dir', default='images')
+    g = sub.add_parser('record-generated', help='登记生图工具实际返回的图片')
+    g.add_argument('--in', dest='input', required=True)
+    g.add_argument('--title', required=True)
+    g.add_argument('--dir', default='images')
     c = sub.add_parser('credits')
     c.add_argument('--dir', default='images')
     a = p.parse_args(argv)
-    return {'search': cmd_search, 'fetch': cmd_fetch, 'fit': cmd_fit, 'credits': cmd_credits}[a.cmd](a)
+    return {'search': cmd_search, 'fetch': cmd_fetch, 'fit': cmd_fit, 'record-generated': cmd_record_generated, 'credits': cmd_credits}[a.cmd](a)
 
 
 if __name__ == '__main__':

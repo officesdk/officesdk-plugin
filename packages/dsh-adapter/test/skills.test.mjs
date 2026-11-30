@@ -27,38 +27,32 @@ test('every bundled skill ships and lists with description, whenToUse and resour
     assert.ok(c.resourceBase.path.endsWith(`/skills/${c.name}`));
     assert.ok(!('metadata' in c));
   }
-  // One PPT skill with both ways to build a deck, and when the offline one applies.
   const [pptx, docx] = candidates;
   assert.match(pptx.description, /实时生成/);
   assert.match(pptx.description, /presentation_create/);
-  assert.match(pptx.description, /brand_deck\.py/);
   assert.match(pptx.description, /样式包/);
-  for (const reason of [/表格或图表/, /批量/, /presentation_create/, /脚本出稿/]) assert.match(pptx.whenToUse, reason);
   assert.match(docx.description, /^新建 Word/);
-  // 261109: Word and Excel are built live by default, red letterhead and page numbers included; a script is the fallback.
   assert.match(docx.description, /默认在右侧 OfficeSDK 编辑器里实时写/);
   assert.match(docx.description, /红头公文和页码也一样/);
-  assert.doesNotMatch(docx.whenToUse, /用户想看着写/);
+  for (const skill of candidates) assert.doesNotMatch(skill.description + skill.whenToUse, /离线|brand_deck|脚本出稿/);
 });
 
-test('261109: the docx skill writes red letterhead live and keeps the script for what the editor cannot do, saying why', () => {
-  const docx = readFileSync(join(ROOT, 'shimo-docx', 'SKILL.md'), 'utf8');
-  const live = docx.slice(0, docx.indexOf('## 离线脚本方式'));
-  assert.match(live, /`redhead`：通知、函、请示/);
-  assert.match(live, /用 `setText` 改这两段/);
-  assert.match(live, /不要因为是红头、要页码就改用离线脚本/);
-  assert.match(live, /一句话告诉用户为什么没在右侧生成/);
-  for (const reason of [/要\*\*普通表格\*\*/, /要图片/, /签发人/, /一次要出多份/]) assert.match(live, reason);
-  assert.doesNotMatch(docx, /要红头（发文机关标志、红线、发文字号、版记）/, 'red letterhead is no longer a reason to go offline');
+test('Word uses the live editor for letterhead and explains native object limitations in place', () => {
+  const skill = readFileSync(join(ROOT, 'shimo-docx', 'SKILL.md'), 'utf8');
+  assert.match(skill, /明确要求红头的公文/);
+  assert.match(skill, /用 `setText` 改这两段/);
+  assert.match(skill, /addImage 插入正文段落末尾/);
+  assert.match(skill, /专用表格工具/);
+  assert.doesNotMatch(skill, /gongwen_docx|离线脚本方式/);
 });
 
-test('skill versions follow the plugin rule (shimo-pptx 0.0.11, shimo-docx 0.0.7) and the old names are gone from the shipped skills', () => {
-  const versions = { 'shimo-pptx': '0.0.11', 'shimo-docx': '0.0.7' };
+test('skill versions follow the plugin rule (shimo-pptx 0.0.15, shimo-docx 0.0.10) and the old names are gone from the shipped skills', () => {
+  const versions = { 'shimo-pptx': '0.0.15', 'shimo-docx': '0.0.10' };
   assert.deepEqual(Object.keys(versions).toSorted(), [...SKILL_NAMES].toSorted());
   for (const name of SKILL_NAMES) assert.match(readFileSync(join(ROOT, name, 'SKILL.md'), 'utf8'), new RegExp(`\\n {2}version: ${versions[name].replaceAll('.', '\\.')}\\n`), name);
   // Plan the whole deck before page content is available.
   const pptx = readFileSync(join(ROOT, 'shimo-pptx', 'SKILL.md'), 'utf8');
-  assert.match(pptx, /确定页数后立即新建/);
+  assert.match(pptx, /用户确认页数和风格后新建/);
   assert.match(pptx, /completedSlideIds/);
   assert.match(pptx, /整批撤回/);
   assert.doesNotMatch(pptx, /一页一次调用|每页一次/);
@@ -68,7 +62,7 @@ test('skill versions follow the plugin rule (shimo-pptx 0.0.11, shimo-docx 0.0.7
   assert.match(pptx, /不要贴 `sources\.md` 全文/);
   assert.match(pptx, /标题和副标题占位符/);
   assert.match(pptx, /每行 2–6 个汉字/);
-  assert.match(pptx, /内容页的页标题只占一行/, 'two-line titles are for the large title boxes only');
+  assert.match(pptx, /按语义分行/);
   assert.match(pptx, /default 样式里城市、风景这类横图用全幅图文/, 'photo-statement is a default slot');
   assert.match(pptx, /限流/);
   assert.match(pptx, /--box 720x354\.6/);
@@ -82,10 +76,30 @@ test('skill versions follow the plugin rule (shimo-pptx 0.0.11, shimo-docx 0.0.7
   for (const tool of ['document_create', 'document_edit', 'document_read', 'document_save']) assert.match(docx, new RegExp(tool));
   assert.match(docx, /没有回滚/);
   assert.match(docx, /不要说已回滚或已撤销/);
-  assert.match(docx, /## 离线脚本方式/, 'the offline way stays');
+  assert.doesNotMatch(pptx, /brand_deck\.py|改用离线/);
   const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)]);
   for (const file of files(ROOT).filter(file => /\.(md|json|py)$/.test(file) && !file.endsWith('CHANGELOG.md'))) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), /dsh-(pptx|docx)-(style|live)/, file);
+  }
+});
+
+test('both authoring skills describe image routing and content-led layout choices', () => {
+  const doc = readFileSync(join(ROOT, 'shimo-docx/SKILL.md'), 'utf8');
+  const ppt = readFileSync(join(ROOT, 'shimo-pptx/SKILL.md'), 'utf8');
+  assert.match(doc, /普通 A4（`blank`）/);
+  assert.doesNotMatch(doc, /gongwen`（默认）|普通 A4」= `basic`/);
+  assert.match(ppt, /未指定时让内容决定页数/);
+  const ref = 'references/style.md';
+  assert.ok(ppt.includes(ref));
+  const rules = readFileSync(join(ROOT, 'shimo-pptx', ref), 'utf8');
+  for (const principle of ['阅读任务', '字形', '安全区', '等量左右内边距', '统计口径', '等比裁切', '品牌', '逐页核对']) assert.ok(rules.includes(principle), principle);
+  assert.doesNotMatch(ppt, /默认 ?(?:8|13) 页/);
+  for (const skill of [doc, ppt]) {
+    assert.match(skill, /生图失败|生成失败|调用失败/);
+    assert.match(skill, /真实来源/);
+    const { fields } = parseSkill(skill);
+    assert.match(fields.description, /模型原生生图，缺少原生能力时网上找图/);
+    assert.match(fields.whenToUse, /只有用户点名某个外部生图服务时才调用该服务/);
   }
 });
 
@@ -151,9 +165,9 @@ test('the package ships the skills sub-plugin and its files', () => {
   for (const lang of ['zh', 'en']) assert.ok(JSON.parse(readFileSync(new URL(`../locale/skills/${lang}.json`, import.meta.url), 'utf8')).meta.title);
 });
 
-test('shimo-pptx picks a style in three layers: named, else the workspace default (no style passed), else it recommends 2–4 through the tool; photos are warned about first', () => {
+test('shimo-pptx prioritizes the requested style and deliverable, with a picker only on request', () => {
   const skill = readFileSync(join(ROOT, 'shimo-pptx', 'SKILL.md'), 'utf8');
   const section = skill.slice(skill.indexOf('## 2. 选样式'), skill.indexOf('## 3. 配图'));
-  for (const rule of [/用户点名了/, /meta\.aliases/, /仅|只有用户主动要求比较风格/, /能满足页数的包/, /intent/, /previewPhase="prepare"/, /previewPhase="ready"/, /时间轴/]) assert.match(section,rule);
+  for (const rule of [/用户点名了/, /meta\.aliases/, /仅|只有用户主动要求比较风格/, /能满足页数的包/, /intent/, /confirmed 后直接调用 `presentation_create`/, /保存成功后/, /时间轴/]) assert.match(section,rule);
   assert.doesNotMatch(section,/先推荐再动手/);
 });

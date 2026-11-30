@@ -10,9 +10,9 @@ const animate = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 // (getJsApi / editorInternals, K1), Writer (the Word API) or Sheet (writable api.sheet, K16).
 // Other suites have no agent.
 // `locale` is the page's interface language (kit-page.mjs pageLocale: the tab's `lang`, else <html lang>).
-const createAgent = ({ editor, document: page, locale }) => {
+const createAgent = ({ editor, document: page, locale, writerImages }) => {
   if (editor.suite === 'presentation' && typeof editor.api?.presentation?.getJsApi === 'function') return createKitPresentationAgent({ editor, document: page, animate, locale });
-  if (editor.suite === 'document' && editor.api?.writer?.Word) return createKitDocumentAgent({ editor, document: page, animate, locale });
+  if (editor.suite === 'document' && editor.api?.writer?.Word) return createKitDocumentAgent({ editor, document: page, animate, locale, writerImages });
   // Sheet writes need the members office-kit's editor page makes writable in edit mode (office-kit K16).
   const sheet = editor.suite === 'sheet' ? editor.api?.sheet : undefined;
   if (sheet && typeof sheet.workbook?.addWorksheet === 'function' && typeof sheet.activeSheet?.getRange === 'function') return createKitSheetAgent({ editor, document: page, animate, locale });

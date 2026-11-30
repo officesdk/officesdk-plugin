@@ -13,7 +13,7 @@ import { SuiteError } from '../../../core/src/index.mjs';
  * `templates/<name>.docx` (scripts/build_live_templates.py): page setup lives in the template because the Writer
  * JS API has none (office-kit K2). Reading, editing and saving use the Host's format-neutral aiRead / aiEdit / aiSave.
  */
-export const DEFAULT_TEMPLATE = 'gongwen';
+export const DEFAULT_TEMPLATE = 'blank';
 /** Workbooks start from shimo-xlsx's `templates/<name>.xlsx` (scripts/build_template.py). */
 export const DEFAULT_SHEET_TEMPLATE = 'blank';
 const TEMPLATE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -44,9 +44,6 @@ export function createSpreadsheet(service, sessionId, args, options) {
   return createFromTemplate(service, sessionId, { ...args, template: args?.template ?? DEFAULT_SHEET_TEMPLATE }, options, { extension: '.xlsx', root: service.sheetTemplateRoot, tool: 'spreadsheet_create', noun: 'spreadsheet' });
 }
 
-/** Word template names the shimo-docx skill text may still use; the build ships gongwen alone, so these fall back to it. */
-const FALLBACK_WORD_TEMPLATES = Object.freeze(['redhead', 'basic']);
-
 async function createFromTemplate(service, sessionId, { path, template, intent, outputArea, projectMetadata, meetingDecisionCount }, { approve, signal } = {}, { extension, root, tool, noun }) {
   const scope = await service.scopeOf(sessionId);
   if (typeof path !== 'string' || !path.toLowerCase().endsWith(extension)) throw new SuiteError('invalid-path', `${tool} makes ${extension} files; give a path ending in ${extension}.`);
@@ -64,15 +61,20 @@ async function createFromTemplate(service, sessionId, { path, template, intent, 
   } else if (service.skillRoot) {
     root = await service.skillRoot(isWord ? 'shimo-docx' : 'shimo-xlsx', sessionId, 'templates', { signal }) ?? root;
   }
-  if (isWord && template == null) template = wordTemplate(intent, path, templateNames(root, extension));
-  // A built-in Word template this copy does not ship (legacy redhead/basic can fall back to gongwen, spec 261113-bundle-public-skills):
-  // the document starts from the default one and the result says so, so the model can tell the user. A misspelt name still fails.
   let fallback;
-  if (extension === '.docx' && typeof template === 'string' && template !== DEFAULT_TEMPLATE && FALLBACK_WORD_TEMPLATES.includes(template)) {
+  if (isWord) {
     const available = templateNames(root, extension);
-    if (!available.includes(template) && available.includes(DEFAULT_TEMPLATE)) {
-      fallback = { requested: template, used: DEFAULT_TEMPLATE, reason: `This build of the plugin does not include the "${template}" template; the document was created from "${DEFAULT_TEMPLATE}" (the same official-document layout${template === 'redhead' ? ', without the red letterhead: write the issuing authority and document number as ordinary paragraphs if needed' : ''}). Tell the user.` };
-      template = DEFAULT_TEMPLATE;
+    template ??= wordTemplate(intent, path, available);
+    // Older skills and conversations call ordinary A4 "basic". Honour an installed
+    // version of that template; otherwise use the plain page shipped with the plugin.
+    if (template === 'basic' && !available.includes('basic')) template = DEFAULT_TEMPLATE;
+    if (template === DEFAULT_TEMPLATE && !available.includes(template)) {
+      if (available.includes('basic')) template = 'basic';
+      else root = fileURLToPath(new URL('../../skills/shimo-docx/templates/', import.meta.url));
+    }
+    if (template === 'redhead' && !available.includes(template) && available.includes('gongwen')) {
+      fallback = { requested: template, used: 'gongwen', reason: 'This build of the plugin does not include the "redhead" template; the document was created from "gongwen" without a red letterhead. Tell the user.' };
+      template = 'gongwen';
     }
   }
   if (projectMetadata !== undefined && (!isWord || template !== 'project-plan')) throw new SuiteError('invalid-edit', 'Project metadata is only available with project-plan.');

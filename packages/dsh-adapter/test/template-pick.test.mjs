@@ -95,7 +95,7 @@ test('the pick reaches every step of the turn after the workspace default, says 
   const text = self.styleContext(ws, 's1');
   const lines = text.split('\n');
   assert.match(lines[0], /^Workspace default PPT style/);
-  assert.match(lines.at(-1), /^Inspiration library pick: .*counts as the user naming it and overrides any workspace default\. PPT style pack "default" .*pass style "default" to presentation_create \(offline: --style default\)\./);
+  assert.match(lines.at(-1), /^Inspiration library pick: .*counts as the user naming it and overrides any workspace default\. PPT style pack "default" .*pass style "default" to presentation_create\./);
   assert.equal(self.styleContext(ws, 's2'), lines[0], 'other Sessions do not see it');
   clock += PICK_CONTEXT_MS;
   assert.match(self.styleContext(ws, 's1'), /Inspiration library pick/, 'still within the window of the first step that read it');

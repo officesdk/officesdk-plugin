@@ -164,14 +164,15 @@ test('tools: without shimo-xlsx (the public build) the built-in empty workbook s
   assert.ok(all.has('spreadsheet_create'));
 });
 
-test('tools read the package\'s own skills-catalog.json: the public catalog offers blank Excel creation and gongwen alone for Word (impl review R1-3/4)', () => {
+test('tools read the package\'s own skills-catalog.json: the public catalog offers blank Excel creation and the plain Word page alongside an older Word catalog (impl review R1-3/4)', () => {
   const publicSkills = { 'shimo-pptx': [{ version: '0.0.9', stylePacks: ['default'] }], 'shimo-docx': [{ version: '0.0.5', templates: ['gongwen'] }] };
   const tools = new Map();
   // The Host stub claims every skill: the packaged catalog decides.
   applyTools({ tools: { register: tool => tools.set(tool.name, tool) }, shimoPreview: { skillIncluded: () => true } }, {}, { packagedSkills: publicSkills });
   assert.ok(tools.has('spreadsheet_create') && tools.has('spreadsheet_read'));
   const description = tools.get('document_create').description;
-  assert.match(description, /only template in this build/);
+  assert.match(description, /"blank" \(ordinary A4/);
+  assert.match(description, /"gongwen" \(Chinese official/);
   assert.ok(!description.includes('"redhead"') && !description.includes('"basic"'), description);
   // A package that did carry a spreadsheet skill would offer spreadsheet_create.
   const withSheet = new Map();

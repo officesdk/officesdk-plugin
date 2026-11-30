@@ -5,7 +5,7 @@
  * The release bundles Core once into lib/host and once into lib/tools, so the Host's service throws a SuiteError of
  * another class than the one lib/tools knows. Unit tests run from source with one Core and cannot see this; this
  * check loads the two bundles as shipped, makes the Host's own code throw (its exported loadStyle with a style that
- * does not exist) behind presentation_create, and reads the error the tool hands back to the model.
+ * does not exist) behind presentation_read, and reads the error the tool hands back to the model.
  *
  *   node scripts/verify-tool-errors.mjs <package root containing lib/host and lib/tools>
  *
@@ -53,13 +53,13 @@ const registered = new Map();
 const missing = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'officesdk-tool-errors-')), 'no-styles');
 try {
   // The tools' service is the Host's: its failure is a SuiteError made by lib/host's copy of Core.
-  tools.apply({ tools: { register: tool => registered.set(tool.name, tool) }, shimoPreview: { aiCreate: async () => host.loadStyle(missing, 'no-such-style') } });
-  const create = registered.get('presentation_create');
-  if (!create) throw new Error('lib/tools registered no presentation_create tool');
+  tools.apply({ tools: { register: tool => registered.set(tool.name, tool) }, shimoPreview: { aiRead: async () => host.loadStyle(missing, 'no-such-style') } });
+  const read = registered.get('presentation_read');
+  if (!read) throw new Error('lib/tools registered no presentation_read tool');
   let message;
-  try { await create.execute({ path: 'check.pptx', style: 'no-such-style' }, { agent: { session: { id: 'verify-tool-errors' } }, signal: new AbortController().signal }); }
+  try { await read.execute({ path: 'check.pptx' }, { agent: { session: { id: 'verify-tool-errors' } }, signal: new AbortController().signal }); }
   catch (error) { message = String(error?.message); }
-  if (message === undefined) throw new Error('presentation_create did not fail for an unknown style');
+  if (message === undefined) throw new Error('presentation_read did not fail for an unknown style');
   if (!message.startsWith('invalid-edit: ')) throw new Error(`a Host SuiteError reached the model without its code prefix: ${JSON.stringify(message)} (expected "invalid-edit: ...")`);
   console.log(`Verified tool error prefix in the package: ${JSON.stringify(message)}`);
 } finally {

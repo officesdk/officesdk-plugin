@@ -4,7 +4,7 @@
  * bundle, SDK resources, host fonts and page, served by kit-host's HTTP handler; the parent page plays the
  * DSH tab. Each suite starts from a fresh (cold) Kit work root.
  *
- *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|file-creation|all] [--resources packages/dsh-adapter/resources]
+ *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|all] [--resources packages/dsh-adapter/resources]
  *        [--large-docx <file>] [--large-xlsx <file>] [--shots <dir>] [--headed]
  */
 import { createServer } from 'node:http';
@@ -133,12 +133,13 @@ async function environment(browser, suite) {
   page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) errors.push(message.text().slice(0, 200)); });
   page.on('response', response => { const where = new URL(response.url()).pathname; if (response.status() >= 400 && response.status() !== 416 && (!where.includes('/kit/v/') || where.includes(`/kit/v/${liveView}/`))) errors.push(`${response.status()} ${where}`); });
   await page.goto(`${origin}/`);
-  const open = async (name, { as = peer, session = scope, generation, slideProgress } = {}) => {
+  const open = async (name, { as = peer, session = scope, generation, slideProgress, slidePlan } = {}) => {
     const view = await docs.open(session, name, as);
     liveView = view.id;
     const started = Date.now();
     const query = new URLSearchParams({ view: view.id });
     if (generation) query.set('generation', generation);
+    if (slidePlan) query.set('slidePlan', JSON.stringify(slidePlan));
     if (slideProgress) query.set('slideProgress', JSON.stringify(slideProgress));
     await page.evaluate(({ id, entry }) => window.openView(id, entry), { id: view.id, entry: '/shimo/kit/static/page/index.html?' + query });
     await page.waitForFunction(() => window.ready || window.failed, null, { timeout: 120_000 });
@@ -365,7 +366,23 @@ async function documentSuite(browser) {
     const third = await env.open('doc.docx');
     const withPicture = await env.kitContent(third.view);
     check(suite, 'the inserted picture is there after reopening', /modoc-asset:\/image\//.test(withPicture.content) && mediaAfter > mediaBefore);
+    // A second, agent-inserted image must coexist with the one inserted from the ribbon.
+    const jpeg = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]);
+    const add = await env.agent('apply', { ops: [
+      { op: 'insertParagraph', text: 'Photo', ref: 'photo' },
+      { op: 'addImage', paragraphRef: 'photo', path: 'photo.jpg', imageType: 'image/jpeg', imageBase64: jpeg },
+    ] });
+    await env.agent('flush');
+    await docs.save(third.view.id, peer);
     await env.closeView(third.view, { autosave: false });
+    const fourth = await env.open('doc.docx');
+    const pictures = (await env.kitContent(fourth.view)).content;
+    const file = path.join(env.workspace, 'doc.docx');
+    const jpegMember = execFileSync('unzip', ['-Z1', file], { encoding: 'utf8' }).split('\n').find(member => /^word\/media\/.*\.jpe?g$/i.test(member));
+    check(suite, 'agent image added to an existing Word file survives reopening alongside its original picture',
+      add.ok && mediaCount(file, 'word/media/') === mediaAfter + 1 && pictures.includes('Photo') &&
+      jpegMember && execFileSync('unzip', ['-p', file, jpegMember]).equals(Buffer.from(jpeg, 'base64')));
+    await env.closeView(fourth.view, { autosave: false });
 
     const rewrite = (file, text) => rewriteWithPython(file, `import docx,sys\np=sys.argv[1]\nd=docx.Document(p)\nd.add_paragraph('${text}')\nd.save(p)`);
     await sharedChecks(env, suite, { name: 'doc.docx', place, savedText, typed, kitText, rewrite });
@@ -715,6 +732,68 @@ async function plannedPresentationSuite(browser) {
   } finally { await env.dispose(); }
 }
 
+async function confirmedPresentationSuite(browser) {
+  const env = await environment(browser,'presentation');
+  try {
+    const target = 'Wuhan.pptx';
+    const roles = ['cover','blank','title','title','blank','title','title','title','title','closing'];
+    copyFileSync(path.join(repo,'packages/dsh-adapter/skills/shimo-pptx/styles/default/template.pptx'), path.join(env.workspace,target));
+    const boot = await env.open(target,{generation:'ppt-template', slideProgress:{done:[],partial:[]}, slidePlan:{slideCount:roles.length,slideLayouts:roles}});
+    if (boot.failed) throw new Error(boot.failed.message);
+    const inspect = async () => {
+      const result = await env.agent('inspect',{});
+      if (!result.ok) throw new Error(result.message);
+      return result.result;
+    };
+    const prepared = await inspect();
+    check('presentation-generation','a confirmed 10-page flexible deck opens on its cover with the planned thumbnails and agent stages before any parent edit',
+      prepared.slides.length === roles.length && prepared.selectedSlideIds[0] === prepared.slides[0].id &&
+      await env.frame().locator('.office-slide-generation[data-phase=waiting]').count() === roles.length);
+    await env.shot('confirmed-wuhan');
+    await env.agent('apply',{ops:[{op:'setText',slideId:prepared.slides[0].id,shapeId:prepared.slides[0].shapes[0].id,text:'武汉城市介绍'}]});
+    check('presentation-generation','the first live edit writes to the initialized cover', (await inspect()).slides[0].shapes[0].text === '武汉城市介绍');
+    check('presentation-generation','confirmed deck opens without editor errors',!env.errors.length,env.errors);
+  } finally { await env.dispose(); }
+}
+
+async function presentationRibbonSuite(browser) {
+  const suite = 'presentation-ribbon';
+  const env = await environment(browser,suite);
+  try {
+    await env.page.setViewportSize({width:576, height:730});
+    const file = '上海介绍.pptx';
+    copyFileSync(path.join(repo,'packages/dsh-adapter/skills/shimo-pptx/styles/slide-008/flexible.pptx'),path.join(env.workspace,file));
+    const slidePlan = {slideCount:6,slideLayouts:['cover','title','title','blank','title','closing']};
+    const boot = await env.open(file,{generation:'ppt-template',slidePlan,slideProgress:{done:[],partial:[]}});
+    if (boot.failed) throw new Error(boot.failed.message);
+    const frame = env.frame();
+    const menu = frame.locator('[data-role="toolbar-ribbon-layout-switch-menu"]');
+    const trigger = frame.locator('[data-role="toolbar-extra-menu"]:visible').first();
+    const variant = '[data-role="toolbar-ribbon-body"]';
+    const closed = async layout => await frame.locator(variant).first().getAttribute('data-toolbar-variant') === layout
+      && await trigger.getAttribute('data-open') === 'false' && !await menu.isVisible();
+    check(suite,'six Agent pages are ready with the single-line ribbon and its menu closed',
+      await frame.locator('.office-slide-generation[data-phase=waiting]').count() === 6 && await closed('single-line'));
+    await env.shot('initial');
+    await trigger.click();
+    await menu.waitFor({state:'visible'});
+    await menu.locator('[data-layout="double-line"]').click();
+    await menu.waitFor({state:'hidden'});
+    check(suite,'users can open the native menu and select Classic',await closed('multi-line'));
+    await trigger.click();
+    await menu.locator('[data-layout="single-line"]').click();
+    await menu.waitFor({state:'hidden'});
+    check(suite,'users can switch back to Single line',await closed('single-line'));
+    for (const [focused,expected] of [[true,'multi-line'],[false,'single-line']]) {
+      await env.agent('documentUi',{focusMode:focused});
+      await frame.locator(variant+'[data-toolbar-variant="'+expected+'"]').first().waitFor();
+      await menu.waitFor({state:'hidden'});
+      check(suite,focused ? 'focus mode applies Classic without leaving a menu' : 'leaving focus restores the preference with the menu closed',await closed(expected));
+    }
+    check(suite,'no editor errors',!env.errors.length,env.errors);
+  } finally { await env.dispose(); }
+}
+
 async function newFileSuite(browser) {
   for (const suite of ['word-creation','sheet-creation']) {
     const word = suite === 'word-creation';
@@ -870,7 +949,7 @@ async function liveReportingSuite(browser) {
 
 const browser = await chromium.launch({ headless: !values.headed });
 try {
-  for (const [name, run] of [['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['file-creation', newFileSuite]]) {
+  for (const [name, run] of [['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite]]) {
     if (values.suite !== 'all' && values.suite !== name) continue;
     try { await run(browser); } catch (error) { check(name, `the ${name} run finished`, false, error.message); }
   }

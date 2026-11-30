@@ -67,15 +67,56 @@ async function load(t, extra = {}) {
 const read = { ok: true, result: { format: 'pptx', path: 'new.pptx', unsaved: false, deck: { slides: [], layouts: [] } } };
 const applied = { ok: true, result: { applied: 1, slideIds: ['s1'], refs: { p: 's1' }, undoable: 'x' } };
 
+test('a user picks a different length and theme before the Host opens and creates a new file', async t => {
+  const { service, client, workspace, created } = await load(t);
+  const tools = new Map();
+  const exec = { agent: { session: { id: 's1', header: { cwd: workspace } } }, signal: new AbortController().signal };
+  const ask = async ({ questions }) => {
+    assert.equal(created.length, 0);
+    assert.deepEqual(questions.map(q => q.options.length), [2, 2]);
+    return { answers: questions.map(q => ({ id: q.id, selected: [q.options[1].label] })) };
+  };
+  applyTools({ shimoPreview: service, tools: { register: tool => tools.set(tool.name, tool) }, get: key => key === 'userQuestions' && { ask } });
+  const path = 'coffee-introduction.pptx';
+  const plan = await tools.get('presentation_plan').execute({ path, language: 'en',
+    pages: [{ slideCount: 8, reason: 'From growing to brewing' }, { slideCount: 5, reason: 'One short tasting lesson' }],
+    styles: [{ style: 'default', reason: 'Editorial overview' }, { style: 'slide-008', reason: 'Step-by-step workshop' }],
+  }, exec);
+  assert.deepEqual(plan, { status: 'confirmed', path, slideCount: 5, style: 'slide-008' });
+  assert.equal(created.length, 0);
+  const generating = tools.get('presentation_create').execute({ path, slideCount: 5, style: 'slide-008' }, exec);
+  assert.equal((await client(() => read)).slideCount, 5);
+  assert.equal((await generating).style.name, 'slide-008');
+  assert.deepEqual(created.map(file => file.path), [path]);
+});
+
 test('a neutral filename and training intent create the seven original training slides', async t => {
   const {service, client} = await load(t);
-  const creation = service.aiCreate('s1', {path:'draft.pptx', intent:'新员工入职培训'});
+  const creation = service.aiCreate('s1', {path:'draft.pptx', intent:'新员工入职培训', slideCount:7});
   const opening = await client(() => read);
   const result = await creation;
   assert.equal(result.styleSource, 'scenario');
   assert.equal(result.style.name, 'slide-008');
   assert.equal(result.style.fixedDeck.slideCount, 7);
   assert.equal(opening.initialBlank, 'ppt-template');
+});
+
+test('report and training keep their theme at the length the material needs', async t => {
+  const { service, client, workspace } = await load(t);
+  for (const [intent, name, count] of [
+    ['员工培训', 'slide-008', 3], ['工作汇报', 'slide-002', 15], ['员工培训', 'slide-008', undefined],
+  ]) {
+    const path = name + '-' + (count ?? 'open') + '.pptx';
+    const creation = service.aiCreate('s1', { path, intent, slideCount: count });
+    const command = await client(() => read);
+    const { style } = await creation;
+    assert.equal(style.name, name);
+    assert.equal(style.fixedDeck, undefined);
+    assert.equal(style.layoutStyle, 'default');
+    assert.equal(command.initialBlank, undefined);
+    assert.equal(command.slideCount, count);
+    assert.deepEqual(await readFile(join(workspace, path)), await readFile(join(STYLE_ROOT, name, 'flexible.pptx')));
+  }
 });
 
 test('fixed training and blank styles return lossless JSON and open with generation masking', async t => {
@@ -273,15 +314,15 @@ test('presentation_create without a style uses the workspace\'s remembered one w
 
 test('tools: presentation_create calls the Host with the agent Session and asks DSH for a path outside the workspace', async () => {
   const tools = new Map(), calls = [], asked = [];
-  const service = { aiCreate: async (sessionId, args, { approve }) => { calls.push([sessionId, args]); return { outcome: await approve('create it') }; } };
-  applyTools({ tools: { register: tool => tools.set(tool.name, tool) }, shimoPreview: service, get: name => name === 'approval' ? { request: async request => { asked.push(request); return 'allowed-once'; } } : undefined });
+  const service = { aiPlanStyles: async () => [{ id: 'default', name: { zh: '蓝色品牌', en: 'Blue Brand' }, aliases: [] }], aiCreate: async (sessionId, args, { approve }) => { calls.push([sessionId, args]); return { outcome: await approve('create it') }; } };
+  applyTools({ tools: { register: tool => tools.set(tool.name, tool) }, shimoPreview: service, get: name => name === 'approval' ? { request: async request => { asked.push(request); return 'allowed-once'; } } : name === 'userQuestions' ? { ask: async ({ questions }) => ({ answers: questions.map(q => ({ id: q.id, selected: [q.options[0].label] })) }) } : undefined });
   const exec = { agent: { session: { id: 's9' } }, name: 'presentation_create', callId: 'c1', signal: new AbortController().signal };
+  await tools.get('presentation_plan').execute({ path: '/far/a.pptx', pages: [{ slideCount: 6, reason: '完整说明' }], styles: [{ style: 'default', reason: '图文介绍' }] }, exec);
   assert.deepEqual(await tools.get('presentation_create').execute({ path: '/far/a.pptx', slideCount: 6 }, exec), { outcome: 'allowed-once' });
-  assert.deepEqual(calls, [['s9', { path: '/far/a.pptx', style: undefined, slideCount: 6 }]], 'no style is left for the Host to choose (the workspace default)');
+  assert.deepEqual(calls, [['s9', { path: '/far/a.pptx', style: 'default', slideCount: 6 }]], 'creation uses the confirmed pack and count');
   const create = tools.get('presentation_create');
   assert.doesNotMatch(create.parameters.properties.style.description, /default "default"/);
-  assert.match(create.description, /closest installed/);
-  assert.match(create.description, /page-count-compatible/);
+  assert.match(create.description, /after presentation_plan returns confirmed/);
   assert.match(create.description, /styleSource/);
   assert.match(asked[0].displayReason, /\/far\/a\.pptx/);
   const edit = tools.get('presentation_edit');
@@ -385,8 +426,7 @@ test('tools: the workspace\'s remembered PPT style reaches the model as runtime 
     inject: (names, apply) => { injected.push(names); apply({ systemPrompt: { context: entry => entries.push(entry) } }); } };
   applyTools(ctx);
   assert.deepEqual(injected, [['systemPrompt']]);
-  assert.equal(entries.length, 1);
-  const [entry] = entries;
+  const entry = entries.find(item => item.name === STYLE_CONTEXT.name);
   assert.deepEqual([entry.name, entry.order, entry.interpolate], [STYLE_CONTEXT.name, 300, false]);
   const text = cwd => entry.text({ agent: { session: { header: { cwd } } } });
   assert.equal(text('/ws/sub'), 'Workspace default PPT style (shimo-pptx): second.');
@@ -414,14 +454,18 @@ test('tools + Host: the context names the remembered style through a real Host, 
   app.provide('tools'); app.set('tools', { register: () => {} });
   await app.plugin({ name: 'tools-under-test', inject: ['tools', 'shimoPreview'], apply: applyTools });
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(entries.length, 1);
+  const policy = entries.find(entry => entry.name === 'officesdk-office-image-sources');
+  assert.ok(policy, 'Office image routing is visible before either authoring skill is selected');
+  const reminder = policy.text({ agent: { session: { header: { cwd: workspace } } } });
+  for (const condition of ['Word documents and PowerPoint', 'native image output', 'absent or fails, use web image sources',
+    'explicitly requests that service', 'read_image', 'addImage', 'Dreamina']) assert.ok(reminder.includes(condition), condition);
   assert.equal(entries[0].text({ agent: { session: { header: { cwd: workspace } } } }), '');
   await service.styleMemory.set(workspace, 'default');
   assert.equal(entries[0].text({ agent: { session: { header: { cwd: workspace } } } }), '', 'default needs no reminder');
   await service.styleMemory.set(workspace, 'second');
   await mkdir(join(workspace, 'sub'));
   assert.equal(entries[0].text({ agent: { session: { header: { cwd: join(workspace, 'sub') } } } }),
-    'Workspace default PPT style (shimo-pptx): second (黑底画报 / Dark editorial). For automatic matching leave style out of presentation_create. Use it as a fallback when no closer scenario matches. Offline fallback: --style second.');
+    'Workspace default PPT style (shimo-pptx): second (黑底画报 / Dark editorial). When no closer style fits the content, recommend this pack in presentation_plan and let the user choose.');
 });
 
 test('reporting create validates chart inputs before creating, and returns eight live pages with target slots', async t => {

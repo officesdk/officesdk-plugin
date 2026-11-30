@@ -57,7 +57,7 @@ export function pickContext(pick, nameOf = () => '') {
   const name = nameOf(pick);
   const named = name && name !== pick.id ? ` (${name})` : '';
   const lead = 'Inspiration library pick: the user picked this template in the input box for the file they ask for now; it counts as the user naming it and overrides any workspace default.';
-  if (pick.kind === 'ppt') return `${lead} PPT style pack "${pick.id}"${named}: pass style "${pick.id}" to presentation_create (offline: --style ${pick.id}).`;
+  if (pick.kind === 'ppt') return `${lead} PPT style pack "${pick.id}"${named}: pass style "${pick.id}" to presentation_create.`;
   if (pick.kind === 'word') return `${lead} Word template "${pick.id}"${named}: pass template "${pick.id}" to document_create.`;
   return `${lead} Excel template "${pick.id}"${named}: create the workbook with spreadsheet_create (its template is ${pick.id}).`;
 }

@@ -34,7 +34,7 @@
         { "id": "ai-tables-charts", "supported": false, "summary": "实时方式暂不插入表格、图表" },
         { "id": "print", "supported": false, "summary": "暂不提供打印" }
       ],
-      "aiTools": ["presentation_create", "presentation_suggest_styles", "presentation_read", "presentation_edit", "presentation_undo", "presentation_save"]
+      "aiTools": ["presentation_plan", "presentation_create", "presentation_suggest_styles", "presentation_read", "presentation_edit", "presentation_undo", "presentation_save"]
     },
     {
       "id": "document",
@@ -44,7 +44,7 @@
         { "id": "preview", "supported": true, "summary": "右侧标签页打开预览，带修订的文档原样显示修订" },
         { "id": "manual-edit", "supported": true, "summary": "离线 Writer 编辑器手动编辑，可插入图片" },
         { "id": "ai-create", "supported": true, "summary": "AI 按模板新建并实时逐段写入" },
-        { "id": "ai-edit", "supported": true, "summary": "AI 修改已打开的文档，修改前确认" },
+        { "id": "ai-edit", "supported": true, "summary": "AI 修改正文，可在段落中插入并保存 PNG、JPEG 图片，修改前确认" },
         { "id": "ai-animation", "supported": true, "summary": "AI 写入时显示 Agent 框与步骤；新段落和整段改写的文字分几次长出" },
         { "id": "ai-selection-rewrite", "supported": true, "summary": "选中文字后点「AI 改写」写要求，AI 只改选中部分，改完可保留或撤回" },
         { "id": "ai-undo", "supported": false, "summary": "AI 修改不能自动撤销，出错或停止时保留已完成步骤" },

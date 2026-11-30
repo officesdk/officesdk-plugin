@@ -1,3 +1,4 @@
+import { validatedImageBytes } from './images.mjs';
 import { SuiteError } from '../errors.mjs';
 
 /**
@@ -8,7 +9,7 @@ import { SuiteError } from '../errors.mjs';
  * Paragraph and table numbers are the ones document_read gave before this call; the page maps them to where those
  * paragraphs are now as the batch inserts and deletes. Objects a step creates carry a `ref` later steps can name.
  */
-export const DOCX_ALL_OPS = Object.freeze(['insertParagraph', 'setText', 'replaceText', 'formatParagraph', 'deleteParagraph', 'insertTable', 'setCell', 'insertPageBreak']);
+export const DOCX_ALL_OPS = Object.freeze(['insertParagraph', 'setText', 'replaceText', 'formatParagraph', 'deleteParagraph', 'insertTable', 'setCell', 'insertPageBreak', 'addImage']);
 /**
  * Implemented but not offered: a table the Writer API inserts shows in the editor, but office-kit's Kit then cannot save
  * the document (it answers the save with a failure; office-kit request K14, like PPT's K6). Offer them once Kit saves them.
@@ -151,7 +152,7 @@ export function validateDocxOps(ops, doc, { enabled = DOCX_OPS } = {}) {
   const live = new Map(paragraphs.map((paragraph, number) => [`#${number}`, { text: String(paragraph?.text ?? ''), table: paragraph?.table === true }]));
   const liveTables = new Map(tables.map((table, number) => [`#${number}`, { rows: table.rows, columns: table.columns }]));
   const refs = new Set();
-  let total = 0;
+  let total = 0, imageBytes = 0;
   const count = (value, index) => {
     total += value.length;
     if (total > DOCX_LIMITS.maxText) invalid(index, `the edit writes more than ${DOCX_LIMITS.maxText} characters; split it.`);
@@ -234,6 +235,12 @@ export function validateDocxOps(ops, doc, { enabled = DOCX_OPS } = {}) {
         if (Object.keys(format).length) step.format = format;
         if (ref) live.set(`@${ref}`, { text: step.text, table: false });
         return step;
+      }
+      case 'addImage': {
+        const { key, target } = paragraphTarget(op, index);
+        if (live.get(key).table) invalid(index, 'choose a paragraph in the body outside a table.');
+        imageBytes = validatedImageBytes(op, index, imageBytes);
+        return { op: op.op, target, path: op.path, imageType: op.imageType, imageBase64: op.imageBase64 };
       }
       case 'setText': {
         const { key, target } = paragraphTarget(op, index);
@@ -323,6 +330,7 @@ export function describeDocxSteps(steps) {
       case 'deleteParagraph': return { op: step.op, where: targetLabel(step.target), before: clip(step.before) };
       case 'insertTable': return { op: step.op, where: whereLabel(step.where), after: clip(`${step.values.length}×${step.values[0].length}: ${step.values[0].join(' | ')}`) };
       case 'setCell': return { op: step.op, where: `${targetLabel(step.table)} R${step.row + 1}C${step.column + 1}`, after: clip(step.text) };
+      case 'addImage': return { op: step.op, where: targetLabel(step.target), after: clip(step.path ?? step.imageType) };
       case 'insertPageBreak': return { op: step.op, where: whereLabel(step.where) };
     }
     return { op: step.op, where: '' };

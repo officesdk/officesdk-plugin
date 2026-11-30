@@ -32,11 +32,16 @@ export function localized(value, fallback = '') {
 }
 
 /** One pack's card; throws when its style.json cannot be read. */
-export function styleCard(root, id, { thumb: withThumb = true } = {}) {
+export function styleCard(root, id, { thumb: withThumb = true, forPlan = false } = {}) {
   const style = JSON.parse(readFileSync(join(root, id, 'style.json'), 'utf8'));
   const meta = style?.meta && typeof style.meta === 'object' && !Array.isArray(style.meta) ? style.meta : {};
   const name = localized(meta.name, typeof style?.title === 'string' && style.title.trim() ? style.title.trim() : id);
   const strings = list => (Array.isArray(list) ? [...new Set(list.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim()))] : []);
+  const aliases = strings(meta.aliases);
+  if (forPlan) {
+    const fixed = style.fixed_deck;
+    return { id, name, aliases, ...(fixed && !fixed.flexible && { fixedCount: fixed.slideCount }) };
+  }
   const scenarios = { zh: strings(meta.scenarios?.zh), en: strings(meta.scenarios?.en) };
   const photos = meta.requires?.photos;
   const count = value => (Number.isInteger(value) && value >= 0 ? value : null);
@@ -49,7 +54,7 @@ export function styleCard(root, id, { thumb: withThumb = true } = {}) {
     ? [...new Set(meta.previews.map(packFile).filter(Boolean))].slice(0, PREVIEWS_MAX).map(file => pngDataUri(join(root, id, file))).filter(Boolean)
     : [];
   return {
-    id, name, aliases: strings(meta.aliases), summary: localized(meta.summary),
+    id, name, aliases, summary: localized(meta.summary),
     scenarios: { zh: scenarios.zh.length ? scenarios.zh : scenarios.en, en: scenarios.en.length ? scenarios.en : scenarios.zh },
     requires: { note: localized(meta.requires?.note), photos: photos && typeof photos === 'object' ? { slots: count(photos.slots), required: count(photos.required), perSlideMax: count(photos.per_slide_max) } : null },
     primary: typeof primary === 'string' ? primary : null, thumb, previews,
@@ -57,10 +62,10 @@ export function styleCard(root, id, { thumb: withThumb = true } = {}) {
 }
 
 /** Cards for the named packs, in order; a pack that cannot be read is left out, never blocking the others. */
-export function styleCards(root, names, warn = () => {}) {
+export function styleCards(root, names, warn = () => {}, options) {
   const cards = [];
   for (const id of names) {
-    try { cards.push(styleCard(root, id)); }
+    try { cards.push(styleCard(root, id, options)); }
     catch (error) { warn(`style ${id} skipped: ${error?.message ?? error}`); }
   }
   return cards;

@@ -85,12 +85,14 @@ test('meta.thumb names a PNG inside the pack; a path that leaves the pack is not
   for (const bad of ['../outside.png', '/etc/x.png', 'sub/cover.png', '.hidden.png', 'cover.jpg']) assert.equal(withThumb(bad), `data:image/png;base64,${PNG.toString('base64')}`, `${bad}: falls back to thumb.png`);
 });
 
-test('a pack that cannot be read is skipped; the others are still listed', t => {
-  const { styles } = withSecondPack(t);
+test('a pack that cannot be read is skipped in both the gallery and presentation planning', async t => {
+  const { self, styles } = picker(t);
   writeFileSync(join(styles, 'second', 'style.json'), '{ broken');
   const warnings = [];
   assert.deepEqual(styleCards(styles, styleNames(styles), text => warnings.push(text)).map(card => card.id), ['default']);
   assert.match(warnings[0], /style second skipped/);
+  const choices = await self.aiPlanStyles('session', signal());
+  assert.deepEqual(choices.map(choice => choice.id), ['default']);
 });
 
 test('style memory: per workspace, the longest remembered root covers folders inside it, forgetting removes it, the file survives a restart', async t => {
@@ -213,8 +215,8 @@ test('runtime context: names the remembered style for any folder of that workspa
   await self.rememberStyle(scope, 'second', signal());
   const text = self.styleContext(join(ws, 'docs'));
   assert.match(text, /^Workspace default PPT style \(shimo-pptx\): second \(黑底画报 \/ Dark editorial\)\./);
-  assert.match(text, /leave style out of presentation_create/);
-  assert.match(text, /--style second/);
+  assert.match(text, /recommend this pack in presentation_plan/);
+  assert.doesNotMatch(text, /--style|offline/i);
   assert.equal(self.styleContext(undefined), '');
   assert.equal(self.styleContext(tmpdir()), '');
   rmSync(join(styles, 'second'), { recursive: true });
@@ -230,5 +232,5 @@ test('the shipped packs\' cards speak to the user: the photo note names no scrip
       assert.doesNotMatch(note, /\.py\b|\.json\b|scripts\//, `${card.id} ${lang}: ${note}`);
     }
   }
-  assert.equal(styleCards(STYLES, ['default'])[0].requires.note.zh, '照片可选，只有图像陈述页需要一张；缺图时自动生成配图');
+  assert.equal(styleCards(STYLES, ['default'])[0].requires.note.zh, '一般插图优先生图，实拍照片从可用图库中选择。');
 });

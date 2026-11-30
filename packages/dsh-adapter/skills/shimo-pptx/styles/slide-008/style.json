@@ -3,7 +3,8 @@
   "title": "培训与经验分享",
   "fixed_deck": {
     "slideCount": 7,
-    "textSlots": "text-slots.json"
+    "textSlots": "text-slots.json",
+    "flexible": true
   },
   "meta": {
     "id": "slide-008",

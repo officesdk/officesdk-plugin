@@ -156,6 +156,7 @@
         }
       ],
       "aiTools": [
+        "presentation_plan",
         "presentation_create",
         "presentation_suggest_styles",
         "presentation_read",
@@ -198,7 +199,7 @@
         {
           "id": "ai-edit",
           "supported": true,
-          "summary": "AI 修改已打开的文档，修改前确认"
+          "summary": "AI 修改正文，可在段落中插入并保存 PNG、JPEG 图片，修改前确认"
         },
         {
           "id": "ai-animation",
@@ -315,11 +316,11 @@
   "skills": [
     {
       "name": "shimo-docx",
-      "version": "0.0.7"
+      "version": "0.0.10"
     },
     {
       "name": "shimo-pptx",
-      "version": "0.0.11"
+      "version": "0.0.15"
     }
   ],
   "skillsBaseline": true,

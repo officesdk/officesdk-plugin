@@ -93,7 +93,7 @@ R['none'] = run('search', '--query', 'chongqing')
     assert.match(r.down.err, /warning: openverse「chongqing」：source down/);
     assert.equal(r.down.code, 0);
     assert.equal(r.none.code, 1, 'every source down is not "no match"');
-    assert.match(r.none.out, /图库都连不上.*不用再换关键词：直接用 theme_art\.py/);
+    assert.match(r.none.out, /图库都连不上.*其他真实图源.*允许示意图时可用 theme_art\.py/);
     const empty = runPython(dir, `
 OPENVERSE['results'] = []; COMMONS['query']['pages'] = {}
 R['empty'] = run('search', '--query', 'nothing')
@@ -229,6 +229,22 @@ R['fitted'] = json.load(open('sources.json'))[0]['fitted']
     assert.notEqual(r.other.code, 0);
     assert.match(String(r.other.code), /已裁成 same\.jpg/);
     assert.deepEqual(r.fitted, ['same.jpg']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a model image can be registered, cropped and credited without a photo licence', { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'officesdk-model-image-'));
+  try {
+    const result = runPython(dir, `
+os.makedirs('images')
+open('images/art.png','wb').write(png(240, 160, 'navy'))
+for _ in range(2):
+    fi.main(['record-generated','--in','images/art.png','--title','咖啡传播路线示意'])
+fi.main(['fit','--in','images/art.png','--box','100x100','--out','images/square.jpg'])
+rec = json.load(open('images/sources.json'))
+R = [len(rec),rec[0]['kind'],len(rec[0]['fitted_sha256']),fi.credit_line(rec[0])]
+`);
+    assert.deepEqual(result, [1, 'model-image', 1, 'art.png：AI 生成示意图（咖啡传播路线示意）']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

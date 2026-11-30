@@ -1,3 +1,4 @@
+import { IMAGE_LIMITS, validatedImageBytes } from './images.mjs';
 import { SuiteError } from '../errors.mjs';
 
 /**
@@ -14,7 +15,7 @@ export const PPTX_HELD_OPS = Object.freeze(['addTable', 'addChart']);
 export const PPTX_OPS = Object.freeze(PPTX_ALL_OPS.filter(op => !PPTX_HELD_OPS.includes(op)));
 export const PPTX_LIMITS = Object.freeze({
   maxOps: 200, maxText: 20_000, maxSummaryChars: 60_000, maxShapeText: 2_000,
-  maxImageBytes: 10 * 1024 * 1024, maxBatchImageBytes: 20 * 1024 * 1024,
+  ...IMAGE_LIMITS,
   maxTableRows: 30, maxTableColumns: 12, maxCellText: 500,
   maxChartSeries: 6, maxChartCategories: 24,
   // New slides per edit: a batch plays together and is undone as a whole when it fails, so it stays small (spec §11.2).
@@ -36,8 +37,6 @@ const REF = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const ALIGN = ['Left', 'Center', 'Right', 'Justify'];
 const GEOMETRY = ['left', 'top', 'width', 'height'];
 const FONT = ['bold', 'italic', 'underline', 'size', 'color', 'name'];
-const IMAGE_TYPES = ['image/png', 'image/jpeg'];
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 const invalid = (index, message) => { throw new SuiteError('invalid-edit', `Operation ${index + 1}: ${message}`, { index }); };
 const text = (value, index, field, max = PPTX_LIMITS.maxText) => {
@@ -63,8 +62,6 @@ const fontOf = (op, index, { required = false } = {}) => {
   return font;
 };
 /** Bytes of a base64 payload, without decoding it. */
-const base64Bytes = value => Math.floor(value.length * 3 / 4) - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0);
-
 /**
  * Checks a batch against the deck the user is looking at and resolves what each step changes.
  * `deck` is the frame's `inspect` result; every target must exist and stay alive within the batch.
@@ -192,11 +189,7 @@ export function validatePptxOps(ops, deck, { enabled = PPTX_OPS } = {}) {
         const { slide, target } = slideTarget(op, index);
         const ref = claim(op, index);
         // The Host reads `path` and fills these in; the model never sends image bytes itself.
-        if (!IMAGE_TYPES.includes(op.imageType) || typeof op.imageBase64 !== 'string' || !op.imageBase64 || !BASE64.test(op.imageBase64)) invalid(index, 'the image was not loaded; give the path of a PNG or JPEG file.');
-        const bytes = base64Bytes(op.imageBase64);
-        if (bytes > PPTX_LIMITS.maxImageBytes) invalid(index, `the image is larger than ${PPTX_LIMITS.maxImageBytes / 1024 / 1024} MB.`);
-        imageBytes += bytes;
-        if (imageBytes > PPTX_LIMITS.maxBatchImageBytes) invalid(index, `images in one edit add up to more than ${PPTX_LIMITS.maxBatchImageBytes / 1024 / 1024} MB; split the edit.`);
+        imageBytes = validatedImageBytes(op, index, imageBytes);
         const geometry = box(op, index);
         created(slide, ref, { type: 'Image', ...geometry });
         return { op: 'addImage', ...target, geometry, imageBase64: op.imageBase64, imageType: op.imageType, ...(typeof op.path === 'string' && { path: op.path }), ...(ref && { ref }) };

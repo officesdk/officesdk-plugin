@@ -48,8 +48,8 @@ const scalar = Object.fromEntries(Object.entries(DEFAULT_LIMITS).filter(([, valu
 export const Config = z.object(Object.fromEntries(Object.entries(scalar).map(([key, value]) => [key, z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER - 1).default(value)])));
 
 // Only acknowledged batches advance a fixed template's restored sorter.
-const slideSnapshot = generation => generation?.fixedSlides && !generation.stopped
-  ? { done: [...generation.fixedSlides.done], partial: [...generation.fixedSlides.partial] } : undefined;
+const slideSnapshot = generation => generation?.slideProgress && !generation.stopped
+  ? { done: [...generation.slideProgress.done], partial: [...generation.slideProgress.partial] } : undefined;
 
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 /**
@@ -98,22 +98,32 @@ export function styleList(root, ids = styleNames(root)) {
   return ids.map(id => { try { const name = styleCard(root, id, { thumb: false }).name?.zh; return name && name !== id ? `${id}（${name}）` : id; } catch { return id; } }).join(', ');
 }
 /** A pack's template bytes and the values the model needs to build pages in it (colours, fonts, sizes in pt). */
-export function loadStyle(root, name = DEFAULT_STYLE) {
+export function loadStyle(root, name = DEFAULT_STYLE, slideCount, preferFlexible = false) {
   const available = styleNames(root);
   if (typeof name !== 'string' || !available.includes(name)) throw new SuiteError('invalid-edit', `Unknown style ${JSON.stringify(name)}; available: ${styleList(root, available)}.`);
-  let style, template;
-  try { style = readJson(join(root, name, 'style.json')); template = readFileSync(join(root, name, 'template.pptx')); }
+  let style, template, flexible;
+  try {
+    style = readJson(join(root, name, 'style.json'));
+    flexible = style.fixed_deck?.flexible && (preferFlexible || (slideCount !== undefined && slideCount !== style.fixed_deck.slideCount));
+    template = readFileSync(join(root, name, flexible ? 'flexible.pptx' : 'template.pptx'));
+  }
   catch (error) { throw new SuiteError('invalid-edit', `Style ${name} cannot be read (${error?.name ?? 'error'}); its style.json or template.pptx is broken.`); }
   const palette = style?.palettes?.[style.default_palette];
   if (!palette) throw new SuiteError('invalid-edit', `Style ${name} has no default palette.`);
   // The live layouts and slot geometry (pt) come from the pack's layouts.json, the same file the offline renderer draws.
   let layouts;
-  try { layouts = liveLayouts(readLayouts(root, name)); }
+  try { layouts = liveLayouts(readLayouts(root, flexible ? DEFAULT_STYLE : name)); }
   catch (error) { throw new SuiteError('invalid-edit', `Style ${name} has a broken layouts.json: ${error.message}`); }
   const { primary, onPrimary, ink, paper, secondary, lineOnPaper } = palette;
   return {
     template,
-    summary: { name, palette: { primary, onPrimary, ink, paper, secondary, lineOnPaper }, fonts: { cjk: style.fonts?.cjk, latin: style.fonts?.latin }, ...(style.template?.sizes_pt !== undefined && { sizesPt:style.template.sizes_pt }), layouts, ...(style.fixed_deck && {fixedDeck:style.fixed_deck}) },
+    summary: {
+      name, palette: { primary, onPrimary, ink, paper, secondary, lineOnPaper },
+      fonts: { cjk: style.fonts?.cjk, latin: style.fonts?.latin }, layouts,
+      ...(style.template?.sizes_pt !== undefined && { sizesPt: style.template.sizes_pt }),
+      ...(flexible && { layoutStyle: DEFAULT_STYLE }),
+      ...(!flexible && style.fixed_deck && { fixedDeck: style.fixed_deck }),
+    },
   };
 }
 /**
@@ -279,8 +289,12 @@ export default class ShimoPreview extends TypertRemoteService {
           const view = await this.kitDocs.open(workspaceFileScope, path, peer, { mode: selected, signal });
           const handle = this.kitHandle(view, revision, await this.kitAccess(view));
           if (view.suite === 'presentation' && view.mode === 'edit') {
-            const progress = slideSnapshot(await this.generationOf(workspaceFileScope.sessionId, workspaceFileScope, path));
-            if (progress) handle.slideProgress = progress;
+            const generation = await this.generationOf(workspaceFileScope.sessionId, workspaceFileScope, path);
+            const progress = slideSnapshot(generation);
+            if (progress) {
+              handle.slideProgress = progress;
+              if (generation.slideProgress.plan) handle.slidePlan = generation.slideProgress.plan;
+            }
           }
           return handle;
         }
@@ -555,7 +569,7 @@ export default class ShimoPreview extends TypertRemoteService {
     let card;
     try { card = styleCard(this.styleRoot, style, { thumb: false }); } catch {}
     const title = card ? ` (${card.name.zh}${card.name.en !== card.name.zh ? ` / ${card.name.en}` : ''})` : '';
-    return `Workspace default PPT style (shimo-pptx): ${style}${title}. For automatic matching leave style out of presentation_create. Use it as a fallback when no closer scenario matches. Offline fallback: --style ${style}.`;
+    return `Workspace default PPT style (shimo-pptx): ${style}${title}. When no closer style fits the content, recommend this pack in presentation_plan and let the user choose.`;
   }
   /** The input box's style picker: every pack's card, and this workspace's default. */
   async listStyles(workspaceFileScope, signal) {
@@ -647,6 +661,11 @@ export default class ShimoPreview extends TypertRemoteService {
       await this.suite.authorize(peer, workspaceFileScope, signal ?? peer.signal, 'open', '', 0);
       return { dismissed: this.styleSuggestions.dismiss(workspaceFileScope.sessionId, typeof id === 'string' ? id : undefined) };
     }, signal);
+  }
+  async aiPlanStyles(sessionId, signal) {
+    const root = await this.skillRoot('shimo-pptx', sessionId, 'styles', { signal });
+    const warn = message => this.ctx.logger?.('officesdk/styles')?.warn?.(message);
+    return styleCards(root, styleNames(root), warn, { forPlan: true });
   }
   /** AI tool: record the model's recommended packs for the strip above the input box. */
   async aiSuggestStyles(sessionId, { candidates, topic } = {}) {
@@ -820,6 +839,7 @@ export default class ShimoPreview extends TypertRemoteService {
   async aiCreate(sessionId, { path, style, intent, slideCount, slideLayouts, reportingData }, { approve, signal } = {}) {
     const scope = await this.scopeOf(sessionId);
     if (typeof path !== 'string' || !/\.pptx$/i.test(path)) throw new SuiteError('invalid-path', 'presentation_create makes .pptx files; give a path ending in .pptx.');
+    if (slideCount === undefined && Array.isArray(slideLayouts)) slideCount = slideLayouts.length;
     if (slideCount !== undefined && (!Number.isInteger(slideCount) || slideCount < 1 || slideCount > PPTX_LIMITS.maxPlannedSlides)) {
       throw new SuiteError('invalid-edit', `slideCount must be between 1 and ${PPTX_LIMITS.maxPlannedSlides}.`);
     }
@@ -843,7 +863,7 @@ export default class ShimoPreview extends TypertRemoteService {
           const spec = readJson(join(styleRoot,id,'style.json'));
           const meta = spec.meta ?? {};
           const terms = [meta.name?.zh,meta.name?.en,...(meta.aliases ?? []),...Object.values(meta.scenarios ?? {}).flat()].filter(term => typeof term === 'string');
-          return [{ id, terms, count:spec.fixed_deck?.slideCount }];
+          return [{ id, terms, count:spec.fixed_deck?.flexible ? undefined : spec.fixed_deck?.slideCount }];
         } catch { return []; }
       });
       const match = pptTemplate(intent,path,packs,slideCount);
@@ -851,11 +871,12 @@ export default class ShimoPreview extends TypertRemoteService {
       const fallback = packs.find(pack => pack.id === chosen.style);
       if (!match && fallback?.count && (slideCount && slideCount !== fallback.count || chosen.style === 'slide-000')) chosen = {style:DEFAULT_STYLE,source:'default'};
     }
-    const { template, summary } = loadStyle(styleRoot, chosen.style);
+    const preferFlexible = (slideLayouts !== undefined && reportingData === undefined) || (slideCount === undefined && style == null && reportingData === undefined);
+    const { template, summary } = loadStyle(styleRoot, chosen.style, slideCount, preferFlexible);
     const fixed=summary.fixedDeck;
-    if (fixed && slideCount !== undefined && slideCount !== fixed.slideCount) throw new SuiteError('invalid-edit', `This original template has ${fixed.slideCount} pages; use that page count.`);
-    if (reportingData !== undefined && (chosen.style !== 'slide-002' || !reportingData || typeof reportingData !== 'object' || Array.isArray(reportingData) || Object.keys(reportingData).some(key => !['chart', 'bars', 'statuses'].includes(key)))) {
-      throw new SuiteError('invalid-edit', 'reportingData accepts chart, bars and statuses for slide-002 only.');
+    if (fixed && slideCount !== undefined && slideCount !== fixed.slideCount) throw new SuiteError('invalid-edit', `This template has ${fixed.slideCount} fixed pages. Keep the planned content and choose a flexible layout, or use the original if its structure was requested.`);
+    if (reportingData !== undefined && (!fixed || chosen.style !== 'slide-002' || !reportingData || typeof reportingData !== 'object' || Array.isArray(reportingData) || Object.keys(reportingData).some(key => !['chart', 'bars', 'statuses'].includes(key)))) {
+      throw new SuiteError('invalid-edit', 'reportingData applies to the original eight-page report only. Keep the planned slide count and use editable content on flexible pages.');
     }
     // Flexible layouts retain the original placeholders for callers that chose them.
     // A new scenario-guided deck gives the writer space for independent editable objects.
@@ -877,7 +898,10 @@ export default class ShimoPreview extends TypertRemoteService {
     const real = created.absolutePath;
     const identity = await lstat(real).catch(() => undefined);
     const windowed = Boolean(identity?.isFile() && await this.realPathOf(scope, real) === real);
-    if (windowed) this.generations.set(`${sessionId}\0${real}`, { ...(fixed && { fixedSlides: { count: fixed.slideCount, done: new Set(), partial: new Set() } }), steps: slideCount ?? 0, imageBytes: 0, reserved: { steps: 0, imageBytes: 0 }, stopped: false, dev: identity.dev, ino: identity.ino });
+    const plannedCount = fixed?.slideCount ?? slideCount;
+    const slideProgress = plannedCount && { count: plannedCount, done: new Set(), partial: new Set(),
+      ...(!fixed && { plan: { slideCount, slideLayouts } }) };
+    if (windowed) this.generations.set(`${sessionId}\0${real}`, { slideProgress, steps: slideCount ?? 0, imageBytes: 0, reserved: { steps: 0, imageBytes: 0 }, stopped: false, dev: identity.dev, ino: identity.ino });
     // A style is settled once a deck exists: the recommendation strip has nothing left to ask.
     this.styleSuggestions.dismiss(sessionId);
     const read = await this.agents.request(sessionId, { kind: 'read', path:sidebarPath(scope,path), ...(fixed ? {initialBlank:'ppt-template'} : slideCount ? {slideCount, slideLayouts} : {}) }, signal);
@@ -985,7 +1009,7 @@ export default class ShimoPreview extends TypertRemoteService {
     const auto = Boolean(generation && !generation.stopped && used.steps + steps <= GENERATION_LIMITS.maxSteps && used.imageBytes + loaded.imageBytes <= GENERATION_LIMITS.maxImageBytes);
     if (auto) { generation.reserved.steps += steps; generation.reserved.imageBytes += loaded.imageBytes; }
     let result;
-    try { result = await this.whileAiWrites(sessionId, path, () => this.agents.request(sessionId, { kind: 'edit', path, ops: loaded.ops, summary, editId, ...(completedSlideIds !== undefined && {completedSlideIds}), ...(callId && { callId }), ...(auto && { auto: true }), ...(auto && generation.fixedSlides && { slideProgress: slideSnapshot(generation) }), ...(typeof readToken === 'string' && { readToken }) }, signal)); }
+    try { result = await this.whileAiWrites(sessionId, path, () => this.agents.request(sessionId, { kind: 'edit', path, ops: loaded.ops, summary, editId, ...(completedSlideIds !== undefined && {completedSlideIds}), ...(callId && { callId }), ...(auto && { auto: true }), ...(auto && generation.slideProgress && { slideProgress: slideSnapshot(generation) }), ...(typeof readToken === 'string' && { readToken }) }, signal)); }
     catch (error) {
       // Stopped from the tab while this batch ran: the window is over (a PPT batch is undone; Word keeps the steps it finished).
       if (generation && error?.code === 'cancelled') generation.stopped = true;
@@ -994,14 +1018,14 @@ export default class ShimoPreview extends TypertRemoteService {
       if (auto) { generation.reserved.steps -= steps; generation.reserved.imageBytes -= loaded.imageBytes; }
     }
     if (generation && auto && !result?.declined) { generation.steps += steps; generation.imageBytes += loaded.imageBytes; }
-    if (auto && generation.fixedSlides && result?.applied > 0 && !result.declined && !result.pendingReview) {
-      const pages = generation.fixedSlides, finished = new Set(completedSlideIds ?? result.slideIds);
+    if (auto && generation.slideProgress && result?.applied > 0 && !result.declined && !result.pendingReview) {
+      const pages = generation.slideProgress, finished = new Set(completedSlideIds ?? result.slideIds);
       for (const id of result.slideIds ?? []) {
         pages.done.delete(id);
         pages.partial.delete(id);
         (finished.has(id) ? pages.done : pages.partial).add(id);
       }
-      if (pages.done.size === pages.count) delete generation.fixedSlides;
+      if (pages.done.size === pages.count) delete generation.slideProgress;
     }
     if (result?.declined) return { declined: true };
     if (result?.pendingReview) return { ...result, editId, unsaved: false };
@@ -1047,7 +1071,7 @@ export default class ShimoPreview extends TypertRemoteService {
       const result = await this.aiSaveKit(sessionId, scope, path, kitView, { approve, signal });
       if ((result.saved || result.unchanged) && kitView.suite === 'presentation') {
         const generation = await this.generationOf(sessionId, scope, path);
-        if (generation) delete generation.fixedSlides;
+        if (generation) delete generation.slideProgress;
       }
       return result;
     }

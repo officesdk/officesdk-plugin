@@ -1,4 +1,3 @@
-import { watchPresentationTurns } from './presentation-preview.mjs';
 import { registerPackageDescription } from './package-description.mjs';
 import {openOfficeWebsite} from '../../../core/src/browser/office-brand.mjs';
 import { registerDeckChat } from './deck-chat.mjs';
@@ -23,7 +22,7 @@ const NS = 'shimoPreview';
 // One literal on purpose: a trimmed test package could narrow it to the suites it ships.
 const EXTENSIONS = 'docx,xlsx,pptx'.split(',');
 const MESSAGES = {
-  en: { title: 'OfficeSDK', lang: 'en', waitingSave:'Waiting to save', missingFile:'This file is unavailable. Check that it is still in the workspace, then retry.', renderTimeout:'The editor took too long to open. Try again.', loading: 'Loading document…', edit: 'Edit', view: 'Read only', save: 'Save', saving: 'Saving…', export: 'Download', drafts: 'Drafts',
+  en: { title: 'OfficeSDK', preparingSlides: 'Preparing {count} slides…', lang: 'en', waitingSave:'Waiting to save', missingFile:'This file is unavailable. Check that it is still in the workspace, then retry.', renderTimeout:'The editor took too long to open. Try again.', loading: 'Loading document…', edit: 'Edit', view: 'Read only', save: 'Save', saving: 'Saving…', export: 'Download', drafts: 'Drafts',
     diverged: 'The file changed outside this editor. Discard your edits and reload, or keep them as a copy.', discard: 'Discard and reload', keepCopy: 'Download my version',
     conflict: 'The file changed before saving. Your edits were kept as a draft.', retry: 'Try again', noDrafts: 'No drafts', unsaved: 'Unsaved changes',
     proposalTitle: 'AI wants to change this presentation', apply: 'Apply', decline: 'Discard', danger: 'This edit deletes content or changes many slides. Check it before applying.',
@@ -36,7 +35,7 @@ const MESSAGES = {
     op_insertParagraph: 'New paragraph', op_replaceText: 'Replace text', op_formatParagraph: 'Format', op_deleteParagraph: 'Delete paragraph', op_insertTable: 'New table', op_setCell: 'Cell', op_insertPageBreak: 'Page break',
     proposalTitleSpreadsheet: 'AI wants to change this spreadsheet', dangerSpreadsheet: 'This edit clears cells or deletes rows or columns, and AI edits to spreadsheets cannot be undone automatically. Check it before applying.',
     op_setValues: 'Values', op_setFormula: 'Formula', op_formatRange: 'Format', op_clearRange: 'Clear', op_addSheet: 'New sheet', op_renameSheet: 'Rename sheet', op_activateSheet: 'Switch sheet', op_insertRows: 'Insert rows', op_deleteRows: 'Delete rows', op_insertColumns: 'Insert columns', op_deleteColumns: 'Delete columns', op_setColumnWidth: 'Column width', op_freezeRows: 'Freeze rows', op_addChart: 'New chart' },
-  zh: { title: 'OfficeSDK', lang: 'zh', waitingSave:'等待自动保存', missingFile:'暂时无法读取此文件，请确认它仍在工作区后重试。', renderTimeout:'编辑器打开超时，可重试。', loading: '正在加载文档…', edit: '编辑', view: '只读', save: '保存', saving: '正在保存…', export: '下载', drafts: '草稿',
+  zh: { title: 'OfficeSDK', preparingSlides: '正在准备 {count} 页幻灯片…', lang: 'zh', waitingSave:'等待自动保存', missingFile:'暂时无法读取此文件，请确认它仍在工作区后重试。', renderTimeout:'编辑器打开超时，可重试。', loading: '正在加载文档…', edit: '编辑', view: '只读', save: '保存', saving: '正在保存…', export: '下载', drafts: '草稿',
     diverged: '文件已在外部修改。可以放弃修改并重新加载，或保留你的版本。', discard: '放弃修改并重新加载', keepCopy: '下载我的版本',
     conflict: '保存前文件已变化，你的修改已保存为草稿。', retry: '重试', noDrafts: '没有草稿', unsaved: '有未保存的修改',
     proposalTitle: 'AI 想修改这份演示文稿', apply: '应用', decline: '放弃', danger: '这次修改会删除内容或改动大量页面，请确认后再应用。',
@@ -75,65 +74,6 @@ export function install(ctx, React, environment = {}) {
   const { createElement: h, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = React;
   const doc = environment.document ?? globalThis.document;
   const sidebarOf = () => environment.sidebarRight ?? ctx.get?.('sidebarRight');
-  // What the AI bridge records while it runs presentation tools (pages, outlines), for their chat rows.
-  const preparingKind = 'officesdk-presentation-preparation';
-  const preparingPrefix = 'dsh-resource://officesdk-presentation/';
-  const pendingAddress = (sessionId,path) => preparingPrefix + encodeURIComponent(sessionId) + '/' + encodeURIComponent(path);
-  const tabTitle = address => decodeURIComponent(address.split('/').pop()).split(/[\\/]/).pop();
-  const pendingTab = (sessionId,path) => sidebarOf()?.openTabs?.getSnapshot?.().find(tab =>
-    tab.sessionId === sessionId && tab.kind === preparingKind && tab.contentId === pendingAddress(sessionId,path));
-  let watching;
-  const pendingFor = (sessionId,path) => pendingTab(sessionId,path) ?? pendingTab(sessionId,watching?.turns.get(sessionId)?.path);
-  const types = ctx.get?.('sidebarRightTabs');
-  if (types?.register) {
-    const id = '@officesdk/officesdk-plugin-dsh/preparing';
-    ctx.effect(() => types.register({id,kind:preparingKind,patterns:[preparingPrefix+'**'],title:tabTitle}));
-    function Preparing({useTabInfo,t}) {
-      const {tab} = useTabInfo();
-      const sessionId = decodeURIComponent(tab.contentId.slice(preparingPrefix.length).split('/')[0]);
-      const mount = useRef(null);
-      const [error,setError] = useState();
-      const [attempt,retry] = useState(0);
-      useLayoutEffect(() => {
-        const surface = createEditorFrame(mount.current, {title:'PowerPoint'});
-        const lifetime = new AbortController();
-        const signal = tab.signal ? AbortSignal.any([tab.signal,lifetime.signal]) : lifetime.signal;
-        const controller = new DocumentController({
-          rpc:ctx.connection.rpc, events:window, base:environment.base || doc.baseURI,
-          address:fileAddress(sessionId,'Untitled.pptx'), signal, locale:t?.('lang'),
-          update:view => { if (!signal.aborted) { surface.update(view); setError(view.error); } },
-        });
-        controller.frame = surface.frame;
-        void controller.open(1, {mode:'ppt-preparation'});
-        return () => { lifetime.abort(); surface.dispose(); };
-      },[sessionId,tab.signal,attempt]);
-      return h('div',{className:'office-editor-pane',style:{position:'relative',height:'100%',width:'100%'}},
-        h('div',{ref:mount,style:{width:'100%',height:'100%'}}),
-        error && h('div',{role:'alert'},error,' ',h('button',{type:'button',onClick:()=>retry(n=>n+1)},t?.('retry'))));
-    }
-    ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab',() => ctx.slots.register({name:'sidebar.right.pane.tab',key:id,locale:NS},Preparing)));
-    ctx.effect(() => () => {
-      const sidebar = sidebarOf();
-      for (const tab of sidebar?.openTabs?.getSnapshot?.() ?? []) if (tab.kind === preparingKind) sidebar.closeIn(tab.sessionId,tab.tabId);
-    });
-  }
-  const openPreview = async (sessionId,path,phase,file) => {
-    const sidebar = sidebarOf();
-    const task = watching?.turns.get(sessionId);
-    const pending = pendingFor(sessionId,path);
-    if (phase === 'prepare' && types?.register) {
-      if (task?.done) return {preparing:false};
-      if (pending) return {preparing:true};
-      if (task) task.path = path;
-      await sidebar.openResource(pendingAddress(sessionId,path),{kind:preparingKind,revealIfOpened:true,...pending && {replaceTab:pending.tabId}});
-      return {preparing:true};
-    }
-    if (phase === 'prepare') return {preparing:false};
-    await sidebar.openResource(file,{revealIfOpened:true,...pending && {replaceTab:pending.tabId}});
-    if (task) task.done = true;
-    if (pending && sidebar.openTabs?.getSnapshot?.().some(tab=>tab.tabId===pending.tabId && tab.sessionId===sessionId && tab.kind===preparingKind)) sidebar.closeIn(sessionId,pending.tabId);
-    return {opened:true};
-  };
   const toolViews = environment.toolViews ?? createToolViewStore();
   // The account all tabs share (preview, mock data); its hold reaches every tab's controller, shown or not.
   // A retired demo preview must not suspend saving from an old local preference.
@@ -149,43 +89,6 @@ export function install(ctx, React, environment = {}) {
   // The input boxes by Session, for the selection rewrite's message (selection-bridge.mjs).
   const composers = environment.composers ?? createComposerRegistry();
   const { ChangeRail, FocusChat, FocusDecision } = createEditSurfaces(React);
-  // Only a newly submitted creation request gets an automatic tab. Reopening
-  // chat history or navigating among previously presented decks never steals focus.
-  const closeTask = (sessionId,task) => {
-    const pending = pendingTab(sessionId,task.path);
-    if (pending) sidebarOf().closeIn(sessionId,pending.tabId);
-  };
-  ctx.effect(() => {
-    if (!types?.register || !composers.subscribeEntries) return () => {};
-    watching = watchPresentationTurns({
-      composers,sidebarOf,
-      activePresentation:sessionId => {
-        const active = sidebarOf()?.active?.();
-        const target = controllers.get(active?.id);
-        return target?.source?.sessionId === sessionId && /\.pptx$/i.test(target.source.path);
-      },
-      begin:(sessionId,task) => {
-        task.path = doc.documentElement?.lang?.startsWith('en') ? 'New presentation' : '新建演示文稿';
-        void openPreview(sessionId,task.path,'prepare').catch(error => ctx.logger?.('officesdk')?.warn?.(String(error)));
-      },
-      abandon:closeTask,
-    });
-    return () => watching?.dispose();
-  });
-  function onTurnDelivery(sessionId,turn,cwd) {
-    const task = watching?.turns.get(sessionId);
-    if (!task || task.turn !== turn.turn || task.done || sidebarOf()?.mounted?.getSnapshot?.() !== sessionId) return;
-    const output = turn.data?.get?.('deliverables')?.presented?.find(file=> /\.pptx$/i.test(file.path));
-    if (output) {
-      const root = cwd?.replaceAll('\\','/').replace(/\/+$/,'');
-      const normalized = output.path.replaceAll('\\','/');
-      const path = root && normalized.startsWith(root+'/') ? normalized.slice(root.length+1) : output.path;
-      void openPreview(sessionId,path,'ready',fileAddress(sessionId,path,hostPlatform())).catch(error=>ctx.logger?.('officesdk')?.warn?.(String(error)));
-    } else if (turn.status === 'closed') {
-      task.done = true;
-      closeTask(sessionId,task);
-    }
-  }
   const documentUis = new Map();
   const tabEditors = new Map();
   ctx.effect(() => () => { for (const editor of tabEditors.values()) editor.dispose(); });
@@ -301,7 +204,7 @@ export function install(ctx, React, environment = {}) {
           h('button', { style: button, onClick: () => controller?.exportDownload() }, t?.('keepCopy')))
       : view.error ? h('div', { role: 'alert', style: cover }, ['officesdk/not-found','officesdk/unavailable'].includes(view.errorCode) ? t?.('missingFile') || view.error : view.errorCode === 'officesdk/timeout' ? t?.('renderTimeout') || view.error : view.error,
           (view.errorCode === 'officesdk/not-found' || failureKind({ code: view.errorCode }).kind === 'retry') ? h('button', { style: button, onClick: () => request.reload?.() }, t?.('retry')) : null)
-      : view.loading ? h('div', { role: 'status', 'aria-live': 'polite', style: { ...cover, ...(view.reconnecting && {inset:'8px 8px auto auto',padding:'4px 8px',borderRadius:4}), display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: 'var(--dsw-alias-label-secondary,#666)' } }, view.engine?.total ? (t?.('engineDownloading') || 'Downloading the document engine {received}/{total} MB').replace('{received}', String(Math.round(view.engine.received / 1048576))).replace('{total}', String(Math.round(view.engine.total / 1048576))) + (view.engine.testing ? t?.('engineTesting') || ' (this platform is in test)' : '') + (view.engine.fallback ? t?.('engineFallback') || ' The npm registry is unreachable; downloading from another source.' : '') : t?.('loading') || 'Loading document…')
+      : view.loading ? h('div', { role: 'status', 'aria-live': 'polite', style: { ...cover, ...(view.reconnecting && {inset:'8px 8px auto auto',padding:'4px 8px',borderRadius:4}), display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: 'var(--dsw-alias-label-secondary,#666)' } }, view.engine?.total ? (t?.('engineDownloading') || 'Downloading the document engine {received}/{total} MB').replace('{received}', String(Math.round(view.engine.received / 1048576))).replace('{total}', String(Math.round(view.engine.total / 1048576))) + (view.engine.testing ? t?.('engineTesting') || ' (this platform is in test)' : '') + (view.engine.fallback ? t?.('engineFallback') || ' The npm registry is unreachable; downloading from another source.' : '') : view.plannedSlides ? (t?.('preparingSlides') || 'Preparing {count} slides…').replace('{count}', view.plannedSlides) : t?.('loading') || 'Loading document…')
       : null;
     const proposal = view.proposal ? h(Proposal, { proposal: view.proposal, inline:!!showFocusChat, t, decide: approved => controller?.decide(approved), alwaysApply: () => controller?.setAiPermission('always') }) : null;
     return h('div', { style: { position: 'relative', width: '100%', height: '100%', minHeight: 0, overflow: 'hidden', display: 'flex' }, 'data-shimo-document': true },
@@ -1065,13 +968,13 @@ export function install(ctx, React, environment = {}) {
     const sidebar = environment.sidebarRight ?? ctx.get?.('sidebarRight');
     if (!sidebar?.mounted || !sidebar.openResource) return () => {};
     const previous = bridge?.lastPlatform;
-    bridge = new AgentBridge({ rpc: ctx.connection.rpc, openPreview, openResource: (address,options) => sidebar.openResource(address,options), controllers: registry, mounted: sidebar.mounted, views: toolViews, platform: hostPlatform });
+    bridge = new AgentBridge({ rpc: ctx.connection.rpc, openResource: (address,options) => sidebar.openResource(address,options), controllers: registry, mounted: sidebar.mounted, views: toolViews, platform: hostPlatform });
     bridge.lastPlatform = previous;
     return bridge.start();
   });
   // Chat rows for the presentation tools. Opening a file uses the AI tab's own address, and only for the Session the
   // right Sidebar (and the bridge) follows.
-  registerDeckChat(ctx, React, onTurnDelivery);
+  registerDeckChat(ctx, React);
   registerToolViews(ctx, React, { store: toolViews, deck: deckOpener(sidebarOf, hostPlatform) });
   const stylePicker = registerStylePicker(ctx, React, { rpc: ctx.connection?.rpc });
   registerDocumentContext(ctx, React, { sidebarOf, controllers, composers, document: doc, createPortal: environment.createPortal });

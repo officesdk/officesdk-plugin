@@ -229,15 +229,22 @@ def style_layouts(prs, style):
 def build(name, root=None):
     root = root or STYLES
     data = json.loads((root / name / 'style.json').read_text(encoding='utf-8'))
+    fixed = data.get('fixed_deck', {})
+    if fixed and not fixed.get('flexible'):
+        return  # Keep the authored original, including the one-slide blank.
+    filename = 'flexible.pptx' if fixed else 'template.pptx'
+    if fixed:
+        base = json.loads((root / 'default' / 'style.json').read_text(encoding='utf-8'))
+        data = {**data, 'template': base['template']}
     style = Style(data)
     prs = Presentation()
     fit_16_9(prs)
     restyle_theme(prs, style)
     style_layouts(prs, style)
-    out = root / name / 'template.pptx'
+    out = root / name / filename
     prs.save(out)
     names = [layout.name for layout in prs.slide_master.slide_layouts]
-    print(f'{name}/template.pptx: {len(prs.slides)} slides, layouts {names}')
+    print(f'{name}/{filename}: {len(prs.slides)} slides, layouts {names}')
 
 
 def main():

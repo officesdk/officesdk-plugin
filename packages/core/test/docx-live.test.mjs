@@ -538,3 +538,13 @@ test('261109: a rewrite of 24 characters shows one state before the whole text, 
     assert.equal(fake.doc[0].text, text);
   }
 });
+
+test('Word pictures need loaded image bytes and a body paragraph; the approval shows only the file path', () => {
+  const doc = { paragraphs: [{ text: 'Photo' }, { text: 'Cell', table: true }], tables: [] };
+  const image = { op: 'addImage', path: 'photo.jpg', paragraph: 0, imageType: 'image/jpeg', imageBase64: '/9j/2Q==' };
+  const { steps } = validateDocxOps([image], doc);
+  assert.deepEqual(steps[0].target, { paragraph: 0 });
+  assert.equal(describeDocxSteps(steps)[0].after, 'photo.jpg');
+  assert.throws(() => validateDocxOps([{ ...image, imageBase64: undefined }], doc), /not loaded/);
+  assert.throws(() => validateDocxOps([{ ...image, paragraph: 1 }], doc), /outside a table/);
+});

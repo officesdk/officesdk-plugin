@@ -8,7 +8,8 @@ gongwen : 公文版式——A4，上 37、下 35、左 28、右 26 mm，页码�
 redhead : 红头公文——与 gongwen 同一套页面、样式与页码，正文前预置两段占位：发文机关标志（「Shimo Issuer」样式：小标宋 42pt 红色居中）
           与发文字号（「Shimo Doc Number」样式：仿宋三号居中，下方 1.5pt 红线）。格式都在段落样式里，模型用 setText 换掉占位文字后
           红字、字号、红线照旧；没有空段，第一个插入的段落接在红线下面。不加离线版的「草稿 · 待核定」页眉。
-basic   : 普通 A4 文档——页边距 25.4 / 31.8 mm，正文宋体小四 1.5 倍行距，标题与各级标题黑体，页脚居中页码「— 1 —」。
+blank   : 普通文章和空白文档，共用 A4 白页与左对齐的正文章节。
+basic   : 旧版普通 A4 文档——页边距 25.4 / 31.8 mm，正文宋体小四 1.5 倍行距，标题与各级标题黑体，页脚居中页码「— 1 —」。
 
 The Writer JS API applies paragraph styles by style id; python-docx's own template names built-in styles with English ids
 (Normal, Title, Heading1…), which is what the live agent's `style` field maps to. gongwen and basic have one empty paragraph; redhead has its two placeholder paragraphs and no empty one.
@@ -187,6 +188,29 @@ def redhead():
     return d
 
 
+def blank():
+    d = Document()
+    sec = d.sections[0]
+    sec.page_width, sec.page_height = Mm(210), Mm(297)
+    sec.top_margin = sec.bottom_margin = Mm(19.05)
+    sec.left_margin = sec.right_margin = Mm(20.32)
+    for name, size, bold, before, after in (
+        ('Normal', 11, False, 0, 5), ('Title', 22, True, 0, 12),
+        ('Subtitle', 13, False, 0, 8), ('Heading 1', 15, True, 10, 5),
+        ('Heading 2', 13, True, 8, 4), ('Heading 3', 12, True, 6, 3),
+        ('Quote', 11, False, 4, 5),
+    ):
+        style = d.styles[name]
+        font(style, 'Alibaba PuHuiTi', size, bold=bold)
+        paragraph(style, WD_ALIGN_PARAGRAPH.LEFT, multiple=1.4, before=before, after=after)
+        style.paragraph_format.keep_with_next = name == 'Title' or name.startswith('Heading')
+    no_title_rule(d.styles['Title'])
+    strip_outline(d)
+    mark(d)
+    clear_body(d)
+    return d
+
+
 def basic():
     d = Document()
     sec = d.sections[0]
@@ -219,9 +243,14 @@ def basic():
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--out', default=str(Path(__file__).resolve().parents[1] / 'templates'))
-    out = Path(parser.parse_args().out)
+    builders = {'blank': blank, 'gongwen': gongwen, 'redhead': redhead, 'basic': basic}
+    parser.add_argument('--only', choices=builders)
+    args = parser.parse_args()
+    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for name, build in (('gongwen', gongwen), ('redhead', redhead), ('basic', basic)):
+    for name, build in builders.items():
+        if args.only and args.only != name:
+            continue
         target = out / f'{name}.docx'
         build().save(target)
         print(target)

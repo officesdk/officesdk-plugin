@@ -55,7 +55,7 @@ async function load(t, { docTemplateRoot = TEMPLATES } = {}) {
 
 const readResult = { ok: true, result: { format: 'docx', path: 'new.docx', unsaved: false, document: { paragraphCount: 1, paragraphs: [{ index: 0, text: '' }], tables: [], readToken: 'd1' } } };
 
-test('the bundled template is gongwen, with the official page margins', async () => {
+test('the bundled catalog has distinct plain and official Word templates', async () => {
   assert.deepEqual(templateNames(TEMPLATES), ['blank','formal-letter','gongwen','meeting-minutes','product-requirements','project-plan','project-proposal','weekly-report']);
   const data = loadTemplate(TEMPLATES, 'gongwen');
   assert.ok(data.length > 1000);
@@ -104,7 +104,7 @@ test('document_create refuses other extensions, existing files and unknown templ
   assert.equal((await allowed).created, true);
 });
 
-test('a template name the model may still use (redhead, basic) starts from gongwen and says so; a misspelt one still fails (261113)', async t => {
+test('legacy basic creates ordinary A4 and redhead retains its official fallback', async t => {
   const { service, workspace, client } = await load(t);
   const creating = service.aiCreateDocument('s1', { path: 'notice.docx', template: 'redhead' });
   await client(() => readResult);
@@ -113,9 +113,17 @@ test('a template name the model may still use (redhead, basic) starts from gongw
   assert.deepEqual([result.templateFallback.requested, result.templateFallback.used], ['redhead', 'gongwen']);
   assert.match(result.templateFallback.reason, /does not include the "redhead" template.*Tell the user/);
   assert.deepEqual(await readFile(join(workspace, 'notice.docx')), await readFile(join(TEMPLATES, 'gongwen.docx')));
-  const basic = service.aiCreateDocument('s1', { path: 'plain.docx', template: 'basic' });
+  const basic = service.aiCreateDocument('s1', { path: '咖啡历史.docx', template: 'basic', intent: '介绍咖啡历史的普通文章' });
   await client(() => readResult);
-  assert.equal((await basic).templateFallback.requested, 'basic');
+  const article = await basic;
+  assert.equal(article.template, 'blank');
+  assert.equal(article.templateFallback, undefined);
+  const bytes = await readFile(join(workspace, '咖啡历史.docx'));
+  assert.deepEqual(bytes, loadTemplate(TEMPLATES));
+  const archive = listZip(bytes);
+  const main = archive.entries.find(part => part.name === 'word/document.xml');
+  assert.match(readZipEntry(archive, main, 1_000_000).toString(), /:pgSz [^>]*:w="11906" [^>]*:h="16838"/);
+  assert.ok(!archive.entries.some(part => part.name.startsWith('word/footer')));
   await assert.rejects(service.aiCreateDocument('s1', { path: 'x.docx', template: 'redhed' }), /Unknown template "redhed"; available: .*gongwen/);
 });
 

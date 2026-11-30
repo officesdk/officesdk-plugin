@@ -32,8 +32,8 @@ const failure = (code, message) => Object.assign(new Error(message), { code: `of
  * `platform`: the Host's, as a value or a getter (a lease says it); a command that carries its own wins.
  */
 export class AgentBridge {
-  constructor({ rpc, openResource, openPreview, controllers, mounted, views, platform, scheduler = globalThis, retryMs = 2_000, aliveMs = 15_000, generatingMs = 60_000 }) {
-    Object.assign(this, { rpc, openResource, openPreview, controllers, mounted, views, platform, scheduler, retryMs, aliveMs, generatingMs });
+  constructor({ rpc, openResource, controllers, mounted, views, platform, scheduler = globalThis, retryMs = 2_000, aliveMs = 15_000, generatingMs = 60_000 }) {
+    Object.assign(this, { rpc, openResource, controllers, mounted, views, platform, scheduler, retryMs, aliveMs, generatingMs });
     this.running = new Map();
     this.loop = undefined;
   }
@@ -152,8 +152,10 @@ export class AgentBridge {
           this.controllers.reserveCreation(address, command.initialBlank === true ? 'project' : command.initialBlank);
         }
         const creating = format === 'pptx' && (command?.initialBlank || command?.slideCount);
-        if (creating && this.openPreview) await this.openPreview(sessionId,path,'ready',address);
-        const controller = await this.controllers.wait(address, opening, () => creating && this.openPreview ? undefined : this.openResource(address));
+        // Reveal the confirmed target even when another document is currently in front.
+        const reveal = () => this.openResource(address, {revealIfOpened:true});
+        if (creating && this.controllers.byAddress.has(address)) await reveal();
+        const controller = await this.controllers.wait(address, opening, creating ? reveal : () => this.openResource(address));
         await controller.ensureMode(mode, opening);
         opening.throwIfAborted();
         if (command?.deliveryToken) {
@@ -182,15 +184,14 @@ export class AgentBridge {
 
   async run(sessionId, command, signal) {
     if (command.previewPhase) {
+      if (command.previewPhase === 'prepare') return {preparing:false};
       if (this.mounted && this.mounted.getSnapshot() !== sessionId) await this.waitForSession(sessionId, signal);
-      const address = command.previewPhase === 'ready' ? await this.documentAddress(sessionId,command.path,command) : undefined;
+      const address = await this.documentAddress(sessionId, command.path, command);
       signal.throwIfAborted();
-      const result = await this.openPreview(sessionId,command.path,command.previewPhase,address);
-      if (command.previewPhase === 'ready') {
-        const controller = await this.controllers.wait(address,signal);
-        await controller.whenReady(signal);
-      }
-      return result;
+      await this.openResource(address, {revealIfOpened:true});
+      const controller = await this.controllers.wait(address, signal);
+      await controller.whenReady(signal);
+      return {opened:true};
     }
     const { controller, format } = await this.document(sessionId, command.path, signal, command);
     // selection_rewrite: the user's own request, so no approval card; the page checks the selection still holds.
@@ -226,7 +227,7 @@ export class AgentBridge {
     if (format === 'docx') return runDocumentCommand(this, sessionId, command, controller, signal);
     if (format === 'xlsx') return runSpreadsheetCommand(this, sessionId, command, controller, signal);
     if (command.kind === 'read') {
-      if (command.slideCount) await controller.agent('apply', {prepareSlideCount:command.slideCount, slideLayouts:command.slideLayouts}, signal);
+      if (command.slideCount && !controller.lease?.slidePlan) await controller.agent('apply', {prepareSlideCount:command.slideCount, slideLayouts:command.slideLayouts}, signal);
       const deck = await controller.agent('inspect', {}, signal);
       const result = { format, path: command.path, version: controller.savedVersion, unsaved: controller.state.dirty === true, editRevision: controller.editRevision, deck: summarizeDeck(deck) };
       // The chat row reads this when the result it shows was cut short.
@@ -349,7 +350,7 @@ export class ControllerRegistry {
       this.waiters.set(address, list);
       signal?.addEventListener('abort', cancel, { once: true });
       if (first && open) {
-        try { open(); } catch (error) { cleanup(); reject(error); }
+        Promise.resolve().then(() => { signal?.throwIfAborted(); return open(); }).catch(error => { cleanup(); reject(error); });
       }
     });
   }

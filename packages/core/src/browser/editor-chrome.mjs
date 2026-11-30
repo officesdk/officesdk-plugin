@@ -146,9 +146,15 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
 
   async function setRibbon(desired) {
     pending = desired;
-    if (syncing || applied === desired) return;
+    if (syncing) return;
     const trigger = root.querySelector(NATIVE_MORE);
     if (!trigger) return;
+    const nativeLayout = () => {
+      const body = root.querySelector('[data-role="toolbar-ribbon-body"]');
+      const variant = body?.dataset.toolbarVariant;
+      return variant === 'multi-line' ? 'double-line' : variant;
+    };
+    if ((nativeLayout() ?? applied) === desired) return;
     syncing = true;
     document.documentElement.classList.add('office-v31-layout-sync');
     let openedHere = false;
@@ -162,14 +168,20 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
         const option = menu?.querySelector(`${LAYOUT_OPTION}[data-layout="${desired}"]`);
         if (option) {
           option.click();
-          applied = desired;
-          openedHere = false;
+          await frame();
+          applied = nativeLayout() ?? desired;
           break;
         }
         await frame();
       }
-      if (openedHere && !disposed && trigger.getAttribute('aria-expanded') === 'true') trigger.click();
     } finally {
+      if (openedHere && !disposed) {
+        const current = root.querySelector(NATIVE_MORE);
+        if (current?.dataset.open === 'true' || current?.getAttribute('aria-expanded') === 'true') {
+          current.click();
+          await frame();
+        }
+      }
       syncing = false;
       document.documentElement.classList.remove('office-v31-layout-sync');
       if (!disposed && pending !== desired) void setRibbon(pending);
@@ -193,7 +205,7 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
     if (trigger && trigger !== initialTrigger && !syncing) {
       initialTrigger = trigger;
       applied = undefined;
-      void setRibbon(fullscreen() ? 'double-line' : layout);
+      return setRibbon(fullscreen() ? 'double-line' : layout);
     }
   }
 
@@ -206,7 +218,7 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
     try { window.localStorage.setItem(storageKey, layout); } catch {}
   }
   function onFullscreen() {
-    void setRibbon(fullscreen() ? 'double-line' : layout);
+    return setRibbon(fullscreen() ? 'double-line' : layout);
   }
   function scheduleMount() {
     if (!disposed && scheduled === undefined) scheduled = window.requestAnimationFrame(mount);
@@ -252,6 +264,6 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
   }
   observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['x','y','width','height','transform','viewBox','d','font-size','font-family','font-weight','data-writer-composition-active','data-writer-input-positioned'] });
   sizeSelection?.();
-  mount();
-  return { dispose, focusMode(active) { hostFocus = active; onFullscreen(); } };
+  const ready = mount();
+  return { ready, dispose, focusMode(active) { hostFocus = active; return onFullscreen(); } };
 }

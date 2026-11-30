@@ -54,16 +54,14 @@ dsh plugin --profile desktop add @officesdk/officesdk-plugin-dsh@alpha
 | | |
 |---|---|
 | `download-sources.json` | Kit：`release`（office-kit 的 GitHub 发布页，即 kit-manifest 的 `sources`）；editor：`npm`（kit-manifest 的 `editor.npm`，GitHub 发布页不放编辑器）；设了 `OFFICESDK_KIT_MIRROR` 时镜像在前，首次打开文档时下载；skill：`bundled`（随包自带，不下载） |
-| skill | 完整随包：shimo-pptx 只有 `styles/default`（蓝色品牌风格），shimo-docx 只有 `templates/gongwen.docx`；仓库里也只有这两样，`scripts/public-skills.mjs` 打包时再核对一遍；`skills-catalog.json` 为 `layer: full`、`remoteCatalog: false` |
+| skill | 随包提供 shimo-pptx 和 shimo-docx。发布的风格与模板见 `scripts/public-skills.mjs`，打包时逐项核对。`skills-catalog.json` 为 `layer: full`、`remoteCatalog: false`。 |
 | package.json | `publishConfig`（npmjs 或 `--registry`、public）、无 maintainers/scripts；`repository/homepage/bugs` 来自 `--repository` 或 `OFFICESDK_PUBLIC_REPOSITORY` |
 | 混淆 | `lib/client.js`、`lib/tools`、`lib/skills`、`resources/kit-page` 轻量混淆；`lib/host` 只 minify |
 
 来源顺序与超时在包根的 `download-sources.json`，改它不用改代码；环境变量照旧覆盖：`OFFICESDK_KIT_MIRROR`、
 `OFFICESDK_EDITOR_NPM`、`OFFICESDK_SKILLS_BASE`（skill 镜像基址，只在 `download-sources.json` 写了 `public` 来源时有用，演练用）。
 
-skill（spec 261113-bundle-public-skills）：只有 PPT 蓝色品牌风格（`default`）和 Word 公文版式（`gongwen`），随包自带、不联网下载；
-`capabilities.json`、`skills-catalog.json`、组件说明也只列这两样。`spreadsheet_create` 不注册（读、改已有 xlsx 照常），灵感库 Word
-只显示公文版式、不显示 Excel 模板；模型按 `SKILL.md` 传 `redhead`/`basic` 时 `document_create` 改用 `gongwen` 新建并在结果里说明（`templateFallback`）。
+安装包内的 `capabilities.json` 和 `skills-catalog.json` 列出随包风格与模板。新建 PPT 时先确认页数和风格。Word 普通文章使用 A4 空白版式，兼容旧的 `basic` 请求。已有自定义模板按其名称选用。需要红头公文且缺少 `redhead` 模板时，工具可用 `gongwen` 起草，并说明版式差异。Excel 可通过 `spreadsheet_create` 新建空白工作簿。
 
 editor 首次使用下载（spec 261113-bundle-public-skills §6，撤回 261112-bundle-editor）：editor 页面包 `offline-editor.js`
 （office-kit 0.3.0-rc.1 起 `@officesdk/officesdk-core-editor` 自带的 `dist/bundle/offline-editor.js`，K1/K16/K18 已在其中）与
@@ -147,7 +145,7 @@ publish job 总有 OIDC 环境，不设 `NPM_TOKEN` 就由 npm CLI 做 OIDC 交�
 Actions → **npm-publish** → Run workflow（分支选 `main`），填：
 
 - `mode`：`publish`（默认；`dist-tag` 见「移动 dist-tag」）
-- `version`：要发的版本（默认 `1.0.1`，须等于 `packages/dsh-adapter/package.json`）
+- `version`：要发的版本（默认 `1.0.2`，须等于 `packages/dsh-adapter/package.json`）
 - `tag`：dist-tag（alpha / beta / rc / next / latest，默认 `latest`，须是版本的阶段）
 - `dry_run`：默认开。先开着跑一次，确认通过后关掉再跑一次正式发布。第一次演练时顺便看一眼运行日志：
   每一步开头的 env 里 `NPM_GATE_INTERNAL_HOSTS` 显示为 `***`，日志里不出现任何组织域名。
