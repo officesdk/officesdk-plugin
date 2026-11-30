@@ -8,6 +8,37 @@
 const SCHEME = 'modoc-assets:';
 const SHIM_MARK = 'officesdk-sheet-media-shim';
 
+const UPLOAD_STATE = /^(?:sm-image-uploading:[A-Za-z0-9_-]+:\d+|sm-image-upload-failed:[A-Za-z0-9_-]+)$/;
+const EMPTY_AVATAR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+/** Configure the native Sheet instance in this editor iframe while Core starts it. */
+export async function startSheetEditor(window, editor) {
+  const key = '@officeSDK/editor-sdk-sheet';
+  const sdk = window[key];
+  if (typeof sdk?.createSheetSDK !== 'function') return editor.start();
+
+  // A local user may have no avatar. Sheet's default about:blank image fails the
+  // view's image policy each time its notes panel mounts.
+  const runtime = window.__RUNTIME_ENV__ ??= {};
+  runtime.USER_DEFAULT_AVATAR ??= EMPTY_AVATAR;
+  const entry = {
+    ...sdk,
+    createSheetSDK(options) {
+      const requests = options.assets?.proxy?.interceptors?.request;
+      if (requests) {
+        // Sheet compares the live picture src with its upload token before committing
+        // the real file reference. Only these two SDK state markers are identities.
+        const resolve = requests.intercept.bind(requests);
+        requests.intercept = request => UPLOAD_STATE.test(request.url) ? request : resolve(request);
+      }
+      return sdk.createSheetSDK(options);
+    },
+  };
+  window[key] = entry;
+  try { return await editor.start(); }
+  finally { if (window[key] === entry) window[key] = sdk; }
+}
+
 /** `modoc-assets:/media/<name>` (or `modoc-assets://media/<name>`) → Kit's reference form, else undefined. */
 export function sheetMediaReference(url) {
   if (typeof url !== 'string' || !url.startsWith(SCHEME)) return undefined;

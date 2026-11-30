@@ -495,8 +495,11 @@ async function sheetSuite(browser) {
     });
     await env.agent('flush');
     await docs.save(second.view.id, peer).catch(error => console.log('save after insert:', error.code, error.message));
-    const media = mediaCount(path.join(env.workspace, 'book.xlsx'), 'xl/media/');
-    check(suite, 'a picture inserted from the toolbar is stored through the Host and saved into the XLSX', inserted && media >= 1, { inserted, media });
+    const workbook = path.join(env.workspace, 'book.xlsx');
+    const members = execFileSync('unzip', ['-Z1', workbook], { encoding: 'utf8' }).split('\n');
+    const media = members.filter(name => /^xl\/media\/[^/]+$/.test(name));
+    const hasOriginal = media.some(name => execFileSync('unzip', ['-p', workbook, name]).equals(PICTURE));
+    check(suite, 'a floating picture inserted from the toolbar saves its original image bytes into XLSX', inserted && hasOriginal, { inserted, media: media.length });
     await env.closeView(second.view, { autosave: false });
     // The picture is drawn from this view's media/ route by its Kit reference. (With this Sheet SDK a PNG,
     // floating or in a cell, loads through the editor's resolved URL; the worker bridge is covered by unit tests.)

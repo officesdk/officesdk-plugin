@@ -2,7 +2,7 @@ import { createFrameChannel, quietModals, serveAgent } from './frame.mjs';
 
 export { quietModals };
 import { createWriterImages } from './kit-writer-images.mjs';
-import { installSheetMediaBridge, sheetMediaReference } from './kit-sheet-assets.mjs';
+import { installSheetMediaBridge, sheetMediaReference, startSheetEditor } from './kit-sheet-assets.mjs';
 import { createSelectionFeature, createSelectionUi } from './selection-ui.mjs';
 import { installEditorChrome } from './editor-chrome.mjs';
 import { createPendingReviews } from './pending-reviews.mjs';
@@ -335,7 +335,8 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       // A fault while the editor is still mounting fails the mount itself (start() rejects); only a mounted editor rebuilds.
       created.on('transferFault', () => { if (editor === created) void rebuild(new PageError('unavailable', 'A change could not be delivered.', { rebuild: true })); });
       created.on('saveIntent', () => channel.notify('save-request', { editRevision: queue.sent }));
-      await created.start();
+      if (meta.suite === 'sheet') await startSheetEditor(window, created);
+      else await created.start();
       editor = created;
       if (meta.mode === 'edit' && window.MutationObserver) {
         chrome?.dispose();

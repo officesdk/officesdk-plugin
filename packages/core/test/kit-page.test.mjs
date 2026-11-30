@@ -1,10 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attachmentKind, createChangeQueue, fitWholeWriterPage, pageLocale, startKitPage, suiteMountOptions, ACT_EVENTS } from '../src/browser/kit-page.mjs';
-import { injectWorkerSource, installSheetMediaBridge, sheetMediaReference } from '../src/browser/kit-sheet-assets.mjs';
+import { injectWorkerSource, installSheetMediaBridge, sheetMediaReference, startSheetEditor } from '../src/browser/kit-sheet-assets.mjs';
 import { frameCommand } from '../src/browser/frame.mjs';
 
 const user = { uid: 'local:me', name: 'me' };
+
+test('Sheet preserves native upload state, delegates real media reads, and restores its factory after startup', async () => {
+  const key = '@officeSDK/editor-sdk-sheet';
+  const sdk = { createSheetSDK: options => options.assets.proxy.interceptors.request };
+  const window = { [key]: sdk, __RUNTIME_ENV__: { USER_DEFAULT_AVATAR: 'existing-avatar' } };
+  const requests = { intercept: request => ({ url: 'resolved:' + request.url }) };
+  const editor = { start: () => window[key].createSheetSDK({ assets: { proxy: { interceptors: { request: requests } } } }) };
+  const proxy = await startSheetEditor(window, editor);
+  for (const url of ['sm-image-uploading:ab_1:42', 'sm-image-upload-failed:ab_1']) assert.equal(proxy.intercept({ url }).url, url);
+  for (const url of ['modoc-assets:/media/a.png', 'sm-image-uploading:x:42/extra', 'https://example.test/image.png']) {
+    assert.equal(proxy.intercept({ url }).url, 'resolved:' + url);
+  }
+  assert.equal(window[key], sdk);
+  assert.equal(window.__RUNTIME_ENV__.USER_DEFAULT_AVATAR, 'existing-avatar');
+  await assert.rejects(startSheetEditor(window, { start: async () => { throw new Error('mount failed'); } }), /mount failed/);
+  assert.equal(window[key], sdk);
+});
 
 test('mount options per suite: sheet is zh-CN with its own React and no revision; Writer and Sheet name the user', () => {
   const common = { mode: 'edit', user, language: 'en-US', nextChangeSetRevision: 4 };
