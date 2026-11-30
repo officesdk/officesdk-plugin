@@ -490,17 +490,8 @@ async function sheetSuite(browser) {
       await f.locator('text=插入').first().click();
       await page.waitForTimeout(400);
       await env.shot('insert-menu');
-      // The menu item is a canvas-era element Playwright's text locator does not resolve; click where it is drawn.
-      const item = await f.evaluate(() => {
-        const node = [...document.querySelectorAll('*')].find(element => element.childElementCount === 0 && element.textContent.trim() === '浮动图片' && element.getBoundingClientRect().width > 0);
-        const rect = node?.getBoundingClientRect();
-        return rect && { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-      });
-      if (!item) throw new Error('no 浮动图片 menu item');
-      await page.mouse.click(item.x, item.y);
-      await page.waitForTimeout(400);
-      const local = f.locator('text=/本地上传|从本地|本地图片/').first();
-      if (await local.count()) await local.click();
+      await f.getByRole('button', { name: '图片', exact: true }).first().click();
+      await f.locator('[data-menu-binding-token="root:floating-image"]').click();
     });
     await env.agent('flush');
     await docs.save(second.view.id, peer).catch(error => console.log('save after insert:', error.code, error.message));
