@@ -23,18 +23,18 @@ test('Sheet preserves native upload state, delegates real media reads, and resto
   assert.equal(window[key], sdk);
 });
 
-test('mount options per suite: sheet is zh-CN with its own React and no revision; Writer and Sheet name the user', () => {
+test('mount options per suite: sheet uses the host language with its own React and no revision; Writer and Sheet name the user', () => {
   const common = { mode: 'edit', user, language: 'en-US', nextChangeSetRevision: 4 };
   // Sheet always turns its new/old UI switch off and passes no feedbackUrl (no feedback entry).
   const ui = { versionSwitch: { disabled: true } };
-  assert.deepEqual(suiteMountOptions({ suite: 'sheet', ...common }), { language: 'zh-CN', user, ui });
+  assert.deepEqual(suiteMountOptions({ suite: 'sheet', ...common }), { language: 'en-US', user, ui });
   const document = suiteMountOptions({ suite: 'document', ...common });
   assert.deepEqual([document.language, document.nextChangeSetRevision, document.user, document.runtimeScripts.length], ['en-US', 4, user, 3]);
   const presentation = suiteMountOptions({ suite: 'presentation', ...common });
   assert.deepEqual([presentation.nextChangeSetRevision, presentation.user], [4, undefined]);
   for (const suite of ['document', 'presentation']) for (const mode of ['edit', 'view']) assert.equal('ui' in suiteMountOptions({ suite, ...common, mode }), false, `${suite} ${mode}: office-kit refuses ui outside Sheet`);
   assert.equal(suiteMountOptions({ suite: 'document', ...common, mode: 'view' }).nextChangeSetRevision, undefined, 'read only: no change log to continue');
-  assert.deepEqual(suiteMountOptions({ suite: 'sheet', ...common, mode: 'view' }), { language: 'zh-CN', ui }, 'read-only Sheet refuses edit options such as user, but still turns the UI switch off');
+  assert.deepEqual(suiteMountOptions({ suite: 'sheet', ...common, mode: 'view' }), { language: 'en-US', ui }, 'read-only Sheet refuses edit options such as user, but still turns the UI switch off');
   assert.deepEqual(suiteMountOptions({ suite: 'document', ...common, mode: 'view' }).user, user);
 });
 
@@ -102,7 +102,7 @@ function fakePage({ meta = { v: 1, id: 'v1', suite: 'document', mode: 'edit', na
   const parent = { postMessage: message => posted.push(message) };
   const window = { location: { href: 'http://app.local/shimo/kit/static/page/index.html?view=v1&revision=1&parentOrigin=http%3A%2F%2Fapp.local', origin: 'http://app.local' },
     parent, addEventListener() {}, removeEventListener() {} };
-  const root = { replaceChildren() { requests.push('replaceChildren'); } };
+  const root = { querySelector() { return null; }, replaceChildren() { requests.push('replaceChildren'); } };
   const document = { getElementById: () => root, documentElement: { lang: 'zh' }, head: { append() {} }, createElement: () => ({}) };
   const json = body => ({ ok: true, status: 200, headers: new Headers({ 'x-next-change-set-revision': '0' }), json: async () => body, text: async () => JSON.stringify(body) });
   const fetch = async (url, init = {}) => {
@@ -158,8 +158,8 @@ test('a change fault while the editor mounts fails the mount once and never star
 });
 
 /** A PPT page whose parent can send commands: `send(op, args)` resolves with the agent result. */
-async function pptPage({ mode = 'edit' } = {}) {
-  const page = fakePage({ meta: { v: 1, id: 'v1', suite: 'presentation', mode, name: 'a.pptx' } });
+async function toolbarPage({ mode = 'edit', suite = 'presentation' } = {}) {
+  const page = fakePage({ meta: { v: 1, id: 'v1', suite, mode, name: suite === 'document' ? 'a.docx' : 'a.pptx' } });
   let receive;
   const afterprint = new Set();
   page.window.addEventListener = (type, listener) => { if (type === 'message') receive = listener; if (type === 'afterprint') afterprint.add(listener); };
@@ -193,7 +193,7 @@ async function pptPage({ mode = 'edit' } = {}) {
 }
 
 test('PPT toolbar undo/redo: the editor history is announced on change and drives undo/redo; read only refuses', async () => {
-  const ppt = await pptPage();
+  const ppt = await toolbarPage();
   assert.deepEqual(ppt.history(), [{ canUndo: false, canRedo: false }]);
   ppt.doc.canUndo = true;
   ppt.fire('state-change');
@@ -205,23 +205,25 @@ test('PPT toolbar undo/redo: the editor history is announced on change and drive
   assert.equal((await ppt.send('history', { action: 'redo' })).ok, true);
   assert.equal((await ppt.send('history', { action: 'nope' })).code, 'unsupported-operation');
   assert.deepEqual(ppt.calls, ['undo', 'redo']);
-  const viewing = await pptPage({ mode: 'readonly' });
+  const viewing = await toolbarPage({ mode: 'readonly' });
   assert.deepEqual(viewing.history(), [{ canUndo: false, canRedo: false }]);
   assert.equal((await viewing.send('history', { action: 'undo' })).code, 'read-only');
 });
 
 test('print opens the browser\'s print dialog after replying, one at a time; modals stay quiet', async () => {
-  const ppt = await pptPage();
-  const [first, second] = await Promise.all([ppt.send('print'), ppt.send('print')]);
+  const ppt = await toolbarPage();
+  assert.equal((await ppt.send('print')).code, 'unsupported-operation');
+  const writer = await toolbarPage({ suite: 'document' });
+  const [first, second] = await Promise.all([writer.send('print'), writer.send('print')]);
   assert.deepEqual([first.result, second.result], [{}, { ignored: true }], 'a second click while the dialog is coming is ignored');
   await new Promise(resolve => setTimeout(resolve, 5));
-  assert.equal(ppt.page.printed, 1);
-  assert.deepEqual((await ppt.send('print')).result, { ignored: true }, 'the dialog is still open');
-  ppt.page.closePrint();
-  assert.deepEqual((await ppt.send('print')).result, {}, 'once the dialog closed, printing again works');
-  assert.equal(ppt.page.window.confirm('leave?'), false);
-  assert.equal(ppt.page.window.prompt('name?'), null);
-  assert.equal(ppt.page.window.onbeforeunload, null);
+  assert.equal(writer.page.printed, 1);
+  assert.deepEqual((await writer.send('print')).result, { ignored: true }, 'the dialog is still open');
+  writer.page.closePrint();
+  assert.deepEqual((await writer.send('print')).result, {}, 'once the dialog closed, printing again works');
+  assert.equal(writer.page.window.confirm('leave?'), false);
+  assert.equal(writer.page.window.prompt('name?'), null);
+  assert.equal(writer.page.window.onbeforeunload, null);
 });
 
 /** A page whose editor makes changes on demand: `edit()` emits one; `input(event)` plays a page event (any suite). */
@@ -316,7 +318,7 @@ test('261109: an AI edit written cell by cell is a real change in every write, a
   assert.equal(sheet.dirty().at(-1).editRevision, 5);
 });
 
-test('STRATEGY-6984: the page language is the tab\'s lang, else <html lang>, else Chinese', () => {
+test('STRATEGY-6984: the page language is the tab\'s lang, else <html lang>, else the browser language or English', () => {
   const params = query => new URLSearchParams(query);
   const html = lang => ({ documentElement: { lang } });
   assert.equal(pageLocale(params('lang=en'), html('zh')), 'en');
@@ -324,9 +326,9 @@ test('STRATEGY-6984: the page language is the tab\'s lang, else <html lang>, els
   assert.equal(pageLocale(params('lang=zh'), html('en')), 'zh');
   assert.equal(pageLocale(params(''), html('en')), 'en', 'without lang the page keeps following <html lang>');
   assert.equal(pageLocale(params(''), html('zh')), 'zh');
-  assert.equal(pageLocale(params(''), html('')), 'zh');
-  assert.equal(pageLocale(params('lang=ja'), html('en')), 'zh', 'only English has its own labels');
-  assert.equal(pageLocale(undefined, undefined), 'zh');
+  assert.equal(pageLocale(params(''), html('')), 'en');
+  assert.equal(pageLocale(params('lang=ja'), html('en')), 'en', 'non-Chinese hosts use the English UI');
+  assert.equal(pageLocale(undefined, undefined), 'en');
 });
 
 test('STRATEGY-6984: the tab\'s lang reaches the editor language and the AI overlay; without it nothing changes', async () => {

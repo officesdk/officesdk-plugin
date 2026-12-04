@@ -1,3 +1,4 @@
+import {alignFirstWriterPage} from '../../../workspace/completed-view.mjs';
 import { createTableStage } from './table-stage.mjs';
 import { DOCX_ALIGN, DOCX_LIVE_MARK, DOCX_OPS, DOCX_OUTLINE_STYLES, DOCX_STYLES, DOCX_STYLE_FALLBACK, createDocxReadHistory, docxProgress, validateDocxOps } from '../agent/docx.mjs';
 import { createGenerationSurface, creationBands, writerOpening, writerPaper } from './creation-surface.mjs';
@@ -563,12 +564,7 @@ export function createKitDocumentAgent({ editor, document, writerImages, animate
         // Writer scrolls the new caret into view on its next paint. Let that settle first.
         await wait(45);
       }
-      const scroll = document.querySelector('.writer-document-preview__scroll');
-      if (scroll) {
-        const first = writerPaper(document)?.getBoundingClientRect();
-        const top = first ? scroll.scrollTop + first.top - scroll.getBoundingClientRect().top : 0;
-        scroll.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
-      }
+      alignFirstWriterPage(document);
     },
     async inspect({ checkEdit } = {}) {
       const doc = await inspectDocument(Word(), document);

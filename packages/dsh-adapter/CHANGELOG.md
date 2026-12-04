@@ -4,6 +4,24 @@
 
 新版本按[发布前确认更新说明](../../docs/NPM.md#发布前确认更新说明)执行。每个明确功能单列一条，纯修复或维护版采用约定的一句说明。发布前确认版本号、渠道和完整中英文文案，将确认稿放在该版本的「### 更新要点」和「### Highlights」中，两种语言逐条对应。运行 `node scripts/whats-new.mjs` 同步随包说明。
 
+## 1.0.3 — 2026-12-03
+
+### 更新要点
+
+- 中英文界面跟随客户端语言切换，菜单、按钮和操作提示使用同一种语言。
+- 编辑器和聊天文件卡跟随客户端的浅色或深色主题，文档、表格和幻灯片保留原有配色。
+- 改进文件打开、切换和保存体验，选中文字、单元格或幻灯片元素即可继续使用 AI 编辑。
+- 扩展多款 Agent 客户端的适配，根据宿主能力选择文件页签、聊天卡片和专注模式的呈现方式。
+- 统一工具栏、下拉菜单和文件卡片的图标、间距与对齐，让常用操作更容易找到。
+
+### Highlights
+
+- Menus, buttons, and prompts now follow your client’s language, with support for Chinese and English.
+- The editor and chat cards follow your client’s light or dark theme while preserving the colors in your files.
+- Opening, switching, and saving files is smoother. Select text, cells, or a slide element to edit it with AI.
+- OfficeSDK now adapts file tabs, chat cards, and focus mode to the features each supported agent provides.
+- Toolbars, menus, and file cards now use consistent icons, spacing, and alignment so common actions are easier to find.
+
 ## 1.0.2 — 2026-11-30
 
 ### 更新要点

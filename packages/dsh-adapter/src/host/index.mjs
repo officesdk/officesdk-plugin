@@ -1,8 +1,10 @@
+import {workbookFontPoints} from '../../../workspace/workbook-font.mjs';
 import { pptTemplate } from './template-match.mjs';
 import { finishProjectTable } from './project-plan-stage.mjs';
 import { blankExistingDeck } from './existing-deck.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
+import {fileZoomPreference} from '../../../workspace/stored-zoom.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { basename, join, relative, isAbsolute, sep, resolve as resolvePath } from 'node:path';
@@ -20,7 +22,8 @@ import { createAuthorizer } from './authorizer.mjs';
 import { fromKit, principalKey, toRemote } from './errors.mjs';
 import { createSource } from './source.mjs';
 import { liveLayouts, readLayouts } from './style-layouts.mjs';
-import { createWriter } from './writer.mjs';
+import { createBlankOfficeFile, copyFeedbackEmail, revealOriginal } from '../../../workspace/native-file-actions.mjs';
+import { createWriter, isLocalFileSystem } from './writer.mjs';
 import { PluginUpdater, redactCredentials, updateWithKit } from './updater.mjs';
 import { OfficeKitRuntime } from './fetch/runtime.mjs';
 import { SkillStore } from '../skills/store.mjs';
@@ -32,13 +35,12 @@ import { WhatsNew } from './whats-new.mjs';
 import { ReviewStore } from './review-store.mjs';
 import { StyleMemory, styleCard, styleCards } from './style-catalog.mjs';
 import { StyleSuggestions, suggestionContext } from './style-suggest.mjs';
-import { BUILTIN_TEMPLATES, PICK_KINDS, TemplatePicks, pickContext } from './template-pick.mjs';
 import { PARALLEL_EDIT_COMMAND } from '../parallel-message.mjs';
 import { generateSelectionReplacement } from './parallel-rewrite.mjs';
 import { SelectionStore } from './selection.mjs';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
-const METHODS = ['open', 'engineStatus', 'skillsStatus', 'skillSetEnabled', 'skillPrefetch', 'skillClearCache', 'skillsCheckUpdates', 'release', 'renew', 'access', 'rebind', 'save', 'exportTo', 'probe', 'browse', 'resolveDiskChange', 'listDrafts', 'discardDraft', 'exportDraft', 'agentNext', 'agentAlive', 'agentReply', 'agentStop', 'updateStatus', 'updatePlugin', 'listStyles', 'rememberStyle', 'selectTemplate', 'templatePick', 'styleSuggestion', 'dismissStyleSuggestion', 'whatsNew', 'whatsNewSeen', 'selectionCreate', 'selectionUpdate', 'selectionParallel'];
+const METHODS = ['open', 'engineStatus', 'release', 'renew', 'access', 'rebind', 'save', 'exportTo', 'fileMenuAction', 'revealDelivery', 'probe', 'resolveDiskChange', 'listDrafts', 'discardDraft', 'exportDraft', 'agentNext', 'agentAlive', 'agentReply', 'agentStop', 'updateStatus', 'updatePlugin', 'listStyles', 'styleSuggestion', 'dismissStyleSuggestion', 'whatsNew', 'whatsNewSeen', 'selectionCreate', 'selectionUpdate', 'selectionParallel'];
 const initializers = [];
 for (const name of METHODS) Remote(undefined, {
   kind: 'method', name, private: false, static: false,
@@ -77,7 +79,7 @@ export function styleNames(root) {
 }
 /**
  * The pack a user-facing value names: its pack name, else its display name (Chinese or English) or an alias, ignoring
- * case and surrounding spaces. The inspiration library writes display names into the message, so the model may pass
+ * case and surrounding spaces. The model may supply
  * one. Undefined when nothing matches.
  */
 export function resolveStyle(root, value, ids = styleNames(root)) {
@@ -161,6 +163,7 @@ export default class ShimoPreview extends TypertRemoteService {
   static Config = Config;
   constructor(ctx, config = {}, environment = {}) {
     super(ctx, 'shimoPreview');
+    this.nativeWorkspaceFiles = environment.localFileActions === true;
     for (const initialize of initializers) initialize.call(this);
     // Office documents open through office-kit's Kit only: the package ships no converter of its own, so Core converts
     // nothing (tests may inject one to exercise Core's service).
@@ -220,9 +223,10 @@ export default class ShimoPreview extends TypertRemoteService {
         warn: text => logger?.warn?.(text),
       });
       kitHandler = createKitHttpHandler({ documents: this.kitDocs, admit, allowedOrigin, prefix: '/shimo',
+        zoom:(view,value)=>fileZoomPreference(dataRoot,view.realPath,value),
         reviews:new ReviewStore(join(dataRoot,'pending-reviews'),environment.atomic ?? {withFileLock,writeFileAtomic}),
         staticRoots: environment.kitStaticRoots ?? staticRootsOf(packageRoot, this.officeKit),
-        meta: view => ({ v: 1, id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), name: basename(view.path), diskChanged: view.diskChanged, user: editorUser(view.principal) }) });
+        meta: view => ({ v: 1, previousZoom:fileZoomPreference(dataRoot,view.realPath), id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), name: basename(view.path), diskChanged: view.diskChanged, user: editorUser(view.principal) }) });
       // Start the engine download soon after start-up, and drop other versions not used for 30 days.
       this.officeKit?.prefetch();
       void this.officeKit?.prune({ kitWork: join(dataRoot, 'kit') }).catch(() => {});
@@ -249,7 +253,6 @@ export default class ShimoPreview extends TypertRemoteService {
       this.sheetTemplateRoot = environment.sheetTemplateRoot ?? join(packageRoot, 'skills', 'shimo-xlsx', 'templates');
     }
     this.styleSuggestions = environment.styleSuggestions ?? new StyleSuggestions();
-    this.templatePicks = environment.templatePicks ?? new TemplatePicks();
     /** Selections the user asked to rewrite, until selection_rewrite uses them (spec 261109-selection-ai-edit). */
     this.selections = environment.selections ?? new SelectionStore();
     /** Generation windows: `${sessionId}\0${realPath}` → { steps, imageBytes, stopped }. */
@@ -288,8 +291,13 @@ export default class ShimoPreview extends TypertRemoteService {
         try {
           const view = await this.kitDocs.open(workspaceFileScope, path, peer, { mode: selected, signal });
           const handle = this.kitHandle(view, revision, await this.kitAccess(view));
+          const generation=await this.generationOf(workspaceFileScope.sessionId,workspaceFileScope,path);
+          if(generation && !generation.layoutFinished && !generation.stopped)handle.creating=true;
+          else if(view.suite!=='document'){
+            const kept=this.kitDocs.views.get(view.id);
+            handle.readingView={points:await workbookFontPoints(kept?.realPath)};
+          }
           if (view.suite === 'presentation' && view.mode === 'edit') {
-            const generation = await this.generationOf(workspaceFileScope.sessionId, workspaceFileScope, path);
             const progress = slideSnapshot(generation);
             if (progress) {
               handle.slideProgress = progress;
@@ -344,6 +352,34 @@ export default class ShimoPreview extends TypertRemoteService {
       return access ? { access } : {};
     }, signal);
   }
+  async revealDelivery(workspaceFileScope,path,signal) {
+    return this.remote(async peer=>{
+      if(peer.principal!=='owner'||!(this.nativeWorkspaceFiles || isLocalFileSystem(this.ctx.get('fs')))||!KIT_FORMATS.test(path))
+        throw new SuiteError('forbidden','This action requires a local Office file.');
+      const request=signal??peer.signal;
+      await this.suite.authorize(peer,workspaceFileScope,request,'open',path,0);
+      const file=await this.ctx.workspaceFiles.stat(workspaceFileScope,path,request);
+      return revealOriginal(file.absolutePath);
+    },signal);
+  }
+  async fileMenuAction(workspaceFileScope, id, action, signal) {
+    return this.remote(async peer => {
+      if (peer.principal !== 'owner' || !(this.nativeWorkspaceFiles || isLocalFileSystem(this.ctx.get('fs')))) {
+        throw new SuiteError('forbidden', 'This action requires the local workspace owner.');
+      }
+      if (!this.isKit(id)) throw new SuiteError('unsupported-operation', 'Open a local file to use this action.');
+      const view = this.kitDocs.view(id, peer);
+      if (view.scope.sessionId !== workspaceFileScope.sessionId) throw new SuiteError('forbidden', 'This file belongs to another session.');
+      if (['docx','xlsx','pptx'].includes(action)) {
+        return createBlankOfficeFile(action, {folder:view.scope.workspaceRoot,
+          templateDir:join(packageRoot,'templates'), wordTemplate:join(packageRoot,'skills/shimo-docx/templates/blank.docx'),
+          publish:(target,bytes) => this.writer.create(view.scope,target,bytes,signal ?? AbortSignal.timeout(30000))});
+      }
+      if (action === 'reveal') return revealOriginal(view.realPath);
+      if (action === 'copyFeedbackEmail') return copyFeedbackEmail();
+      throw new SuiteError('unsupported-operation', 'Unknown file action.');
+    }, signal);
+  }
   async rebind(workspaceFileScope, id, revision, diverged, signal) {
     return this.remote(async peer => {
       if (!this.isKit(id)) return this.suite.rebind(workspaceFileScope, id, revision, { diverged: diverged === true }, signal, peer);
@@ -393,14 +429,6 @@ export default class ShimoPreview extends TypertRemoteService {
     }, signal);
   }
   /** One workspace folder's subfolders and Office files, for the picker used where the desktop's own is missing. */
-  async browse(workspaceFileScope, path, signal) {
-    return this.remote(async peer => {
-      if (!this.kitDocs) throw new SuiteError('unsupported-operation', 'Browsing needs the document service.');
-      try { return await this.kitDocs.browse(workspaceFileScope, path ?? '', peer, { signal }); }
-      catch (error) { throw fromKit(error); }
-    }, signal);
-  }
-  /** The disk copy changed while edits were kept: `useDisk` replaces them (Kit `import`), otherwise keep editing. */
   async resolveDiskChange(workspaceFileScope, id, useDisk, signal) {
     return this.remote(async peer => {
       if (!this.isKit(id)) throw new SuiteError('unsupported-operation', 'This document has no disk change to resolve.');
@@ -413,62 +441,9 @@ export default class ShimoPreview extends TypertRemoteService {
    * `canUpdate`: whether this caller may install it (owner only, as updatePlugin checks).
    */
   /** Skills settings (spec 261110-universal-package §4.5): one row per skill; only the owner may change anything. */
-  async skillsStatus(workspaceFileScope, signal) {
-    return this.remote(async peer => ({ skills: this.skills?.status() ?? [], managed: Boolean(this.skills), canChange: peer.principal === 'owner' }), signal);
-  }
-  skillOwner(peer, name) {
-    if (peer.principal !== 'owner') throw new SuiteError('forbidden', 'Only the owner changes skill settings.');
-    if (!this.skills) throw new SuiteError('unsupported-operation', 'This copy carries its skills complete; there is nothing to download or clear.');
-    if (name !== undefined && !this.skillNames().includes(name)) throw new SuiteError('invalid-edit', `Unknown skill ${JSON.stringify(name)}.`);
-  }
-  /** The skills this copy has: every one in the repository, those its catalog lists in a package (the public build ships two). */
   skillNames() { return this.skills?.names ?? SKILL_NAMES; }
   /** Whether this copy includes the named skill. */
   skillIncluded(name) { return this.skillNames().includes(name); }
-  /**
-   * Built-in Word and Excel template ids this copy can create from, by pick kind, as its skill catalog lists them; undefined
-   * without a packaged catalog (the repository: every built-in template). A skill the package lacks lists none.
-   */
-  templateIds() {
-    if (!this.skills) return undefined;
-    const ids = name => (this.skillIncluded(name) ? [...this.skills.effective(name).entry?.templates ?? []] : []);
-    return { word: ids('shimo-docx'), excel: ids('shimo-xlsx') };
-  }
-  async skillSetEnabled(workspaceFileScope, name, enabled, signal) {
-    return this.remote(async peer => {
-      if (peer.principal !== 'owner') throw new SuiteError('forbidden', 'Only the owner changes skill settings.');
-      if (!this.skillNames().includes(name)) throw new SuiteError('invalid-edit', `Unknown skill ${JSON.stringify(name)}.`);
-      const store = this.skills ?? new SkillStore({ packageRoot, dataRoot: this.dataRoot, names: SKILL_NAMES, pluginVersion: this.updater.current, sources: this.sources?.skills });
-      await store.setEnabled(name, enabled === true);
-      return { skills: (this.skills ?? store).status() };
-    }, signal);
-  }
-  /** Starts the download of one skill (or all, `name` null) in the background; the panel polls skillsStatus. */
-  async skillPrefetch(workspaceFileScope, name, signal) {
-    return this.remote(async peer => {
-      this.skillOwner(peer, name ?? undefined);
-      for (const skill of name ? [name] : this.skills.names) void this.skills.ensure(skill).catch(error => this.ctx.logger?.('officesdk/skills')?.warn?.(`${skill}: ${error?.message}`));
-      return { skills: this.skills.status() };
-    }, signal);
-  }
-  async skillClearCache(workspaceFileScope, name, signal) {
-    return this.remote(async peer => {
-      this.skillOwner(peer, name);
-      const removed = await this.skills.clear(name);
-      return { removed: removed.length, skills: this.skills.status() };
-    }, signal);
-  }
-  async skillsCheckUpdates(workspaceFileScope, signal) {
-    return this.remote(async peer => {
-      this.skillOwner(peer);
-      let changed = false;
-      try { changed = await this.skills.refresh(); }
-      catch (error) { throw new SuiteError('unavailable', `The skill catalog could not be read (${redactCredentials(error?.message)}).`); }
-      if (changed) for (const skill of this.skills.names) void this.skills.ensure(skill).catch(() => {});
-      return { changed, skills: this.skills.status() };
-    }, signal);
-  }
-  /** The document engine download, for the Client's placeholder while a document waits (spec 261110-universal-package §4.2 step 7). */
   async engineStatus(workspaceFileScope, signal) {
     return this.remote(async () => this.officeKit?.status() ?? { state: 'ready' }, signal);
   }
@@ -547,15 +522,7 @@ export default class ShimoPreview extends TypertRemoteService {
   styleContext(cwd, sessionId) {
     const answered = sessionId ? suggestionContext(this.styleSuggestions.forStep(sessionId), id => this.styleName(id)) : '';
     const workspace = this.workspaceStyleContext(cwd);
-    // The inspiration library's pick comes last: it is the user naming a template, so it outranks the default line.
-    const picked = sessionId ? pickContext(this.templatePicks?.forStep(sessionId), pick => this.templateName(pick)) : '';
-    return [workspace, answered, picked].filter(Boolean).join('\n');
-  }
-  /** A picked template's display name: a pack's for PPT, the built-in table's for Word and Excel. */
-  templateName(pick) {
-    if (pick.kind === 'ppt') return this.styleName(pick.id);
-    const found = BUILTIN_TEMPLATES[pick.kind]?.find(item => item.id === pick.id);
-    return found ? found.name.zh + (found.name.en !== found.name.zh ? ` / ${found.name.en}` : '') : '';
+    return [workspace, answered].filter(Boolean).join('\n');
   }
   /** A pack's Chinese display name (the English one too when it differs), or '' when it cannot be read. */
   styleName(id) {
@@ -578,64 +545,7 @@ export default class ShimoPreview extends TypertRemoteService {
       await this.skillsForUi(['shimo-pptx'], signal);
       const ids = this.styleIds({ refresh: true });
       const styles = styleCards(this.styleRoot, ids, text => this.ctx.logger?.('officesdk/styles')?.warn?.(text));
-      const templates = this.templateIds();
-      return { styles, ...templates && { templates }, ...this.styleChoice(workspaceFileScope), canRemember: peer.principal === 'owner' };
-    }, signal);
-  }
-  /**
-   * `rememberedFrom`: the enclosing folder whose choice this workspace inherits (a workspace inside another one), or
-   * null when the choice is this workspace's own; only its own choice can be cleared here.
-   */
-  styleChoice(scope) {
-    const found = this.styleMemory.lookup(scope.workspaceRoot);
-    return { defaultStyle: this.defaultStyleFor(scope.workspaceRoot).style, remembered: found?.style ?? null, rememberedFrom: found && !found.own ? found.root : null };
-  }
-  /** Owner only: remember `style` as this workspace's default, or forget it with null. */
-  async rememberStyle(workspaceFileScope, style, signal) {
-    return this.remote(async peer => {
-      if (peer.principal !== 'owner') throw new SuiteError('forbidden', 'Only the owner can change the workspace default style.');
-      await this.suite.authorize(peer, workspaceFileScope, signal ?? peer.signal, 'open', '', 0);
-      if (style !== null) {
-        const ids = this.styleIds({ refresh: true });
-        const resolved = resolveStyle(this.styleRoot, style, ids);
-        if (!resolved) throw new SuiteError('invalid-edit', `Unknown style ${JSON.stringify(style)}; available: ${styleList(this.styleRoot, ids)}.`);
-        style = resolved;
-      }
-      try { await this.styleMemory.set(workspaceFileScope.workspaceRoot, style); }
-      catch (error) { throw new SuiteError('unavailable', `The workspace default style could not be saved (${error?.code ?? error?.name ?? 'error'}).`); }
-      return this.styleChoice(workspaceFileScope);
-    }, signal);
-  }
-  /**
-   * The inspiration library's pick for this Session (`id` null clears it): `kind` is word, excel or ppt; a PPT id is a
-   * pack (a display name or alias is resolved), a Word or Excel id a built-in template. Any peer that may open the
-   * Session may set it: it only shapes that Session's next request. Returns the pick now recorded, or null.
-   */
-  async selectTemplate(workspaceFileScope, kind, id, signal) {
-    return this.remote(async peer => {
-      await this.suite.authorize(peer, workspaceFileScope, signal ?? peer.signal, 'open', '', 0);
-      if (id === null || id === undefined) return this.templatePicks.set(workspaceFileScope.sessionId, null);
-      if (!PICK_KINDS.includes(kind)) throw new SuiteError('invalid-edit', `Unknown template kind ${JSON.stringify(kind)}; use ${PICK_KINDS.join(', ')}.`);
-      let resolved;
-      if (kind === 'ppt') {
-        const ids = this.styleIds({ refresh: true });
-        resolved = resolveStyle(this.styleRoot, id, ids);
-        if (!resolved) throw new SuiteError('invalid-edit', `Unknown style ${JSON.stringify(id)}; available: ${styleList(this.styleRoot, ids)}.`);
-      } else {
-        // Only what this copy can create from (the public build: Word gongwen, no Excel template).
-        const allowed = this.templateIds()?.[kind];
-        const available = BUILTIN_TEMPLATES[kind].filter(item => !allowed || allowed.includes(item.id));
-        resolved = available.find(item => item.id === id)?.id;
-        if (!resolved) throw new SuiteError('invalid-edit', `Unknown ${kind} template ${JSON.stringify(id)}; available: ${available.map(item => item.id).join(', ') || 'none'}.`);
-      }
-      return this.templatePicks.set(workspaceFileScope.sessionId, { kind, id: resolved });
-    }, signal);
-  }
-  /** The Session's current pick (the Client restores its tag from it on load), or null. */
-  async templatePick(workspaceFileScope, signal) {
-    return this.remote(async peer => {
-      await this.suite.authorize(peer, workspaceFileScope, signal ?? peer.signal, 'open', '', 0);
-      return this.templatePicks.get(workspaceFileScope.sessionId);
+      return { styles, defaultStyle: this.defaultStyleFor(workspaceFileScope.workspaceRoot).style };
     }, signal);
   }
   /** The recommendation strip: this Session's open recommendation as cards with reasons (marking it shown), or null. */
@@ -847,7 +757,7 @@ export default class ShimoPreview extends TypertRemoteService {
       throw new SuiteError('invalid-edit', 'Provide one valid slide layout role for each planned slide.');
     }
     // No style named: the workspace's remembered one (the input box's PPT style picker), else default.
-    // A named style may be a display name or alias (the inspiration library writes names); unknown ones fail in loadStyle.
+    // A named style may be a display name or alias; unknown ones fail in loadStyle.
     let styleRoot = await this.skillRoot('shimo-pptx', sessionId, 'styles', { signal });
     // A style the session's pinned version lacks but the newer effective one has (a skill update mid-session, §4.5 J1).
     if (this.skills && style !== undefined && style !== null && !resolveStyle(styleRoot, style)) {
@@ -1068,10 +978,15 @@ export default class ShimoPreview extends TypertRemoteService {
     const scope = await this.scopeOf(sessionId);
     const kitView = this.kitViewFor(sessionId, path);
     if (kitView) {
+      // Check the generation before saving. A successful atomic write can replace the inode.
+      const generation=await this.generationOf(sessionId,scope,path);
       const result = await this.aiSaveKit(sessionId, scope, path, kitView, { approve, signal });
-      if ((result.saved || result.unchanged) && kitView.suite === 'presentation') {
-        const generation = await this.generationOf(sessionId, scope, path);
-        if (generation) delete generation.slideProgress;
+      if (result.saved || result.unchanged) {
+        if(generation && !generation.stopped && !generation.layoutFinished){
+          this.agents.notify(sessionId,{kind:'generation-finished',path,points:await workbookFontPoints(kitView.realPath)});
+          generation.layoutFinished=true;
+        }
+        if (generation && kitView.suite==='presentation') delete generation.slideProgress;
       }
       return result;
     }

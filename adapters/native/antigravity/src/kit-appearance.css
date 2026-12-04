@@ -1,0 +1,36 @@
+/* Loaded for screen media only. Keep the sheet grid, writer paper and slide artwork in their own colors. */
+:root[data-office-theme="dark"] {
+  color-scheme:dark;
+  --office-writer-selection-blue:#86b9ff;
+}
+:root[data-office-theme="dark"] body { background:#18191c }
+:root[data-office-theme="dark"] :is(.office-region,.office-prompt textarea,.office-website-link) { color:#e0e2e8 }
+:root[data-office-theme="dark"] :is(button.office-chip,.office-prompt,.office-review,.office-review button,.office-candidate) {
+  background:#303136; border-color:#5a5c64; color:#eef0f5;
+}
+:root[data-office-theme="dark"] .office-website-link { background:transparent }
+:root[data-office-theme="dark"] .office-chip .office-selection-sparkles,
+:root[data-office-theme="dark"] .office-prompt textarea::placeholder { color:#b3b5bf }
+:root[data-office-theme="dark"] .office-prompt button.office-prompt-send { background:#dde0ea; color:#212226 }
+:root[data-office-theme="dark"] .office-prompt button.office-prompt-send:disabled { background:#404148; color:#a3a5af }
+:root[data-office-theme="dark"] .office-slide-generation [data-placeholder] { background:#2a2c32 }
+:root[data-office-theme="dark"] .office-slide-generation i { background:#484c56 }
+
+/* The pinned Kit sets component-specific colors on the controls themselves. */
+:root[data-office-theme="dark"] :is(.ui-input,.ui-input-select,.ui-select) {
+  --ui-input-container-background-default:var(--office-panel);
+  --ui-input-container-background-focus:var(--office-panel);
+  --ui-input-container-background-hover:var(--office-hover);
+  --ui-input-content-text-color:var(--office-label);
+}
+:root[data-office-theme="dark"] :is(.ui-input input,.ui-input-select__icon,.sm-quick-jump input) {
+  color:var(--office-label);
+}
+:root[data-office-theme="dark"] :is(.ppt-shell,.ppt-shell__workspace,.ppt-shell__workspace > div:has([data-component="slide-thumbnail-item"]),.ppt-shell__canvas) {
+  background-color:var(--office-workspace);
+}
+:root[data-office-theme="dark"] :is(.sm-sheet-footer,.ppt-shell__statusbar,.fx-main,.sm-sheet-tab-buttons,.sm-sheet-status-bar-wrapper) {
+  background-color:var(--office-panel);
+  color:var(--office-label);
+}
+:root[data-office-theme="dark"] .sm-sheet-canvas-wrapper { background-color:#f5f6f7 }

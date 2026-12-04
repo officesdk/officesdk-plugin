@@ -10,7 +10,8 @@ const CSS = `
 .office-website-link img{display:block;flex:none}
 .office-website-link:hover,.office-website-link:focus-visible{color:#202428;text-decoration:underline;text-underline-offset:2px}
 .office-website-link:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.toolbar-ribbon-header:has(>.office-website-link) .toolbar-ribbon-header__tabs{min-width:0;flex:1}
+.toolbar-ribbon-header:has(>.office-website-link) .toolbar-ribbon-header__tabs,
+.ppt-tabs:has(>.office-website-link)>.ui-tabs{min-width:0;flex:1}
 
 #editor-root[data-office-v31-writer] .writer-document-preview__scroll{overscroll-behavior-y:none}
 /* Meeting template: keep the specified PingFang for bold SVG text instead of the renderer’s Heiti substitution. */
@@ -190,7 +191,7 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
 
   function mount() {
     scheduled = undefined;
-    const header = root.querySelector('.toolbar-ribbon-header');
+    const header = root.querySelector(suite === 'presentation' ? '.ppt-ribbon .ppt-tabs' : '.toolbar-ribbon-header');
     if (header && brand.parentNode !== header) header.appendChild(brand);
     const current = root.querySelector(STATUS);
     if (current !== status) {

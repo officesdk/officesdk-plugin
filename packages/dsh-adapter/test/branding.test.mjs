@@ -50,7 +50,7 @@ test('Chinese package overview describes all three editors, with short summaries
   }
   // The details dropped from the tools text live in the README.
   const readme = read('../../../README.md');
-  assert.match(readme, /^### Confirming and undoing AI edits$/m);
+  assert.match(readme, /^### Review and undo AI edits$/m);
   assert.match(readme, /asks for confirmation before applying changes/);
   assert.match(readme, /does not automatically undo edits/);
 });
@@ -58,8 +58,10 @@ test('Chinese package overview describes all three editors, with short summaries
 test('the document tab header is titled OfficeSDK in both languages', () => {
   const source = read('../src/client/plugin.mjs');
   const messages = source.slice(source.indexOf('const MESSAGES = {'), source.indexOf('\n};', source.indexOf('const MESSAGES = {')));
-  assert.match(messages, /\ben: \{ title: 'OfficeSDK',/);
-  assert.match(messages, /\bzh: \{ title: 'OfficeSDK',/);
+  for (const locale of ['en', 'zh']) {
+    const line = messages.split('\n').find(row => row.trimStart().startsWith(locale + ': {'));
+    assert.match(line, /title: 'OfficeSDK'/);
+  }
   for (const old of OLD) assert.doesNotMatch(messages, old);
   assert.match(source, /title: t\?\.\('title'\) \|\| 'OfficeSDK'/);
   assert.doesNotMatch(source, /石墨|Shimo document|Shimo Docs/);

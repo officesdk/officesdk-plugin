@@ -4,7 +4,7 @@ import { PROMPT_CSS } from './prompt-style.mjs';
 
 export const SELECTION_TEXTS = {
   zh: {
-    chip: '局部编辑', chipTitle: '让 AI 只改选中的内容（⌘J）', placeholder: '输入修改要求…', send: '发送', chat: '编辑文档', close: '收起',
+    chip: 'AI编辑', chipTitle: '让 AI 只改选中的内容（⌘J）', placeholder: '输入修改要求…', send: '发送', chat: '编辑文档', close: '收起',
     suggestions: ['更正式', '更简洁', '改错别字', '翻成英文'], pending: '已发给 AI', cancel: '取消这次修改', done: 'AI 已改写', keep: '保留', revert: '撤回',
     reverting: '正在撤回…', reverted: '已撤回', revertFailed: '内容已被改动，无法撤回', sending: '正在发送…', toDraft: '写进对话输入框', drafted: '已写进对话输入框，请在对话里发送',
     reasons: {
@@ -14,7 +14,7 @@ export const SELECTION_TEXTS = {
     },
   },
   en: {
-    chip: 'Local edit', chipTitle: 'Let AI change only the selection (⌘J)', placeholder: 'Enter editing instructions…', send: 'Send', chat: 'Edit document', close: 'Collapse',
+    chip: 'AI edit', chipTitle: 'Let AI change only the selection (⌘J)', placeholder: 'Enter editing instructions…', send: 'Send', chat: 'Edit document', close: 'Collapse',
     suggestions: ['More formal', 'More concise', 'Fix typos', 'Translate to Chinese'], pending: 'Sent to AI', cancel: 'Cancel this change', done: 'AI rewrote this', keep: 'Keep', revert: 'Undo',
     reverting: 'Undoing…', reverted: 'Undone', revertFailed: 'The text changed since; cannot undo', sending: 'Sending…', toDraft: 'Put it in the chat box', drafted: 'Put in the chat box; send it there',
     reasons: {
@@ -464,6 +464,8 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
           ui.hint(ui.texts.reasons[reply.reason] || ui.texts.reasons.failed);
         }
       } else {
+        // A draft has not been sent to an agent. Release the pending highlight.
+        if(reply.drafted && !reply.ids?.length)endWork(job);
         const id = reply.ids?.find(item => item.number === ref.number)?.id;
         if (job) { job.id=id; job.independent=!!reply.independent; }
         if (id && !job?.ended && !job?.writing && !state.candidates.some(c => c.id === id)) state.pending.push({...ref,id,requestId:reply.requestId,...(reply.independent && {independent:true})});

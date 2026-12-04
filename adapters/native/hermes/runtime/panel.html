@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OfficeSDK</title><style>
+:root{color-scheme:light dark}
+.workspace{
+  --office-tab-text:light-dark(#555d68,#b7bdc6);
+  --office-tab-hover:light-dark(#f6f7f9,#282b30);
+  --office-tab-active:light-dark(#edf1f6,#32363c);
+  --office-tab-active-text:light-dark(#242a34,#edf0f3);
+  --office-tab-control-hover:light-dark(#e3e7eb,#43474e);
+  --office-header-divider:light-dark(#e3e6ea,#3b3e43);
+}
+body[data-ds-dark-theme] .workspace{color-scheme:dark}
+:root[data-ds-theme-source] body:not([data-ds-dark-theme]) .workspace{color-scheme:light}
+
+*{box-sizing:border-box}
+html,body,#app,.workspace{margin:0;width:100%;height:100%}
+body{font:13px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#303640;background:white}
+.workspace{display:flex;flex-direction:column;min-width:0;background:white}
+.file-header{display:flex;align-items:center;gap:6px;height:40px;flex:0 0 40px;min-width:0;padding:0 8px 0 6px;border-bottom:1px solid var(--office-header-divider);background:Canvas}
+.tabs{display:flex;flex:1 1 0;min-width:0;align-items:center;gap:2px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.file-tab{display:flex;align-items:center;flex-shrink:0;max-width:min(200px,100%);height:30px;border-radius:5px;color:var(--office-tab-text)}
+.file-tab:hover{background:var(--office-tab-hover)}.file-tab[data-selected=true]{background:var(--office-tab-active);color:var(--office-tab-active-text)}
+.tab-title,.tab-close,.empty-more{background:none;border:0;color:inherit;cursor:pointer;font:inherit}
+.tab-title{display:flex;align-items:center;gap:4px;min-width:0;padding:5px 3px 5px 7px;text-align:left}
+.tab-title img{display:block;flex:none;width:18px;height:18px}
+.tab-filename{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab-close{flex:0 0 22px;height:22px;margin:0 3px 0 1px;border-radius:4px;font-size:16px}.tab-close:hover,.empty-more:hover{background:var(--office-tab-control-hover)}
+.tab-actions,.empty-more{flex:0 0 auto}.tab-actions .sbp{min-width:0;padding:0;border:none}.tab-actions{min-width:0;max-width:max(55px,calc(100% - 162px))}
+.workspace-website{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap;padding:4px 2px;color:#50555b;font-size:12px;line-height:20px;text-decoration:none;border-radius:3px}
+.workspace-website img{display:block;flex:none}
+.workspace-website:hover,.workspace-website:focus-visible{color:#202428;text-decoration:underline;text-underline-offset:2px}
+.workspace-website:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.empty-update{display:grid;place-items:center;width:30px;height:30px;border-radius:5px;color:inherit;flex:none}.empty-update:hover{background:#e3e7eb}
+.empty-more{width:30px;height:30px;border-radius:5px}.empty-more svg{width:18px;height:18px;fill:currentColor}
+.workspace-menu-items{display:grid;min-width:168px;gap:2px}.workspace-menu-items button,.workspace-menu-items a,.workspace-menu-items label{display:flex;align-items:center;justify-content:space-between;color:inherit;background:transparent;border:0;border-radius:4px;text-align:left;font:inherit;font-size:13px;text-decoration:none;padding:6px 9px;line-height:18px}
+.workspace-menu-items button,.workspace-menu-items a{cursor:pointer}.workspace-menu-items button:hover,.workspace-menu-items a:hover,.workspace-menu-items :focus-visible{background:#f0f3f7}
+.workspace-menu-items hr{margin:4px 3px;border:0;border-top:1px solid #e4e7eb}.workspace-menu-items select{font:inherit;color:inherit;border:1px solid #d9dce1;border-radius:3px;background:white}
+#empty-menu{inset:40px 6px auto auto;margin:0;padding:5px;background:white;color:inherit;border:1px solid #dfe3e9;border-radius:7px;box-shadow:0 4px 16px #11182714}
+.tab-actions .hermes-menu .sbp-status{display:flex;flex-wrap:wrap;padding:4px 9px}
+.open-form{display:flex;align-items:center;gap:6px;padding:6px 9px;border-bottom:1px solid #e6e8eb}.open-form button{background:white;color:#30343b;border:1px solid #d6d9dd;border-radius:5px;padding:5px 8px;cursor:pointer}.open-form input{min-width:0;flex:1;padding:6px;border:1px solid #b8c0c8;border-radius:4px}
+.body{position:relative;flex:1;min-height:0}
+.body:has(>.blank){display:flex;overflow:auto}
+.body>section{position:absolute;inset:0}
+.blank{margin:auto;padding:0 12px;color:#66717c;text-align:center}
+.blank strong{display:block;color:#334252;font-size:18px;margin-bottom:7px}
+.notice{padding:5px 10px;color:#8a331f}.library{position:absolute;inset:0;background:white;z-index:4;overflow:auto}
+.file-header:has(.tab-actions){display:grid;height:auto;flex:none;grid-template-columns:minmax(0,1fr);gap:0;padding:0;background:Canvas;color:CanvasText}.file-header .tabs{padding-inline:6px}.file-header .tab-actions{width:100%;max-width:none}.tab-actions .sbp,.tab-actions .sbp-bar{box-sizing:border-box;width:100%;min-width:0}/* The shared 26px button paints its first stroke 6.4px from its left edge.
+   Align it with the 12px Home label inset inside the editor frame. */
+.tab-actions .sbp-bar{flex:1;align-items:center;column-gap:0;min-height:36px;overflow:visible;padding-inline:5.6px 8px}
+.tab-actions .sbp-bar .sbp-website{margin-inline-start:auto}.file-header:has(.tab-actions)>.workspace-website{display:none}.workspace{color-scheme:light dark;background:Canvas;color:CanvasText}
+.file-header:has(>.office-exit-focus){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:0}
+.file-header:has(>.office-exit-focus)>.tab-actions{grid-column:1/-1}
+.office-exit-focus{grid-column:2;grid-row:1;display:inline-flex;align-items:center;gap:5px;justify-self:end;margin-inline:4px 8px;padding:4px 7px;border:0;border-radius:5px;background:transparent;color:inherit;font:12px/18px system-ui;white-space:nowrap;cursor:pointer}
+.office-exit-focus:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.office-exit-focus:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+</style></head><body><div id="app"></div><script type="module" src="./panel.js"></script></body></html>

@@ -1,6 +1,6 @@
 {
   "name": "officesdk",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Word, Excel and PowerPoint documents opened, edited and saved in DeepSeek Harness, with live AI editing",
   "private": true,
   "license": "MIT",
@@ -38,6 +38,7 @@
     "resources/office-kit",
     "resources/kit-page",
     "templates/blank.xlsx",
+    "templates/blank.pptx",
     "resources/host-fonts",
     "skills"
   ],

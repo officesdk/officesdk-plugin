@@ -1,4 +1,7 @@
-import { FILE_ICONS } from './inspiration-icons.mjs';
+import {focusGlyph,folderViewBox} from '../../../workspace/delivery-theme.mjs';
+import {fileActionPaths} from '../../../workspace/file-actions.mjs';
+import {fileAddress,parseSource,unwrapRemote} from './address.mjs';
+import {cardFileIcons} from '../../../workspace/card-file-icons.mjs';
 
 export const DECK_CHAT = 'officesdk-presentation-generation';
 const parse = value => {
@@ -177,7 +180,7 @@ export function deckStatus(m, waiting, en) {
     return en?'Completed · '+m.count+' slides · '+duration:'已完成 · '+m.count+' 页 · 用时 '+duration;
   }
   if (m.closed) return (m.savedPath?(en?'Saved':'已保存'):(en?'Generation stopped':'生成未完成'))+' · '+m.completed+'/'+m.count+(en?' slides':' 页');
-  if (m.completed === m.count) return en?'Slides ready · Saving presentation':'幻灯片已写入 · 正在等待保存';
+  if (m.completed === m.count) return en?'Slides ready':'幻灯片已写入';
   if (m.writing) return en?'Creating slides · '+m.completed+'/'+m.count+' complete':'正在制作幻灯片 · 已完成 '+m.completed+'/'+m.count+' 页';
   return en?m.count+' slides planned · Preparing materials':'已确定 '+m.count+' 页，正在准备素材';
 }
@@ -265,14 +268,35 @@ function retryLabel(line, en, recovered) {
   return en?'Recovered from a failed call':'一次调用失败后已重试成功';
 }
 
+function cardAction(h,kind,en,onClick,disabled=false) {
+  const focus=kind==='focus';
+  if(focus && typeof onClick!=='function')return null;
+  const label=focus?(en?'Focus mode':'专注模式'):(en?'Open containing folder':'打开所在文件夹');
+  return h('button',{type:'button',className:'office-card-'+kind,title:label,'aria-label':label,onClick,disabled},
+    h('svg',{viewBox:focus?focusGlyph.viewBox:folderViewBox,'aria-hidden':true},h('path',{d:focus?focusGlyph.path:fileActionPaths.reveal})));
+}
+
+function fileStrip(h,{path,open,focus,reveal,en,trigger}) {
+  const name=path.split(/[\\/]/).at(-1),hint=en?'Preview in the right workspace':'在右侧工作区预览';
+  return h('div',{key:path,className:'office-card-bar office-delivery-strip office-delivery-motion'},
+    h('button',{type:'button',className:'office-card-open',onClick:open,'aria-label':name+' · '+hint,...trigger},
+      h('img',{alt:'',src:cardFileIcons[name.split('.').pop().toLowerCase()]}),
+      h('span',{className:'office-card-copy'},h('span',{className:'office-card-name'},name),
+        h('span',{className:'office-card-hint','aria-hidden':true},hint))),
+    cardAction(h,'focus',en,focus),cardAction(h,'folder',en,()=>reveal(path)));
+}
+
 export function createDeckCard(React) {
   const h=React.createElement;
   const LiveProgress=createLiveProgress(React);
-  return function DeckCard({model:m,waiting,en,openFile,native=false,activities=[]}) {
+  return function DeckCard({model:m,waiting,en,openFile,revealFile,native=false,activities=[]}) {
     if(!m.closed)return h('section',{className:'office-deck-chat'},h(LiveProgress,{suite:m.suite ?? 'pptx',start:m.start,waiting,en,activities,focus:true}));
     const name=(m.savedPath ?? m.path).split(/[\\/]/).at(-1);
     return h('section',{className:'office-deck-chat'},
-      h('details',null,h('summary',null,deckStatus(m,waiting,en),h('span',{'aria-hidden':true},'⌄')),
+      h('details',null,h('summary',{style:{display:'flex',alignItems:'center',gap:6}},
+        h('span',null,deckStatus(m,waiting,en)),
+        h('svg',{'aria-hidden':true,width:12,height:12,viewBox:'0 0 12 12',style:{display:'block',flex:'none'}},
+          h('path',{d:'m3 4.5 3 3 3-3',fill:'none',stroke:'currentColor',strokeWidth:1.4,strokeLinecap:'round',strokeLinejoin:'round'}))),
         h('ul',null,
           m.created && h('li',null,en?'Created '+m.count+' slides':'已建立 '+m.count+' 页幻灯片'),
           m.writing && h('li',null,en?m.completed+' slides written':'已写入 '+m.completed+' 页内容'),
@@ -280,8 +304,7 @@ export function createDeckCard(React) {
           m.failure && !m.retries.includes(m.failure) && h('li',null,m.failure),
           m.savedPath && h('li',null,en?'Saved '+name:'已保存《'+name+'》')),
         native && h('details',{className:'office-deck-history'},h('summary',null,en?'Full transcript':'完整记录'))),
-      m.savedPath && h('button',{type:'button',className:'office-deck-file',onClick:()=>openFile(m.savedPath,m.path)},
-        h('img',{alt:'',width:28,height:28,src:FILE_ICONS.ppt}),h('span',null,name),h('span',{'aria-hidden':true},'↗')));
+      m.savedPath && fileStrip(h,{path:m.savedPath,en,open:()=>openFile(m.savedPath,m.path),reveal:revealFile}));
   };
 }
 
@@ -312,7 +335,51 @@ function missingOfficeResults(snapshot,turn,cwd) {
   return [...files.values()];
 }
 
-export function registerDeckChat(ctx,React) {
+// DSH keys tabs by the exact resource URI. Cards may carry an absolute path for
+// a file the agent opened relative to its workspace. Match within the mounted session.
+export function createCardFocus(sidebarOf,probe) {
+  let latest=0;
+  function officeTabs(sidebar,sessionId) {
+    const tabs=Object.values(sidebar.mountedSurface()?.layout.tabs??{});
+    const active=sidebar.active?.()?.id;
+    return tabs.flatMap(tab=>{
+      try {
+        const source=parseSource(tab.contentId);
+        return source.sessionId===sessionId&&/\.(docx|xlsx|pptx)$/i.test(source.path)?[{tab,path:source.path}]:[];
+      }catch{return [];}
+    }).sort((a,b)=>Number(b.tab.id===active)-Number(a.tab.id===active));
+  }
+  return async ({sessionId,path,cwd})=>{
+    const ticket=++latest, sidebar=sidebarOf();
+    const current=()=>ticket===latest&&sidebar?.mounted?.getSnapshot?.()===sessionId;
+    if(!sessionId||!path||!current())return;
+    const key=pathKey(path,cwd);
+    let tabs=officeTabs(sidebar,sessionId);
+    let match=tabs.find(entry=>pathKey(entry.path,cwd)===key);
+    if(!match&&tabs.length&&probe){
+      const resolve=async file=>{
+        try{return (await probe(sessionId,file))?.realPath;}catch{return undefined;}
+      };
+      const [real,...opened]=await Promise.all([path,...tabs.map(entry=>entry.path)].map(resolve));
+      if(!current())return;
+      const same=new Map(tabs.map((entry,i)=>[entry.tab.contentId,opened[i]]));
+      tabs=officeTabs(sidebar,sessionId);
+      match=tabs.find(entry=>pathKey(entry.path,cwd)===key||(real&&same.get(entry.tab.contentId)===real));
+    }
+    if(sidebar.isExpanded?.()===false)sidebar.toggleExpanded?.();
+    if(match)sidebar.focus(match.tab.id);
+    else await sidebar.openResource(fileAddress(sessionId,path,/^[A-Za-z]:[\\/]|^\\\\/.test(path)?'win32':undefined),{revealIfOpened:true});
+    if(!current())return;
+    const target=sidebar.commandTarget?.(null);
+    if(!target||target.sessionId!==sessionId||(match&&target.tabId!==match.tab.id))return;
+    if(!sidebar.host?.autoFullscreen?.()&&sidebar.mountedSurface()?.layout.mode!=='fullscreen')sidebar.toggleFullscreen(target);
+  };
+}
+
+export function registerDeckChat(ctx,React,sidebarOf=()=>ctx.get?.('sidebarRight')) {
+  const canFocus=()=>{const sidebar=sidebarOf();return typeof sidebar?.toggleFullscreen==='function'&&typeof sidebar.focus==='function'&&typeof sidebar.openResource==='function';};
+  const focusFile=createCardFocus(sidebarOf,(sessionId,path)=>ctx.connection.rpc.call('/api','shimoPreview/probe',
+    {args:{workspaceFileScopeId:sessionId,path,kind:'file'}}).then(unwrapRemote));
   const h=React.createElement;
   function CompletedOfficeTurn({node,useChat}) {
     const turn=node.data.turn, snapshot=useChat(s=>s);
@@ -334,29 +401,33 @@ export function registerDeckChat(ctx,React) {
     const snapshot=useChat(s=>s);
     const cwd=useSessions(s=>s.byId[sessionId]?.cwd);
     const menu=useContextMenu?.();
+    const [error,setError]=React.useState('');
     if(turn.status!=='closed' || !focusOfficeTurn(turn))return null;
     const files=missingOfficeResults(snapshot,turn,cwd);
     const english=t?.('lang')==='en';
     return h('div',{className:'office-result-tail','data-lang':english?'en':'zh'},
       ...files.map(file=>{
-        const label=file.path.split(/[\\/]/).at(-1);
-        const open=()=>openFile(file.path);
         const trigger=menu?.getTriggerProps({kind:'file',value:{sessionId,path:file.path}});
-        return h('div',{className:'office-result-file',key:file.path},
-          h('button',{type:'button',className:'office-result-identity',onClick:open,title:file.path,...trigger},
-            h('span',{className:'office-result-icon'},h('img',{src:FILE_ICONS[file.icon],alt:'',width:24,height:24})),
-            h('span',{className:'office-result-description'},
-              h('strong',null,label),h('small',null,file.type))),
-          h('div',{className:'office-result-actions'},
-            h('button',{type:'button',onClick:open,'aria-label':(english?'Open ':'打开 ')+label},english?'Open':'打开'),
-            trigger?.onContextMenu && h('button',{type:'button',className:'office-result-more',
-              'aria-haspopup':'menu','aria-label':english?'More file actions':'更多文件操作',
-              onClick:trigger.onContextMenu,onKeyDown:trigger.onKeyDown},
-              h('svg',{width:12,height:12,viewBox:'0 0 16 16',fill:'none','aria-hidden':true},
-                h('path',{d:'m4 6 4 4 4-4',stroke:'currentColor',strokeWidth:1.5,strokeLinecap:'round',strokeLinejoin:'round'})))));
-      }));
+        const reveal=path=>{setError('');return ctx.connection.rpc.call('/api','shimoPreview/revealDelivery',
+          {args:{workspaceFileScopeId:sessionId,path}}).then(unwrapRemote).catch(e=>setError(e.message))};
+        return fileStrip(h,{path:file.path,en:english,open:()=>openFile(file.path),focus:canFocus()?()=>focusFile({sessionId,path:file.path,cwd}).catch(e=>setError(e.message)):undefined,reveal,trigger});
+      }), ...(error?[h('span',{role:'alert'},error)]:[]));
   }
   ctx.inject?.(['uiConversation'],scope=>{
+    scope.slots.inject('deliverables.file.actions',()=>scope.slots.register({
+      name:'deliverables.file.actions',id:'officesdk-delivery-folder',locale:'shimoPreview',
+    },({onAction,available,pending,t,actionUrl,useSessions})=>{
+      const en=t?.('lang')==='en';
+      const sessionId=actionUrl?new URLSearchParams(actionUrl.split('?')[1]).get('sessionId'):undefined;
+      const cwd=useSessions?.(state=>state.byId[sessionId]?.cwd);
+      const [issue,setIssue]=React.useState('');
+      return h('span',{'data-office-card-actions':''},
+        canFocus() && cardAction(h,'focus',en,e=>{
+          const preview=e.currentTarget.closest('[data-presented-file]')?.querySelector(':scope > button');
+          e.stopPropagation();
+          if(preview?.title){setIssue('');void focusFile({sessionId,path:preview.title,cwd}).catch(error=>setIssue(error.message));}
+        }),cardAction(h,'folder',en,()=>onAction('reveal'),!available||pending),issue&&h('span',{role:'alert'},issue));
+    }));
     scope.uiConversation.events.register(presentationRequest);
     scope.uiConversation.events.register(deckChatDefinition);
     scope.slots.inject('conversation.chat.node',()=>scope.slots.register({

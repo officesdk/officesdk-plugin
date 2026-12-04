@@ -74,8 +74,8 @@ export function restoreChangeHistory(records) {
       previous = result.findLast(r => r.kind === change.kind && r.after === change.before &&
         sameChangeAnchor(r.revert?.anchor,beforeAnchor) && r.located?.view?.texts?.length === old.length &&
         old.every((line,i) => r.located.view.texts[i] === line));
-    } else if (change.kind === 'xlsx' && !change.latestId && change.revert) {
-      previous = result.findLast(r => r.kind === change.kind && r.after === change.before &&
+    } else if (change.kind === 'xlsx' && !change.latestId && change.revert && !change.revert.keys) {
+      previous = result.findLast(r => r.kind === change.kind && !r.revert?.keys && r.after === change.before &&
         sameChangeAnchor(r.revert?.anchor,change.revert.anchor));
     }
     return recordChange(result,change,previous?.id);

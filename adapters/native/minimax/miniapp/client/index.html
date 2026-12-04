@@ -1,0 +1,10 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OfficeSDK</title><link rel="stylesheet" href="/app.css"><script src="/app.js" type="module"></script></head>
+<body>
+<main id="library" hidden><header><h1>OfficeSDK</h1><button id="newFile">新建文件</button></header><p id="folder"></p><div id="files"></div>
+<dialog id="newDialog"><form id="newForm"><h2>新建文件</h2><label>文件名<input id="name" required placeholder="会议纪要.docx"></label><label>用途<input id="intent" placeholder="例如：会议纪要"></label><footer><button type="button" id="cancel">取消</button><button>继续</button></footer></form></dialog></main>
+<section id="desk" hidden><div id="chrome"></div><div id="progress" role="status"></div>
+  <iframe id="frame" title="石墨编辑器" allow="fullscreen"></iframe></section>
+<dialog id="saveDialog"><form id="copyForm"><h2>另存为</h2><label>文件名<input id="copyName" required></label><footer><button type="button" id="cancelCopy">取消</button><button>保存副本</button></footer></form></dialog>
+<dialog id="updateDialog"><h2>插件更新</h2><p id="release"></p><p id="packagePath"></p><footer><button id="dismissUpdate">关闭</button></footer></dialog>
+<p id="error" role="alert" hidden></p></body></html>

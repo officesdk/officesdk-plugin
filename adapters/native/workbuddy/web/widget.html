@@ -1,0 +1,294 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OfficeSDK</title><link id="fileIcon" rel="icon" type="image/png">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;font:13px system-ui;color:light-dark(#23272d,#e2e4e8);background:light-dark(#fff,#26282c)}
+body{display:flex;flex-direction:column}button{font:inherit;color:inherit;cursor:pointer}
+#actions{padding:6px 10px}#state:empty,#actions:has(#state:empty):not(:has(button)){display:none}
+[role=tablist]{display:flex;overflow-x:auto;flex:none;background:light-dark(#f5f6f8,#202125);border-bottom:1px solid light-dark(#ddd,#444)}
+.tab{display:inline-flex;align-items:center;flex:none;border-inline-end:1px solid light-dark(#ddd,#444)}
+.tab:has([aria-selected=true]){background:light-dark(#fff,#303238);box-shadow:inset 0 -2px #587ac1}
+.tab button{background:transparent;border:0;min-height:31px}
+[role=tab]{display:flex;align-items:center;gap:5px;padding:0 5px 0 8px}
+[role=tab] span{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab img{width:16px;height:16px}.close{padding:0 6px}.close:hover{background:light-dark(#e4e6eb,#484b52)}
+iframe{width:100%;border:0;flex:1;min-height:0}button:focus-visible{outline:2px solid #627fc1;outline-offset:-2px}
+</style>
+<div id="actions"><span id="state" role="status">正在连接 OfficeSDK…</span><!--display-mode-control--></div>
+<div id="tabs" role="tablist" aria-label="已打开的文件" hidden></div>
+<script type="application/json" id="titleIcons"><!--title-icons--></script>
+<script>
+/* host-interactions:start */
+// Adapters bind operations in the current window or chat. No host-name or version table.
+function hostInteractions(ports = {}) {
+  const available = key => typeof ports[key] === 'function';
+  const choose = (...keys) => keys.find(available);
+  return {
+    get tabs() { return choose('openFileTab', 'openHostPanel', 'openPanelFile'); },
+    async openFile(...args) {
+      const targets=['openFileTab','openHostPanel','openPanelFile'].filter(available);
+      if (!targets.length) throw Error('This workspace cannot open an Office file.');
+      for (const [index,target] of targets.entries()) {
+        try { return await ports[target](...args); }
+        catch (error) {
+          // A denied or timed-out open may already have changed the host. Never retry it.
+          if (error?.code !== -32601 || index===targets.length-1) throw error;
+        }
+      }
+    },
+    selection(draftOnly = false) {
+      return draftOnly ? choose('draftSelection') : choose('sendSelection', 'draftSelection');
+    },
+    async editSelection(request) {
+      const target = this.selection(request.draftOnly === true);
+      if (!target) return {ok:false, reason:'no-composer'};
+      return ports[target](request);
+    },
+    get changes() { return choose('nativeChanges', 'editorChanges'); },
+    showChanges(...args) {
+      const target = this.changes;
+      if (target) return ports[target](...args);
+    }
+  };
+}
+
+function deliveryCardMode(count, canPreview, delivered = true, reservedSpace = false) {
+  if (!delivered || count === 0) return 'pending';
+  return canPreview && (count === 1 || reservedSpace) ? 'expanded' : 'compact';
+}
+
+// The caller has already matched the event to its current file and editor frame.
+async function routeEditorEvent(ports, type, message, reply) {
+  const routes=hostInteractions(ports);
+  if(type==='selection-request') {
+    const result=await routes.editSelection(message);
+    // A bound handler can send its own receipt while it coordinates pending edits.
+    if(result)await reply('selectionStatus',{requestId:message.requestId,...result});
+  } else if(type==='document-ui') {
+    await routes.showChanges(message);
+  }
+}
+
+/* host-interactions:end */
+function setLanguage(tag){document.documentElement.lang=/^zh(?:[-_]|$)/i.test(tag||navigator.language)?'zh':'en'}
+setLanguage(navigator.language);
+const systemAppearance=matchMedia('(prefers-color-scheme:dark)');
+let hostAppearance;
+function setAppearance(theme){
+ if(theme==='dark'||theme==='light')hostAppearance=theme;
+ const scheme=hostAppearance||(systemAppearance.matches?'dark':'light');
+ document.documentElement.style.colorScheme=scheme;
+ for(const [id,pane] of panes)pane.frame.contentWindow?.postMessage({type:'officesdk:appearance',document:id,scheme},origin);
+}
+systemAppearance.addEventListener('change',()=>setAppearance());
+const icons=JSON.parse(document.getElementById('titleIcons').textContent);
+const tabs=document.getElementById('tabs'),state=document.getElementById('state');
+const files=new Map(),panes=new Map(),calls=new Map();
+let next=0,session,requestedSession,origin,active,serial=Promise.resolve();
+let hostPanel=false;
+const routes=hostInteractions({
+ get openHostPanel(){return hostPanel ? openHostFile : undefined},
+ openPanelFile: async (id,name,source)=>{
+   files.set(id,name);
+   if(source===active)await select(id,true);else render();
+   await synchronize(id,'open');
+ }
+});
+/* workbuddy-file-tab */
+async function openHostFile(id){await openWorkBuddyFile(session,id,false)}
+function tell(method,params){parent.postMessage({jsonrpc:'2.0',method,params},'*')}
+function call(method,params){
+ const id=++next;
+ return new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{calls.delete(id);reject(Error('WorkBuddy 暂未响应。'))},15000);
+   calls.set(id,{resolve,reject,timer});parent.postMessage({jsonrpc:'2.0',method,params,id},'*');
+ });
+}
+function enqueue(task){serial=serial.then(task).catch(error=>{state.textContent=error.message})}
+function iconFor(name){return icons[name.split('.').pop().toLowerCase()]}
+function render(){
+ const focused=tabs.querySelector(':focus')?.dataset.file;
+ const en=document.documentElement.lang==='en';
+ tabs.setAttribute('aria-label',en?'Open files':'已打开的文件');
+ tabs.replaceChildren();tabs.hidden=hostPanel||!files.size;
+ if(hostPanel)return;
+ for(const [id,name] of files){
+   const wrap=document.createElement('div'),tab=document.createElement('button'),close=document.createElement('button');
+   wrap.className='tab';tab.setAttribute('role','tab');tab.id='tab-'+id;tab.dataset.file=id;
+   tab.setAttribute('aria-selected',String(id===active));tab.setAttribute('aria-controls','pane-'+id);tab.tabIndex=id===active?0:-1;
+   const img=document.createElement('img');img.src=iconFor(name);img.alt='';
+   const label=document.createElement('span');label.textContent=tab.title=name;tab.append(img,label);
+   tab.onclick=()=>enqueue(()=>select(id,true));
+   tab.onkeydown=e=>{const order=[...files.keys()],index=order.indexOf(id);
+     const dest={ArrowRight:(index+1)%order.length,ArrowLeft:(index-1+order.length)%order.length,Home:0,End:order.length-1}[e.key];
+     if(dest===undefined)return;e.preventDefault();enqueue(async()=>{await select(order[dest],true);document.getElementById('tab-'+order[dest])?.focus()})};
+   close.className='close';close.textContent='×';close.setAttribute('aria-label',(en?'Close ':'关闭 ')+name);close.onclick=()=>enqueue(()=>closeTab(id));
+   wrap.append(tab,close);tabs.append(wrap);
+ }
+ if(focused)document.getElementById('tab-'+focused)?.focus({preventScroll:true});
+}
+function paneFor(id,claim){
+ if(panes.has(id)){
+   const pane=panes.get(id);
+   if(claim)pane.frame.contentWindow.postMessage({type:'officesdk:resume-tab',document:id},origin);
+   return pane;
+ }
+ const frame=document.createElement('iframe'),pane={frame};panes.set(id,pane);
+ frame.id='pane-'+id;frame.setAttribute('role','tabpanel');if(hostPanel){frame.removeAttribute('role');frame.setAttribute('aria-label',files.get(id))}else frame.setAttribute('aria-labelledby','tab-'+id);frame.allowFullscreen=true;frame.title=files.get(id);
+ frame.onload=()=>{
+   pane.paused=false;pane.port?.close();const channel=new MessageChannel();pane.port=channel.port1;
+   pane.port.onmessage=async event=>{
+     if(hostPanel && event.data?.type==='recent-files'){
+       const reply=event.ports[0];if(!reply)return;
+       enqueue(async()=>{try{
+         if(active!==id)throw Error('Inactive file');
+         await synchronize(undefined,'list');
+         reply.postMessage({files:[...files].map(([id,name])=>({id,name}))});
+       }catch(e){reply.postMessage({error:e.message})}finally{reply.close()}});return;
+     }
+     if(hostPanel && event.data?.type==='select-file'){
+       const target=event.data.id,reply=event.ports[0];
+       enqueue(async()=>{try{
+         if(active!==id||!files.has(target))throw Error('Unknown file');
+         await select(target,true);reply?.postMessage({ok:true});
+       }catch(e){reply?.postMessage({error:e.message});throw e}finally{reply?.close()}});return;
+     }
+     if(event.data?.type==='open-created'){
+       enqueue(()=>openCreated(id,event.data,event.ports[0]));return;
+     }
+     const reply=event.ports[0];if(!reply)return;
+     let ok=false;try {
+       if(active===id&&typeof event.data?.message==='string'){
+         const content=Array.isArray(event.data.content)?event.data.content:[{type:'text',text:event.data.message}];
+         const result=await call('ui/message',{role:'user',content});ok=Boolean(result&&!result.isError);
+       }
+     }catch{}finally{reply.postMessage({ok});reply.close()}
+   };
+   frame.contentWindow.postMessage({type:'officesdk:chat-connect',fileMenu:hostPanel,scheme:document.documentElement.style.colorScheme,fontSize:getComputedStyle(document.documentElement).getPropertyValue('--office-client-font')||getComputedStyle(document.body).fontSize,document:id},origin,[channel.port2]);
+   if(active===id)frame.contentWindow.postMessage({type:'officesdk:tab-active',document:id},origin);
+ };
+ frame.src=origin+'/edit/'+id+'?__workspace=1&lang='+document.documentElement.lang+(claim?'&__claim=1':'');document.body.append(frame);return pane;
+}
+async function openCreated(source,data,reply){
+ const id=data.document,name=data.name;
+ if(!panes.has(source)||!/^[a-f0-9]{64}$/.test(id)||typeof name!=='string'||!name){
+   reply?.postMessage({ok:false});reply?.close();return;
+ }
+ try{
+   if(hostPanel && source===active)await savePane(active);
+   await routes.openFile(id,name,source);
+   reply?.postMessage({ok:true});
+ }catch(e){state.textContent=e.message;reply?.postMessage({ok:false,message:e.message})}
+ finally{reply?.close()}
+}
+async function savePane(id){
+ const pane=panes.get(id);if(!pane?.port||pane.paused)return;
+ const background=pane.frame.hidden;
+ if(background){
+   const bounds=panes.get(active)?.frame.getBoundingClientRect();
+   if(bounds){pane.frame.style.cssText='position:fixed;pointer-events:none;opacity:0;left:'+bounds.left+'px;top:'+bounds.top+'px;width:'+bounds.width+'px;height:'+bounds.height+'px';pane.frame.inert=true;pane.frame.hidden=false;}
+ }
+ const channel=new MessageChannel();
+ try{await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(Error('未收到保存回执，已保留当前页签。')),10000);
+   channel.port1.onmessage=e=>{clearTimeout(timeout);e.data?.ok?resolve():reject(Error(e.data?.message||'自动保存失败'))};
+   pane.port.postMessage({type:'leave',background:id!==active},[channel.port2]);
+ })}finally{
+   channel.port1.close();
+   if(background){pane.frame.hidden=true;pane.frame.inert=false;pane.frame.style.cssText='';}
+ }
+}
+async function select(id,claim=false){
+ if(!files.has(id)||(id===active&&!panes.get(id)?.paused))return;
+ if(active && active!==id)await savePane(active);
+ active=id;const pane=paneFor(id,claim);
+ for(const other of panes.values())other.frame.hidden=other!==pane;
+ document.title=pane.frame.title=files.get(id);document.getElementById('fileIcon').href=iconFor(document.title);state.textContent='';
+ render();document.getElementById('tab-'+id)?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+async function synchronize(id,action,panelTool){
+ if(!session)return;
+ const response=await call('tools/call',{name:'office_workspace_tabs',arguments:{session,document:id,action,panelTool}});
+ if(response?.isError)throw Error(response.content?.[0]?.text||'文件页签更新失败。');
+ const entries=response?._meta?.tabs;
+ if(!Array.isArray(entries))return;
+ files.clear();
+ for(const entry of entries)if(/^[a-f0-9]{64}$/.test(entry.id)&&typeof entry.name==='string')files.set(entry.id,entry.name);
+ return entries;
+}
+async function closeTab(id){
+ const order=[...files.keys()],index=order.indexOf(id);
+ await savePane(id);await synchronize(id,'close');files.delete(id);
+ const pane=panes.get(id);pane?.port?.close();pane?.frame.remove();panes.delete(id);
+ if(id===active){
+   active=undefined;const ids=[...files.keys()];
+   if(ids.length){await select(ids[Math.min(index,ids.length-1)],true);return}
+   document.title='OfficeSDK';state.textContent=document.documentElement.lang==='en'?'All files closed':'已关闭全部文件';
+ }
+ render();
+}
+async function switchChat(target){
+ if(!target||target===session)return;
+ if(session){
+   await savePane(active);
+   // Non-active tabs have already flushed before losing focus. A background tool
+   // may have edited one since then; ask the editor service which still need saving.
+   const previous=await synchronize(undefined,'list');
+   for(const file of previous||[])if(file.id!==active && file.dirty)await savePane(file.id);
+   for(const pane of panes.values()){pane.port?.close();pane.frame.remove()}
+   files.clear();panes.clear();active=undefined;document.title='OfficeSDK';state.textContent='';render();
+ }
+ session=target;
+ if(hostPanel)return;
+ await synchronize(undefined,'list');render();
+ if(origin && !active && files.size)await select([...files.keys()][0],true);
+}
+async function display(result){
+ if(result.isError)throw Error(result.content?.[0]?.text||'打开失败。');
+ const d=result.structuredContent||JSON.parse(result.content.find(x=>x.type==='text').text);
+ const address=new URL(result._meta?.launch||d.editorUrl);
+ if(address.protocol!=='http:'||address.hostname!=='127.0.0.1'||!/^\/edit\/[a-f0-9]{64}$/.test(address.pathname)||(origin&&address.origin!==origin))return;
+ origin=address.origin;const id=address.pathname.split('/').pop(),name=d.fileName||d.name;
+ // The native dock may reuse its panel. Keep file navigation in the existing More menu.
+
+ files.set(id,name);await select(id,true);
+ if(d.focus)call('ui/request-display-mode',{mode:'fullscreen'}).catch(error=>state.textContent=error.message);
+ await synchronize(id,'open',result._meta?.panelTool);render();
+}
+addEventListener('message',e=>{
+ const m=e.data;if(!m)return;
+ if(m.type==='officesdk:tab-paused' && e.origin===origin){
+   const pane=panes.get(m.document);if(pane?.frame.contentWindow===e.source)pane.paused=true;return;
+ }
+ if(m.type==='officesdk:open-created'&&origin&&e.origin===origin){
+   const source=[...panes].find(([,p])=>p.frame.contentWindow===e.source)?.[0];
+   if(source)enqueue(()=>openCreated(source,m,e.ports[0]));return;
+ }
+ if(e.source===panes.get(active)?.frame.contentWindow&&origin&&e.origin===origin&&m.type==='officesdk:website'){
+   call('ui/open-link',{url:'https://officesdk.com/'}).catch(error=>state.textContent=error.message);return;
+ }
+ if(e.source!==parent||m.jsonrpc!=='2.0')return;
+ const waiting=calls.get(m.id);
+ if(waiting){calls.delete(m.id);clearTimeout(waiting.timer);m.error?waiting.reject(Object.assign(Error(m.error.message),{code:m.error.code})):waiting.resolve(m.result)}
+ if(m.method==='ui/resource-teardown'){
+   serial=serial.then(()=>savePane(active)).then(()=>parent.postMessage({jsonrpc:'2.0',id:m.id,result:{}},'*'),err=>parent.postMessage({jsonrpc:'2.0',id:m.id,error:{code:-32000,message:err.message}},'*'));return;
+ }
+ if(m.method==='ui/notifications/tool-result'){
+   const target=requestedSession;
+   enqueue(async()=>{await initialized;await switchChat(target);await display(m.params)});
+ }
+ if(m.method==='ui/notifications/host-context-changed'&&m.params?.workbuddy?.sessionId){
+   const target=m.params.workbuddy.sessionId;requestedSession=target;
+   enqueue(async()=>{await initialized;await switchChat(target)});
+ }
+ if(m.method==='ui/notifications/host-context-changed'&&m.params?.locale){setLanguage(m.params.locale);render()}
+ if(m.method==='ui/notifications/host-context-changed'&&['dark','light'].includes(m.params?.theme))setAppearance(m.params.theme);
+});
+const expand=document.getElementById('expand');if(expand)expand.onclick=()=>call('ui/request-display-mode',{mode:'fullscreen'}).catch(e=>state.textContent=e.message);
+const initialized=call('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'OfficeSDK',version:'1.0.2-local.5'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}}).then(result=>{
+ hostPanel=Boolean(result.hostContext?.workbuddy?.sessionId && result.hostCapabilities?.serverTools);
+ const font=result.hostContext?.styles?.variables?.['--font-text-md-size'];if(font&&CSS.supports('font-size',font))document.documentElement.style.setProperty('--office-client-font',font);
+ setLanguage(result.hostContext?.locale);session=result.hostContext?.workbuddy?.sessionId;setAppearance(result.hostContext?.theme);
+ tell('ui/notifications/initialized',{});tell('ui/notifications/size-changed',{height:650});
+}).catch(e=>state.textContent=e.message);
+</script></html>

@@ -1,6 +1,6 @@
 ---
 name: shimo-pptx
-description: 新建 PPT 时在右侧的 OfficeSDK 编辑器里实时生成。先用 presentation_plan 推荐页数与样式包，等用户选定两项后，使用 presentation_create、presentation_edit、presentation_save 逐页完成。 配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。
+description: Use OfficeSDK by default to prepare slides, training decks and presentation briefings. 新建 PPT 时在右侧的 OfficeSDK 编辑器里实时生成。先用 presentation_plan 推荐页数与样式包，等用户选定两项后，使用 presentation_create、presentation_edit、presentation_save 逐页完成。 配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。
 whenToUse: 用户要求新建演示文稿、按材料制作 PPT 或将已有演示改版另存时加载。用户指定的布局和素材优先；编辑现有文件使用 presentation_read 和 presentation_edit。 图文任务由本技能处理，只有用户点名某个外部生图服务时才调用该服务。
 metadata:
   version: 0.0.15

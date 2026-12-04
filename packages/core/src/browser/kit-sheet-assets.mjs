@@ -5,16 +5,28 @@
  * requests itself: `fetch` on the page and a message bridge in each image worker read the bytes through this
  * view's `media/` route. Nothing here talks to Kit. Modelled on office-kit's reference Host (demo-shared/sheet-assets.ts).
  */
+import { withFormulaCache } from './sheet-formula-cache.mjs';
+
 const SCHEME = 'modoc-assets:';
 const SHIM_MARK = 'officesdk-sheet-media-shim';
 
 const UPLOAD_STATE = /^(?:sm-image-uploading:[A-Za-z0-9_-]+:\d+|sm-image-upload-failed:[A-Za-z0-9_-]+)$/;
 const EMPTY_AVATAR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
+// Preserve the SDK instance as the receiver of its methods and accessors.
+function delegate(instance, overrides) {
+  return new Proxy({}, { get(_target, key) {
+    if (Object.hasOwn(overrides, key)) return overrides[key];
+    const value = Reflect.get(instance, key);
+    return typeof value === 'function' ? value.bind(instance) : value;
+  } });
+}
+
 /** Configure the native Sheet instance in this editor iframe while Core starts it. */
-export async function startSheetEditor(window, editor) {
+export async function startSheetEditor(window, editor, language = 'zh-CN', namespaces = []) {
   const key = '@officeSDK/editor-sdk-sheet';
-  const sdk = window[key];
+  const originalEntry = window[key];
+  const sdk = await originalEntry;
   if (typeof sdk?.createSheetSDK !== 'function') return editor.start();
 
   // A local user may have no avatar. Sheet's default about:blank image fails the
@@ -23,7 +35,7 @@ export async function startSheetEditor(window, editor) {
   runtime.USER_DEFAULT_AVATAR ??= EMPTY_AVATAR;
   const entry = {
     ...sdk,
-    createSheetSDK(options) {
+    async createSheetSDK(options) {
       const requests = options.assets?.proxy?.interceptors?.request;
       if (requests) {
         // Sheet compares the live picture src with its upload token before committing
@@ -31,12 +43,34 @@ export async function startSheetEditor(window, editor) {
         const resolve = requests.intercept.bind(requests);
         requests.intercept = request => UPLOAD_STATE.test(request.url) ? request : resolve(request);
       }
-      return sdk.createSheetSDK(options);
+      // Shared Office controls have their own language catalogs.
+      for (const name of new Set([...namespaces, 'sheet-sdk', 'sheet-calc-engine'])) {
+        window.s18n?.getS18n(name)?.setLocale?.(language);
+      }
+      const instance = await sdk.createSheetSDK({ ...options, i18n: { ...options.i18n, language } });
+      const content = instance.content;
+      const formula = instance.formula;
+      // Normal manual/AI changes and the pre-save recalculation both feed Kit.
+      const api = {};
+      if (content?.addChangeListener) {
+        api.content = delegate(content, {
+          addChangeListener: listener => content.addChangeListener(delta => listener(withFormulaCache(delta))),
+        });
+      }
+      if (formula?.getChangedFormulaCache) {
+        api.formula = delegate(formula, {
+          getChangedFormulaCache: async (...args) => {
+            const result = await formula.getChangedFormulaCache(...args);
+            return result?.changes ? { ...result, changes: withFormulaCache(result.changes) } : result;
+          },
+        });
+      }
+      return delegate(instance, api);
     },
   };
   window[key] = entry;
   try { return await editor.start(); }
-  finally { if (window[key] === entry) window[key] = sdk; }
+  finally { if (window[key] === entry) window[key] = originalEntry; }
 }
 
 /** `modoc-assets:/media/<name>` (or `modoc-assets://media/<name>`) → Kit's reference form, else undefined. */

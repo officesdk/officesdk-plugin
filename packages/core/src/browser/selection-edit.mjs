@@ -1,7 +1,7 @@
 import { rebaseChangeText, sameChangeAnchor } from './change-history.mjs';
 import {chatTarget, needsSuiteTools} from '../agent/chat-edit-target.mjs';
 import { selectionHighlightBounds } from './writer-selection-highlight.mjs';
-import { SELECTION_LIMITS, cpLength, planDocRevert, selectedText, planDocRewrite, planSheetRevert, planSheetRewrite, sheetAddress } from '../agent/selection.mjs';
+import { SELECTION_LIMITS, cpLength, planDocRevert, selectedText, planDocRewrite, planSheetRevert, planSheetRewrite, sheetAddress, cellKey } from '../agent/selection.mjs';
 import { checkDocxToken, docxReadToken } from '../agent/docx.mjs';
 import { agentLabel } from './agent-status.mjs';
 import { inspectDocument } from './document-agent.mjs';
@@ -468,6 +468,58 @@ export function writeSpecials(sheetApi, anchor, specials) {
 
 /** The selection methods of the Sheet agent (`env`: `api()`, `apply`, `locked`, `applying()`). */
 export function sheetSelectionMethods(env) {
+  // Snapshot only the style properties the user asked to change. A later value,
+  // formula or unrelated manual format must survive a targeted undo.
+  function styles(range,anchor,keys) {
+    const data=plain(range.getData()) ?? [];
+    // Sheet's structured data can omit rendered fonts and split a numeric format
+    // into its base and its precision. Its clipboard table contains both in full.
+    const template=document.createElement('template');
+    template.innerHTML=range.getHtml();
+    const rows=template.content.querySelector('table')?.rows;
+    return Array.from({length:anchor.rowCount},(_,r)=>Array.from({length:anchor.columnCount},(_,c)=>{
+      const td=rows?.[r]?.cells[c], cell=data[r]?.[c] ?? {};
+      if(!td)throw agentError('unsupported-operation','The selected range could not be read for formatting.');
+      const font=td.style, weight=font.fontWeight;
+      const rendered={bold:weight==='bold'||Number(weight)>=600,italic:font.fontStyle==='italic',
+        fontSize:parseFloat(font.fontSize)||cell.fontSize,format:td.getAttribute('data-formatter')??cell.format};
+      return Object.fromEntries(keys.map(key=>[key,rendered[key]??cell[key]??null]));
+    }));
+  }
+  function verifyStyle(range,revert) {
+    const current=styles(range,revert.anchor,revert.keys);
+    if(JSON.stringify(current)!==JSON.stringify(revert.appliedStyles))
+      throw agentError('source-changed','The selected formatting has changed.');
+  }
+  function styledCell(cell,changes) {
+    const style={...changes};
+    if(cell?.formula)return {...style,formula:'='+String(cell.formula).replace(/^=/,'')};
+    if(cell?.value?.type==='primitive')return {...style,value:cell.value.value};
+    if(cell?.value?.type==='date')return {...style,value:new Date(cell.value.value)};
+    if(cell?.value!=null)throw agentError('unsupported-operation','This cell type does not support a reversible format change.');
+    return style;
+  }
+  const formatSelection=(anchor,cells,format,signal)=>env.locked(async()=>{
+    const op={...format,op:'formatRange',sheet:anchor.sheet,range:sheetAddress(anchor)};
+    const {steps:[step]}=validateXlsxOps([op],inspectWorkbook(env.api()));
+    const {range,cells:now}=readSheetCells(env.api(),anchor);
+    if(now.some((row,r)=>row.some((cell,c)=>cellKey(cell)!==cellKey(cells?.[r]?.[c]))))
+      throw agentError('source-changed','The selected cells changed before formatting.');
+    const patch=Object.fromEntries(Object.entries(step.format).map(([k,v])=>[k==='numberFormat'?'format':k,v]));
+    const keys=Object.keys(patch), beforeStyles=styles(range,anchor,keys), current=plain(range.getData());
+    signal?.throwIfAborted();
+    range.setData(now.map((row,r)=>row.map((_,c)=>styledCell(current?.[r]?.[c],patch))));
+    const appliedStyles=styles(range,anchor,keys);
+    const zh=env.locale==='zh';
+    const labels=zh?{bold:'加粗',italic:'倾斜',underline:'下划线',align:'对齐',wrap:'自动换行',color:'字体颜色',background:'填充颜色',fontSize:'字号',format:'数字格式'}:
+      {bold:'Bold',italic:'Italic',underline:'Underline',align:'Alignment',wrap:'Wrap Text',color:'Font Color',background:'Fill Color',fontSize:'Font Size',format:'Number Format'};
+    const describe=matrix=>[...new Set(matrix.flat().map(style=>Object.entries(style).map(([k,v])=>{
+      if(v===true)return labels[k];
+      if(v===false)return zh?labels[k]+'已关闭':labels[k]+' off';
+      return labels[k]+' '+(v??(zh?'默认':'Default'));
+    }).join(', ')))].join(' · ');
+    return {reply:{applied:true,range:op.range,before:describe(beforeStyles),after:describe(appliedStyles)},revert:{anchor,keys,beforeStyles,appliedStyles},located:{anchor}};
+  });
   const write = async (anchor, step, signal, specials = [], local = false) => {
     const op = sheetOp(step);
     // Refused values must not cost the formulas: check the batch before anything is cleared.
@@ -515,7 +567,7 @@ export function sheetSelectionMethods(env) {
     },
     /** The Sheet keeps the keyboard for its grid and takes focus back; the request box asks it to let go while open. */
     async focusEditor(on) { try { await env.api().setFocus?.(on); } catch {} },
-    async rewriteSelection({ anchor, cells, values }, signal, prepared, _captured, records) {
+    async rewriteSelection({ anchor, cells, values, format }, signal, prepared, _captured, records) {
       const work=prepared ?? (env.overlay && startWriterWork(env,()=>locate({anchor}),true));
       try {
         if (work) {
@@ -524,10 +576,11 @@ export function sheetSelectionMethods(env) {
           await env.overlay.phase(work.key,'write');
         }
         if (signal?.aborted) throw agentError('cancelled','Stopped by the user.');
+        if(format)return await formatSelection(anchor,cells,format,signal);
         const { cells: now } = readSheetCells(env.api(), anchor);
         const { step } = planSheetRewrite(now, anchor, cells, values);
         const previous = records?.findLast(r => {
-          if (r.kind !== 'xlsx' || !sameChangeAnchor(r.revert?.anchor,anchor)) return false;
+          if (r.kind !== 'xlsx' || r.revert?.keys || !sameChangeAnchor(r.revert?.anchor,anchor)) return false;
           try { planSheetRevert(now,anchor,r.revert.written,r.revert.cells); return true; }
           catch { return false; }
         });
@@ -546,19 +599,31 @@ export function sheetSelectionMethods(env) {
         if (r.kind!=='xlsx' || !r.revert) continue;
         try {
           const {anchor,written,cells}=r.revert;
-          planSheetRevert(readSheetCells(env.api(),anchor).cells,anchor,written,cells);
+          const live=readSheetCells(env.api(),anchor);
+          if(r.revert.keys)verifyStyle(live.range,r.revert);
+          else planSheetRevert(live.cells,anchor,written,cells);
           locations.set(r.id,()=>locate({anchor}));
         } catch { /* Skip cells changed since the recorded edit. */ }
       }
       return locations;
     },
-    async selectChange({revert:{anchor,written,cells}}) {
+    async selectChange({revert}) {
+      const {anchor,written,cells}=revert;
       const {cells:now,range,worksheet}=readSheetCells(env.api(),anchor);
-      planSheetRevert(now,anchor,written,cells);
+      if(revert.keys)verifyStyle(range,revert);
+      else planSheetRevert(now,anchor,written,cells);
       worksheet.activate?.();range.select();
       return sheetRangeReference(worksheet,range);
     },
-    async revertSelection({ anchor, written, cells }, signal) {
+    async revertSelection(revert, signal) {
+      const {anchor,written,cells}=revert;
+      if(revert.keys)return env.locked(async()=>{
+        const {range}=readSheetCells(env.api(),anchor);
+        verifyStyle(range,revert);
+        const data=plain(range.getData());
+        signal?.throwIfAborted();
+        range.setData(revert.beforeStyles.map((row,r)=>row.map((style,c)=>styledCell(data?.[r]?.[c],style))));
+      });
       const { cells: now } = readSheetCells(env.api(), anchor);
       const { step, specials } = planSheetRevert(now, anchor, written, cells);
       await write(anchor, step, signal, specials);

@@ -1,0 +1,6 @@
+---
+description: Route everyday Office file requests in this workspace to its installed visual editor
+alwaysApply: true
+---
+
+When asked for an office deliverable, use the installed OfficeSDK skill and its office_open, office_read, office_edit, office_save and office_deliver tools. “给我写一篇工作总结的文档，内容随便” requests a sample Word document. Start writing it in the OfficeSDK editor. A budget or tracker defaults to Excel and slides to PowerPoint. Follow explicit requests for chat-only text or another application. In an Agents Window use the OfficeSDK Project server for this folder, including follow-up edits. The IDE's registered provider serves the same original. Reopen existing Office files through office_open.

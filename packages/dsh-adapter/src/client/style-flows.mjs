@@ -4,8 +4,7 @@ import { STYLE_PICKER_NS, focusComposer, format, languageOf } from './style-pick
 /**
  * What shows right above the input box (`conversation.input.dock`): after the model called presentation_suggest_styles,
  * its 2–4 picks with the reason for each, "none of these, use the default" and "see all styles", while the Session is
- * idle. The inspiration library itself is the full page behind the sidebar entry (inspiration-library.mjs, handoff
- * v2.0): the input box no longer has a library button, panel or first-screen chip.
+ * idle.
  */
 export const STYLE_DOCK_ID = 'officesdk-ppt-dock';
 
@@ -39,20 +38,13 @@ export function createStyleFlows({ React, stores, document: doc = globalThis.doc
     const ref = useRef(null);
     const wasRunning = useRef(running);
     // Idle (or unknown): ask for the recommendation. A turn that starts while one is shown is the user answering.
-    // A turn starting (the user sent) takes the template prefix away; when it ends the Host forgets the pick.
     useEffect(() => {
       const before = wasRunning.current;
       wasRunning.current = running;
       if (running === true) {
-        // Mounted mid-turn (a reload, a new pane): whatever pick the Host holds belongs to this turn and is cleared when
-        // it ends; picks made now wait for that.
-        if (!store.running && before === true) store.clearAfterTurn = true;
-        store.running = true;
         if (before === false && store.state.suggestion) void store.dismissSuggestion();
-        if (before !== true) store.turnStarted();
         return;
       }
-      if (before === true || store.running) void store.turnEnded();
       void store.fetchSuggestion();
     }, [store, running]);
     const mode = dockMode(state, running);

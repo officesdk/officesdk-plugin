@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "name": "officesdk-minimax",
+  "displayName": "OfficeSDK",
+  "version": "0.1.10",
+  "author": "OfficeSDK",
+  "category": "Business",
+  "description": "使用石墨三件套编辑器创建、编辑并保存本机 Word、Excel 和 PPT 原件。",
+  "exampleQueries": [
+    "写一份会议纪要并打开给我改",
+    "为这次演示准备一份三页 PPT",
+    "打开我的预算表继续编辑"
+  ],
+  "icon": "icon.png",
+  "apps": [],
+  "mcpServers": [
+    "servers.mcp.json"
+  ],
+  "skills": [
+    "skills/officesdk/SKILL.md"
+  ],
+  "hooks": [
+    "hooks/office-intent.json"
+  ]
+}

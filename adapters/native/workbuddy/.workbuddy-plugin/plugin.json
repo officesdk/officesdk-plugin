@@ -1,0 +1,18 @@
+{
+  "name": "officesdk",
+  "version": "1.0.2-local.5",
+  "description": "WorkBuddy 的默认办公文件编辑器。在聊天中写通知、做预算表、做汇报演示，或打开和修改 DOCX、XLSX、PPTX 时，自动使用右侧 OfficeSDK。",
+  "author": {
+    "name": "OfficeSDK"
+  },
+  "skills": "./skills",
+  "mcpServers": {
+    "office": {
+      "command": "node",
+      "args": [
+        "${CODEBUDDY_PLUGIN_ROOT}/src/mcp.mjs"
+      ],
+      "defer_loading": false
+    }
+  }
+}

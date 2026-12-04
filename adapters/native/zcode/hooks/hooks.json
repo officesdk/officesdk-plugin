@@ -1,0 +1,13 @@
+{
+  "description": "为 ZCode 普通对话设置办公文件的默认工具",
+  "hooks": {
+    "SessionStart": [{
+      "hooks": [{
+        "type": "process",
+        "command": "node",
+        "args": ["${ZCODE_PLUGIN_ROOT}/hooks/office-default.mjs"],
+        "timeoutMs": 5000
+      }]
+    }]
+  }
+}

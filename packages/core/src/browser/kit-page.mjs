@@ -1,3 +1,8 @@
+import { officeRibbonTerms } from './ribbon-terms.mjs';
+import {startWriterWithoutRulers} from './writer-start.mjs';
+import {rememberFileZoom} from '../../../workspace/file-zoom.mjs';
+import {applyCompletedView} from '../../../workspace/completed-view.mjs';
+import { executeRibbonAction } from '../../../workspace/ribbon-actions.mjs';
 import { createFrameChannel, quietModals, serveAgent } from './frame.mjs';
 
 export { quietModals };
@@ -5,6 +10,7 @@ import { createWriterImages } from './kit-writer-images.mjs';
 import { installSheetMediaBridge, sheetMediaReference, startSheetEditor } from './kit-sheet-assets.mjs';
 import { createSelectionFeature, createSelectionUi } from './selection-ui.mjs';
 import { installEditorChrome } from './editor-chrome.mjs';
+import { installWriterOutline } from './writer-outline.mjs';
 import { createPendingReviews } from './pending-reviews.mjs';
 
 /**
@@ -24,10 +30,10 @@ const RUNTIME_SCRIPTS = ['shared/react.js', 'shared/react-dom.js', 'shared/react
 /** What each suite's editor needs beyond the common options (office-kit editor package contracts). */
 export function suiteMountOptions({ suite, mode, user, language, nextChangeSetRevision }) {
   const editing = mode === 'edit';
-  // Sheet is only accepted in zh-CN and brings its own React. Writer names the user in both modes; Sheet takes
+  // Sheet brings its own React. Writer names the user in both modes; Sheet takes
   // a user only for editing (its read-only mode refuses edit options).
   return {
-    language: suite === 'sheet' ? 'zh-CN' : language,
+    language,
     ...(suite !== 'sheet' && { runtimeScripts: RUNTIME_SCRIPTS }),
     ...(editing && suite !== 'sheet' && { nextChangeSetRevision }),
     ...((suite === 'document' || (suite === 'sheet' && editing)) && user && { user: { uid: user.uid, name: user.name } }),
@@ -102,13 +108,10 @@ export function createChangeQueue({ send, onAccepted = () => {}, onRebuild = () 
   };
 }
 
-/**
- * The page's interface language: the `lang` the tab opened the frame with (the DSH interface language), else
- * `<html lang>`, else Chinese. Anything not English is Chinese, as the page's labels only come in those two.
- */
+// The embedding host selects the UI language independently of the document's content.
 export function pageLocale(params, document) {
-  const lang = params?.get?.('lang') || document?.documentElement?.lang || 'zh';
-  return lang.toLowerCase().startsWith('en') ? 'en' : 'zh';
+  const lang = params?.get?.('lang') || document?.documentElement?.lang || document?.defaultView?.navigator.language || 'en';
+  return /^zh(?:[-_]|$)/i.test(lang) ? 'zh' : 'en';
 }
 
 export async function startKitPage({ window, document, fetch: fetchImpl = window.fetch.bind(window), loadEditor, createAgent }) {
@@ -119,10 +122,24 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
   const viewId = params.get('view');
   const revision = Number(params.get('revision') ?? 0);
   const locale = pageLocale(params, document);
+  if(document.documentElement) document.documentElement.lang=locale;
   if (!viewId) throw new Error('The page needs a view');
   const base = new URL(`../../v/${encodeURIComponent(viewId)}/`, window.location.href);
   const staticRoot = new URL('../', window.location.href);
   const lifetime = new AbortController();
+  // The desktop can choose a different scheme from the OS. Only its embedding window may update the chrome.
+  if (!playbackFrame && document.documentElement?.dataset) {
+    const root = document.documentElement;
+    const parentOrigin = params.get('parentOrigin') || window.location.origin;
+    const embeddingFrame = window.frameElement;
+    const initial = embeddingFrame && embeddingFrame.ownerDocument.defaultView.getComputedStyle(embeddingFrame).getPropertyValue('--office-scheme').trim();
+    root.dataset.officeTheme = initial || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    window.addEventListener('message', event => {
+      if (event.source !== window.parent || event.origin !== parentOrigin || event.data?.type !== 'officesdk:workspace-theme') return;
+      const scheme = event.data.scheme;
+      if (scheme === 'light' || scheme === 'dark') root.dataset.officeTheme = scheme;
+    }, { signal: lifetime.signal });
+  }
   const channel = createFrameChannel({ window, id: viewId, revision, parentOrigin: params.get('parentOrigin'), signal: lifetime.signal });
   try {
     const editorModule = await loadEditor(new URL('editor/bundle/offline-editor.js', staticRoot).href);
@@ -146,6 +163,10 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     }
     const resourcesBase = new URL('resources/', staticRoot).href;
     const catalog = editorModule.parseResourceCatalog(await (await call(fetchImpl, new URL('catalog.json', resourcesBase))).json());
+    const sheetLanguage = locale === 'en' ? 'en-US' : 'zh-CN';
+    const sheetCatalog = meta.suite === 'sheet' && catalog.sharedLocales?.[sheetLanguage];
+    const sheetDictionary = 'sdk-sheet/locales/lizard-service-excel-sdk/' + sheetLanguage + '.js';
+    if (locale === 'en' && window.MutationObserver) officeRibbonTerms(document, 'en-US');
     const root = document.getElementById('editor-root');
     const preparingPresentation = meta.preparingPresentation === true && meta.suite === 'presentation' && meta.mode === 'view';
     // Mount the same native slide sorter used during generation, while the host
@@ -194,7 +215,9 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       async cancel(resourceRef) { await call(fetchImpl, new URL(`media?reference=${encodeURIComponent(resourceRef)}`, base), { method: 'DELETE' }); },
     };
 
+    let initialZoom;
     let editor, agent, selection, chrome, rebuilding = null, dirtyNotified = false, printing = false, historyOff, lastHistory;
+    let removeOutline;
     // Until someone acts on the document — the user's input in the page, or an AI or toolbar operation — a change is
     // the editor's own load-time housekeeping (the Sheet SDK clears its calc-csr data after the first render). Kit
     // takes it to stay in step with the editor, but it is no edit: nothing turns unsaved and nothing is written back.
@@ -240,8 +263,12 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         language: locale === 'en' ? 'en-US' : 'zh-CN' });
       return editorModule.createOfflineEditor({
         container, suite: meta.suite, content: text, mode: mode === 'edit' ? 'edit' : 'readonly', ...suiteOptions,
+        // The pinned offline adapter takes zh-CN for Sheet. The native Sheet SDK
+        // selects the host language when it starts, using the same signed catalog.
+        ...(meta.suite === 'sheet' && { language: 'zh-CN' }),
         file: { name: meta.name }, direction: 'ltr', fontProvider,
-        resources: { baseUrl: resourcesBase, catalog, ...(runtimeScripts && { runtimeScripts }), signal: lifetime.signal },
+        resources: { baseUrl: resourcesBase, catalog, ...(runtimeScripts && { runtimeScripts }),
+          ...(sheetCatalog && sheetLanguage !== 'zh-CN' && { sharedLocaleScripts: [sheetCatalog.path, sheetDictionary] }), signal: lifetime.signal },
         assets: { baseUrl: mediaBase.href, resolveReadUrl: mediaUrl },
         ...(editableFile && { attachment: { store: attachmentStore } }),
       });
@@ -315,7 +342,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       }
     }
 
-    async function mount() {
+    async function mount(writerPosition) {
       const images = meta.suite === 'document' && meta.mode === 'edit' ? createWriterImages(attachmentStore, async () => {
         await queue.idle();
         if (queue.stopped || rebuilding || writerImages !== images) throw new PageError('stage-failed', 'The picture did not reach the document service.');
@@ -335,7 +362,8 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       // A fault while the editor is still mounting fails the mount itself (start() rejects); only a mounted editor rebuilds.
       created.on('transferFault', () => { if (editor === created) void rebuild(new PageError('unavailable', 'A change could not be delivered.', { rebuild: true })); });
       created.on('saveIntent', () => channel.notify('save-request', { editRevision: queue.sent }));
-      if (meta.suite === 'sheet') await startSheetEditor(window, created);
+      if (meta.suite === 'sheet') await startSheetEditor(window, created, sheetLanguage, sheetCatalog?.namespaces);
+      else if (meta.suite === 'document' && window.MutationObserver) await startWriterWithoutRulers(created, root, lifetime.signal);
       else await created.start();
       editor = created;
       if (meta.mode === 'edit' && window.MutationObserver) {
@@ -345,6 +373,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         if (meta.suite === 'presentation') await chrome.ready;
       }
       if (meta.suite === 'document') {
+        if (window.MutationObserver) removeOutline = installWriterOutline({root, window, document, locale, signal: lifetime.signal});
         // Limit the font correction to our meeting template; it survives opening an already saved file.
         try {
           await editor.api.writer.Word.run(async ctx => {
@@ -353,7 +382,16 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
               root.setAttribute('data-meeting-font-fix', '');
           });
         } catch (error) { console.warn('officesdk: meeting font detection unavailable', error); }
-        void fitWholeWriterPage(document);
+        if(!writerPosition && !meta.previousZoom)initialZoom=fitWholeWriterPage(document);
+      }
+      if(!preparingPresentation&&!playbackFrame){
+        initialZoom=Promise.resolve(initialZoom).then(()=>rememberFileZoom(document,meta.suite,writerPosition?.zoom ?? meta.previousZoom,
+          value=>call(fetchImpl,new URL('zoom',base),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({value})}))).catch(()=>{});
+      }
+      if (writerPosition) {
+        await initialZoom;
+        await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+        root.querySelector('.writer-document-preview__scroll')?.scrollTo({...writerPosition.offset, behavior:'instant'});
       }
       watchHistory();
       agent = createAgent?.({ editor, document, channel, view: base, locale, writerImages: images });
@@ -367,10 +405,16 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     function rebuild(cause) {
       rebuilding ??= (async () => {
         try {
+          // Recover the same live Writer view at the user's reading position.
+          const scroll = meta.suite === 'document' && root.querySelector('.writer-document-preview__scroll');
+          const zoom = scroll && parseFloat(root.querySelector('.editor-statusbar__zoom-value')?.textContent);
+          const writerPosition = scroll && zoom > 0 ? {zoom, offset:{left:scroll.scrollLeft, top:scroll.scrollTop}} : undefined;
           selection?.dispose();
           selection = undefined;
           chrome?.dispose();
           chrome = undefined;
+          removeOutline?.();
+          removeOutline = undefined;
           agent?.dispose?.();
           agent = undefined;
           historyOff?.();
@@ -381,7 +425,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
           // A change still on its way must land (or fail) before the Host restarts the sequence at 0.
           await Promise.race([queue.idle(), new Promise(resolve => setTimeout(resolve, 5000))]);
           queue.restart();
-          await mount();
+          await mount(writerPosition);
           // Untouched, the reloaded editor holds no edit of anyone's: the document stays clean.
           if (acted || dirtyNotified) channel.notify('dirty', { dirty: true, editRevision: 0, manual: true, recovered: true });
         } catch (error) {
@@ -450,6 +494,12 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       // Selection rewrite: the conversation's state, the answer to a request, and the model's replacement.
       composer: async args => selection ? selection.composer(args) : { ok: false },
       documentUi: async args => {
+        if(args?.readingView){
+          await initialZoom;
+          if(meta.previousZoom&&!args.readingView.generated)return {applied:true};
+          const {fontPx,points}=args.readingView;
+          return {applied:await applyCompletedView(document,meta.suite,fontPx,points)};
+        }
         if (args?.beginTableStage && meta.mode === 'edit' && agent?.beginTableStage) { await agent.beginTableStage(); return {ok:true}; }
         if (args?.fillProjectTable && meta.mode === 'edit' && agent?.fillProjectTable) { await agent.fillProjectTable(args.fillProjectTable, args.tableKind); return {ok:true}; }
         if (args?.freezeTableStage && meta.mode === 'edit' && agent?.freezeTableStage) { await agent.freezeTableStage(); return {ok:true}; }
@@ -505,8 +555,11 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         acted = true;
         if (meta.mode !== 'edit') return Promise.reject(new PageError('read-only', 'This document is open read only.'));
         if (agent?.applying) return Promise.reject(new PageError('busy', 'An AI edit is still running.'));
-        const internals = presentationInternals();
         const action = args?.action;
+        if (['document', 'sheet'].includes(meta.suite) && ['undo', 'redo'].includes(action)) {
+          return delivered(executeRibbonAction(document, meta.suite, action).then(() => ({})));
+        }
+        const internals = presentationInternals();
         if (!['undo', 'redo'].includes(action) || typeof internals?.[action] !== 'function') return Promise.reject(new PageError('unsupported-operation', 'This editor cannot do that.'));
         return delivered(Promise.resolve().then(() => { internals[action](); return {}; }));
       },
@@ -520,10 +573,14 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         return {};
       },
       // The browser's print dialog for the page, opened after replying: it blocks the page until it closes. One at a
-      // time. Writer keeps a print-ready copy of every page; Sheet and PPT print only through their own (disabled)
-      // print flows, so the panel offers Print for DOCX alone.
+      // time. Writer keeps print-ready pages; spreadsheets use the sheet print settings.
       print: async () => {
         if (!editor) throw new PageError('no-editor', 'The editor is not ready.');
+        if (meta.suite === 'sheet') {
+          await executeRibbonAction(document, 'sheet', 'print');
+          return {};
+        }
+        if (meta.suite !== 'document') throw new PageError('unsupported-operation', 'Printing is unavailable.');
         if (printing) return { ignored: true };
         // Done when the dialog closes (afterprint), whether or not print() blocked; a minute at most.
         printing = true;

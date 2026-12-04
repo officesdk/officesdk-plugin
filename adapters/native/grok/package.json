@@ -1,0 +1,54 @@
+{
+  "name": "officesdk-plugin-grok",
+  "displayName": "OfficeSDK",
+  "description": "Live Word, Excel and PowerPoint editing in Grok Build on Apple Silicon.",
+  "version": "0.1.0",
+  "publisher": "officesdk",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "categories": [
+    "Other"
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "officesdk.grok.office",
+        "displayName": "OfficeSDK",
+        "selector": [
+          {
+            "filenamePattern": "*.docx"
+          },
+          {
+            "filenamePattern": "*.xlsx"
+          },
+          {
+            "filenamePattern": "*.pptx"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "officesdk.local",
+        "label": "OfficeSDK"
+      }
+    ]
+  },
+  "private": true
+}

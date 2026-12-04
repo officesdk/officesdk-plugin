@@ -1,0 +1,37 @@
+{
+  "name": "@officesdk/officesdk-plugin",
+  "version": "1.0.3",
+  "description": "Install OfficeSDK for the current AI agent",
+  "type": "module",
+  "bin": {
+    "officesdk-plugin": "./bin/install.mjs"
+  },
+  "files": [
+    "bin/check-package.mjs",
+    "bin/codex.mjs",
+    "bin/file-host.mjs",
+    "bin/hosts.mjs",
+    "bin/ide.mjs",
+    "bin/install.mjs",
+    "bin/workbuddy.mjs",
+    "bin/zcode.mjs",
+    "routes.json",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/officesdk/officesdk-plugin.git",
+    "directory": "packages/installer"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "prepack": "node bin/check-package.mjs"
+  }
+}

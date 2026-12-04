@@ -1,0 +1,7 @@
+{
+  "name":"officesdk", "version":"0.1.15", "description":"OfficeSDK · 在 ZCode 本地工作区共同编辑 Word、Excel 和 PowerPoint",
+  "author":{"name":"OfficeSDK"}, "skills":"skills",
+  "mcpServers":{"officesdk":{"type":"stdio","command":"node","args":["${ZCODE_PLUGIN_ROOT}/dist/server.mjs"],"cwd":"${ZCODE_PROJECT_DIR}","env":{"ZCODE_WORKSPACE_ROOT":"${ZCODE_PROJECT_DIR}","ZCODE_PLUGIN_DATA":"${ZCODE_PLUGIN_DATA}"}}},
+  "ui":{"surfaces":[{"id":"editor","title":{"en-US":"OfficeSDK","zh-CN":"OfficeSDK"},"server":"officesdk","resourceUri":"ui://officesdk/editor.html","availability":"session"}]},
+  "slots":{"file.viewer":[{"id":"office-files","fileExtensions":[".docx",".xlsx",".pptx"],"target":{"surface":"editor"}}]}
+}

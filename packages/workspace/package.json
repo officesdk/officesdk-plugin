@@ -1,0 +1,10 @@
+{
+  "name": "@officesdk/plugin-workspace",
+  "version": "1.0.3",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./change-rail": "./change-rail.mjs",
+    "./rail-styles": "./rail-styles.mjs"
+  }
+}

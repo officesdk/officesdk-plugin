@@ -1,5 +1,8 @@
+import {hostInteractions} from '../../../workspace/host-interactions.mjs';
+import manifest from '../../package.json' with { type: 'json' };
 import { registerPackageDescription } from './package-description.mjs';
-import {openOfficeWebsite} from '../../../core/src/browser/office-brand.mjs';
+import {createFeedbackAddress, fileActionOrder, fileActionPaths, fileIconMetrics} from '../../../workspace/file-actions.mjs';
+import {officeIcon, officeWebsite, openOfficeWebsite} from '../../../core/src/browser/office-brand.mjs';
 import { registerDeckChat } from './deck-chat.mjs';
 import { createEditSurfaces } from './edit-surfaces.mjs';
 import { DocumentController } from './controller.mjs';
@@ -8,40 +11,37 @@ import { baseName, isAbsolute, joinPath, parentOf, segments } from './paths.mjs'
 import { AGENT_FORMATS, AgentBridge, ControllerRegistry, deckOpener } from './agent.mjs';
 import { createEditorFrame } from './editor-frame.mjs';
 import { createToolViewStore, registerToolViews } from './tool-views.mjs';
-import { registerStylePicker } from './style-picker.mjs';
+import { registerStyleRecommendations } from './style-picker.mjs';
 import { registerStyleFlows } from './style-flows.mjs';
 import { registerDocumentContext } from './document-context.mjs';
 import { fill } from './whats-new.mjs';
 import { createComposerRegistry, handleSelectionRequest, pushComposerState, registerSelectionComposer } from './selection-bridge.mjs';
-import { anyUnsaved, cancelKey, copyName, createToolbarPrefs, createUpdateWatch, editButtons, menuKey, modeButtons, nameProblem, pickedPath, switchPlan, offeredModules, placeMenu, rovingKey, toolbarBusy, WITHDRAWN_MODULES, updateEntry, updatePanelView, watchTabEdits } from './toolbar.mjs';
+import { anyUnsaved, cancelKey, copyName, createToolbarPrefs, createUpdateWatch, editButtons, menuKey, modeButtons, nameProblem, placeMenu, rovingKey, toolbarBusy, updateEntry, updatePanelView, watchTabEdits } from './toolbar.mjs';
 import { mountStyles } from './styles.mjs';
-import { DEMO_STATES, accountGate, accountHeld, accountMenuKey, createAccountSource, demoState, heldButtons } from './account.mjs';
 
 export const inject = ['documentPreviews', 'slots', 'locale', 'connection'];
 const NS = 'shimoPreview';
 // One literal on purpose: a trimmed test package could narrow it to the suites it ships.
 const EXTENSIONS = 'docx,xlsx,pptx'.split(',');
 const MESSAGES = {
-  en: { title: 'OfficeSDK', preparingSlides: 'Preparing {count} slides…', lang: 'en', waitingSave:'Waiting to save', missingFile:'This file is unavailable. Check that it is still in the workspace, then retry.', renderTimeout:'The editor took too long to open. Try again.', loading: 'Loading document…', edit: 'Edit', view: 'Read only', save: 'Save', saving: 'Saving…', export: 'Download', drafts: 'Drafts',
+  en: { fileNew:'New', createWord:'Blank document', createExcel:'Blank workbook', createPpt:'Blank Presentation', undo: 'Undo', redo: 'Redo', fileMore: 'More options', playSlides: 'From Beginning', reveal: 'Open File Location', feedback: 'Feedback', website: 'OfficeSDK website', title: 'OfficeSDK', preparingSlides: 'Preparing {count} slides…', lang: 'en', savedBadge:'Saved', autoSavedBadge:'Saved automatically', missingFile:'This file is unavailable. Check that it is still in the workspace, then retry.', renderTimeout:'The editor took too long to open. Try again.', loading: 'Loading document…', edit: 'Edit', view: 'Read only', save: 'Save', saving: 'Saving…', export: 'Download', drafts: 'Drafts',
     diverged: 'The file changed outside this editor. Discard your edits and reload, or keep them as a copy.', discard: 'Discard and reload', keepCopy: 'Download my version',
     conflict: 'The file changed before saving. Your edits were kept as a draft.', retry: 'Try again', noDrafts: 'No drafts', unsaved: 'Unsaved changes',
     proposalTitle: 'AI wants to change this presentation', apply: 'Apply', decline: 'Discard', danger: 'This edit deletes content or changes many slides. Check it before applying.',
     module_slideshow: 'Slide show', focusMode: 'Focus mode', exitFocus: 'Exit focus mode', generating: 'AI is generating this file', stopGenerating: 'Stop', generationStopped: 'Stopped: AI edits ask first again',
-    unsavedBadge: 'Unsaved', unsavedApprovalBadge: 'Unsaved (editing not allowed yet)', unstagedBadge: 'Latest change not handed to DSH yet — retrying', saveOutside: 'Allow editing the original file? Once allowed, changes in this tab are saved to it automatically.', saveConfirm: 'Allow editing', authorize: 'Allow editing', authorizeTitle: 'Changes in this tab will be saved to the original file automatically', authorized: 'Editing allowed', authorizedTitle: 'Changes are saved to the original file automatically', readOnlyTitle: 'This Session is read-only; switch it to a writable mode to edit the original file', authorizeHint: 'You are changing this file, but editing the original file is not allowed yet, so nothing is saved. Once allowed, changes are saved to it automatically.', readOnlyHint: 'This Session is read-only: changes here are not saved to the original file.', later: 'Later', updateTo: 'Update to {version}', updating: 'Updating…', modeEdit: 'Edit mode', modeView: 'Read mode', modeSelected: '{mode} · selected', modeSwitch: '{mode} · click to switch', modeBlocked: 'Some changes are not saved yet, so the document stays in edit mode.', viewBlockedTitle: 'Unsaved changes: allow editing so they are saved, then switch to read mode', updateTitle: 'Plugin update', updateNew: 'New version', updateAvailable: 'View changes in v{version}', updateCurrent: 'Current version', updateLatest: 'New version', updateNow: 'Update', updateUnsaved: 'Some documents have unsaved changes. Save them before updating.', updateKeeps: 'Open documents reload with the new version.', updateInstalled: 'Updated to {version}', updateInstalledTitle: 'Restart DSH if the new version does not load by itself', updateFailed: 'Update failed', updatingLabel: 'Updating plugin', updateReadyLabel: 'Plugin update ready', updateProduct: 'OfficeSDK v{version}', updatePreparing: 'Updating', updatePreparingNote: 'Preparing the update…', updateGotIt: 'Got it', updateReadyRestart: 'The update is ready. Save your files, then restart DSH to use it.', updateReadyLoaded: 'The update is ready; the new version is loading.', updateNotes: 'What’s new', updateNotesFallback: 'Could not load the release notes for this version.', toolbar: 'Quick access', customize: 'Customize Quick Access Toolbar', module_undo: 'Undo', module_redo: 'Redo', module_save: 'Save', module_saveAs: 'Save As', module_folder: 'Open local folder', module_print: 'Print', module_layout: 'Ribbon layout', module_mode: 'Edit / view mode', module_update: 'Plugin update', module_account: 'Account', busyTitle: 'Wait until the current save finishes', saveViewTitle: 'Nothing to save in read mode', accountConnected: 'Connected account', accountConnect: 'Connect account', accountReconnect: 'Reconnect', accountUsage: 'Usage', accountCredits: '{n} credits', accountUsageUnavailable: 'Unavailable — retry', accountWebsite: 'Visit officesdk.com', accountBlocked: 'The account is not connected: editing and saving wait until it is.', module_accountPreview: 'Account (preview)', accountDemo: 'Demo data', accountDemoStates: 'Demo state', demo_connected: 'Connected', demo_disconnected: 'Not connected', demo_expired: 'Expired', demo_zero: 'No credits left', demo_unknown: 'Usage unavailable', saveAsTitle: 'Save As', saveAsName: 'Save as', saveAsFormat: 'Format', saveAsWhere: 'Where', saveAsChoose: 'Choose…', saveAsOutside: 'This place is outside the workspace; saving allows writing here.', saveAsSave: 'Save', copySuffix: ' copy', nameEmpty: 'Enter a file name.', nameCharacters: 'A file name cannot contain / \\ : * ? " < > |', nameDot: 'A file name cannot start with a dot.', nameSame: 'That is this document itself; use Save instead.', targetBusy: 'Another program has that file open. Close it there, then save again.', replacePrompt: '“{name}” already exists. Replace it?', replace: 'Replace', saveAsFailed: 'Not saved: ', saveAsAction: 'Save As…', openTitle: 'Open', openAction: 'Open', openFailed: 'Cannot open: ', openUnsupported: 'Only Word, Excel and PowerPoint files open here.', folderUp: 'Up', workspace: 'Workspace', emptyFolder: 'No documents here', keptEditing: 'New edits kept arriving while saving; try again.', saveAsKept: 'The copy is saved; the original kept its unsaved edits in the editor record: ', savedLabel: 'Saved', autosaveFailed: 'Not saved', cancel: 'Cancel', saveFailed: 'Not saved: ', diskChanged: 'The file changed on disk since your unsaved edits.', useDisk: 'Use the disk version', keepEdits: 'Keep my edits', overwritePrompt: 'Another program changed the file. Replace it with this version?', overwriteConfirm: 'Replace', engineDownloading: 'Downloading the document engine (first use) {received}/{total} MB…', engineFallback: ' The npm registry is unreachable; downloading from another source.', engineTesting: ' (this platform is in test)', skillsMenu: 'Skills…', skillsTitle: 'Skills', skillsDownload: 'Download', skillsClear: 'Clear cache', skillsCheck: 'Check for updates', skillsDownloadAll: 'Download all', skillsDone: 'Done', skillState_ready: 'downloaded', skillState_missing: 'downloads on first use', skillState_update: 'update available', skillState_downloading: 'downloading…', skillState_failed: 'download failed', skillState_bundled: 'included',
-    fallbackPreview: 'The editor is unavailable; showing a read-only preview.', fallbackUnsaved: 'The editor is unavailable; showing a read-only preview of the file on disk. Your unsaved edits are still kept in the edit record.',
+    unsavedBadge: 'Unsaved', unsavedApprovalBadge: 'Unsaved (editing not allowed yet)', unstagedBadge: 'Latest change not handed to DSH yet — retrying', saveOutside: 'Allow editing the original file? Once allowed, changes in this tab are saved to it automatically.', saveConfirm: 'Allow editing', authorize: 'Allow editing', authorizeTitle: 'Changes in this tab will be saved to the original file automatically', authorized: 'Editing allowed', authorizedTitle: 'Changes are saved to the original file automatically', readOnlyTitle: 'This Session is read-only; switch it to a writable mode to edit the original file', authorizeHint: 'You are changing this file, but editing the original file is not allowed yet, so nothing is saved. Once allowed, changes are saved to it automatically.', readOnlyHint: 'This Session is read-only: changes here are not saved to the original file.', later: 'Later', updateTo: 'Update to {version}', updating: 'Updating…', modeEdit: 'Edit mode', modeView: 'Read mode', modeSelected: '{mode} · selected', modeSwitch: '{mode} · click to switch', modeBlocked: 'Some changes are not saved yet, so the document stays in edit mode.', viewBlockedTitle: 'Unsaved changes: allow editing so they are saved, then switch to read mode', updateTitle: 'Plugin update', updateNew: 'New version', updateAvailable: 'View changes in v{version}', updateCurrent: 'Current version', updateLatest: 'New version', updateNow: 'Update', updateUnsaved: 'Some documents have unsaved changes. Save them before updating.', updateKeeps: 'Open documents reload with the new version.', updateInstalled: 'Updated to {version}', updateInstalledTitle: 'Restart DSH if the new version does not load by itself', updateFailed: 'Update failed', updatingLabel: 'Updating plugin', updateReadyLabel: 'Plugin update ready', updateProduct: 'OfficeSDK v{version}', updatePreparing: 'Updating', updatePreparingNote: 'Preparing the update…', updateGotIt: 'Got it', updateReadyRestart: 'The update is ready. Save your files, then restart DSH to use it.', updateReadyLoaded: 'The update is ready; the new version is loading.', updateNotes: 'What’s new', updateNotesFallback: 'Could not load the release notes for this version.', toolbar: 'Quick access', customize: 'Customize Quick Access Toolbar', module_save: 'Save', module_saveAs: 'Save As', module_print: 'Print', module_layout: 'Ribbon layout', module_mode: 'Edit / view mode', module_update: 'Plugin update', busyTitle: 'Wait until the current save finishes', saveViewTitle: 'Nothing to save in read mode', saveAsTitle: 'Save As', saveAsName: 'Save as', saveAsFormat: 'Format', saveAsWhere: 'Where', saveAsChoose: 'Choose…', saveAsOutside: 'This place is outside the workspace; saving allows writing here.', saveAsSave: 'Save', copySuffix: ' copy', nameEmpty: 'Enter a file name.', nameCharacters: 'A file name cannot contain / \\ : * ? " < > |', nameDot: 'A file name cannot start with a dot.', nameSame: 'That is this document itself; use Save instead.', targetBusy: 'Another program has that file open. Close it there, then save again.', replacePrompt: '“{name}” already exists. Replace it?', replace: 'Replace', saveAsFailed: 'Not saved: ', saveAsAction: 'Save As…', openUnsupported: 'Only Word, Excel and PowerPoint files open here.', workspace: 'Workspace', keptEditing: 'New edits kept arriving while saving; try again.', saveAsKept: 'The copy is saved; the original kept its unsaved edits in the editor record: ', savedLabel: 'Saved', autosaveFailed: 'Not saved', cancel: 'Cancel', saveFailed: 'Not saved: ', diskChanged: 'The file changed on disk since your unsaved edits.', useDisk: 'Use the disk version', keepEdits: 'Keep my edits', overwritePrompt: 'Another program changed the file. Replace it with this version?', overwriteConfirm: 'Replace', engineDownloading: 'Downloading the document engine (first use) {received}/{total} MB…', engineFallback: ' The npm registry is unreachable; downloading from another source.', engineTesting: ' (this platform is in test)', fallbackPreview: 'The editor is unavailable; showing a read-only preview.', fallbackUnsaved: 'The editor is unavailable; showing a read-only preview of the file on disk. Your unsaved edits are still kept in the edit record.',
     op_setText: 'Text', op_setFont: 'Font', op_setAlignment: 'Alignment', op_setFill: 'Fill', op_setGeometry: 'Position/size', op_addTextBox: 'New text box',
     op_deleteShape: 'Delete shape', op_addSlide: 'New slide', op_deleteSlide: 'Delete slide', op_moveSlide: 'Move slide',
     proposalTitleDocument: 'AI wants to change this document', dangerDocument: 'This edit deletes paragraphs, and AI edits to Word cannot be undone automatically. Check it before applying.',
     op_insertParagraph: 'New paragraph', op_replaceText: 'Replace text', op_formatParagraph: 'Format', op_deleteParagraph: 'Delete paragraph', op_insertTable: 'New table', op_setCell: 'Cell', op_insertPageBreak: 'Page break',
     proposalTitleSpreadsheet: 'AI wants to change this spreadsheet', dangerSpreadsheet: 'This edit clears cells or deletes rows or columns, and AI edits to spreadsheets cannot be undone automatically. Check it before applying.',
     op_setValues: 'Values', op_setFormula: 'Formula', op_formatRange: 'Format', op_clearRange: 'Clear', op_addSheet: 'New sheet', op_renameSheet: 'Rename sheet', op_activateSheet: 'Switch sheet', op_insertRows: 'Insert rows', op_deleteRows: 'Delete rows', op_insertColumns: 'Insert columns', op_deleteColumns: 'Delete columns', op_setColumnWidth: 'Column width', op_freezeRows: 'Freeze rows', op_addChart: 'New chart' },
-  zh: { title: 'OfficeSDK', preparingSlides: '正在准备 {count} 页幻灯片…', lang: 'zh', waitingSave:'等待自动保存', missingFile:'暂时无法读取此文件，请确认它仍在工作区后重试。', renderTimeout:'编辑器打开超时，可重试。', loading: '正在加载文档…', edit: '编辑', view: '只读', save: '保存', saving: '正在保存…', export: '下载', drafts: '草稿',
+  zh: { fileNew:'新建', createWord:'新建 Word', createExcel:'新建 Excel', createPpt:'新建 PPT', undo: '上一步', redo: '下一步', fileMore: '更多', playSlides: '播放幻灯片', reveal: '打开所在文件夹', feedback: '提交反馈', website: 'OfficeSDK 官网', title: 'OfficeSDK', preparingSlides: '正在准备 {count} 页幻灯片…', lang: 'zh', savedBadge:'已保存', autoSavedBadge:'已自动保存', missingFile:'暂时无法读取此文件，请确认它仍在工作区后重试。', renderTimeout:'编辑器打开超时，可重试。', loading: '正在加载文档…', edit: '编辑', view: '只读', save: '保存', saving: '正在保存…', export: '下载', drafts: '草稿',
     diverged: '文件已在外部修改。可以放弃修改并重新加载，或保留你的版本。', discard: '放弃修改并重新加载', keepCopy: '下载我的版本',
     conflict: '保存前文件已变化，你的修改已保存为草稿。', retry: '重试', noDrafts: '没有草稿', unsaved: '有未保存的修改',
     proposalTitle: 'AI 想修改这份演示文稿', apply: '应用', decline: '放弃', danger: '这次修改会删除内容或改动大量页面，请确认后再应用。',
     module_slideshow: '幻灯片放映', focusMode: '专注模式', exitFocus: '退出专注模式', generating: 'AI 生成中', stopGenerating: '停止', generationStopped: '已停止，之后 AI 的修改会先问你',
-    unsavedBadge: '未保存', unsavedApprovalBadge: '未保存（未授权修改）', unstagedBadge: '最新修改还没交给 DSH，正在重试', saveOutside: '允许修改原文件吗？允许后，这个标签里的修改会自动保存到原文件。', saveConfirm: '允许修改', authorize: '授权修改', authorizeTitle: '授权后，这个标签里的修改会自动保存到原文件', authorized: '已授权修改', authorizedTitle: '修改会自动保存到原文件', readOnlyTitle: '当前会话是只读的，切换为可写模式后才能修改原文件', authorizeHint: '你已经修改了这个文件，但还没有授权修改原文件，修改不会保存。授权后会自动保存到原文件。', readOnlyHint: '当前会话是只读的，这里的修改不会保存到原文件。', later: '稍后', updateTo: '更新到 {version}', updating: '更新中…', modeEdit: '编辑模式', modeView: '阅读模式', modeSelected: '{mode} · 已选中', modeSwitch: '{mode} · 点击切换', modeBlocked: '还有修改没保存，暂不能切到阅读。', viewBlockedTitle: '有未保存修改，授权保存后才能切到阅读', updateTitle: '插件更新', updateNew: '有新版本', updateAvailable: '查看 v{version} 更新内容', updateCurrent: '当前版本', updateLatest: '新版本', updateNow: '更新', updateUnsaved: '仍有未保存修改，请先保存后更新。', updateKeeps: '更新后打开的文档会用新版本重新加载。', updateInstalled: '已更新到 {version}', updateInstalledTitle: '如未自动生效，请重启 DSH', updateFailed: '更新失败', updatingLabel: '正在更新插件', updateReadyLabel: '插件更新已准备就绪', updateProduct: 'OfficeSDK v{version}', updatePreparing: '正在更新', updatePreparingNote: '正在准备更新…', updateGotIt: '知道了', updateReadyRestart: '更新已准备就绪，保存文件后重启 DSH 生效。', updateReadyLoaded: '更新已准备就绪，新版本正在加载。', updateNotes: '更新内容', updateNotesFallback: '暂时无法读取这个版本的更新说明。', toolbar: '快速访问', customize: '自定义快速访问工具栏', module_undo: '撤销', module_redo: '重做', module_save: '保存', module_saveAs: '另存为', module_folder: '打开本地文件夹', module_print: '打印', module_layout: '功能区模式', module_mode: '编辑 / 查看模式', module_update: '插件更新', module_account: '个人中心', busyTitle: '请等当前保存完成', saveViewTitle: '阅读模式下没有要保存的修改', accountConnected: '已连接账户', accountConnect: '连接账户', accountReconnect: '重新连接', accountUsage: '使用情况', accountCredits: '{n} credits', accountUsageUnavailable: '暂不可用，点击重试', accountWebsite: '访问 officesdk.com', accountBlocked: '账户未连接，暂不能编辑和保存。', module_accountPreview: '个人中心（预览）', accountDemo: '演示数据', accountDemoStates: '演示状态', demo_connected: '已连接', demo_disconnected: '未连接', demo_expired: '已失效', demo_zero: '额度为 0', demo_unknown: '用量暂不可用', saveAsTitle: '另存为', saveAsName: '保存为', saveAsFormat: '文件格式', saveAsWhere: '位置', saveAsChoose: '选择…', saveAsOutside: '位置在工作区外，保存即允许写入此位置。', saveAsSave: '保存', copySuffix: ' - 副本', nameEmpty: '请输入文件名。', nameCharacters: '文件名不能包含 / \\ : * ? " < > |', nameDot: '文件名不能以 . 开头。', nameSame: '这是当前文件本身，请直接保存。', targetBusy: '该文件正被其他程序占用，请先在那个程序中关闭它，再重新保存。', replacePrompt: '「{name}」已存在，要替换吗？', replace: '替换', saveAsFailed: '未能另存：', saveAsAction: '另存为…', openTitle: '打开', openAction: '打开', openFailed: '无法打开：', openUnsupported: '只能打开 Word、Excel、PowerPoint 文件。', folderUp: '上一级', workspace: '工作区', emptyFolder: '这里没有可打开的文档', keptEditing: '保存时仍有新的修改，请再试一次。', saveAsKept: '副本已保存；原文件未写入，但未保存的修改仍留在编辑记录中：', savedLabel: '已保存', autosaveFailed: '未能自动保存', cancel: '取消', saveFailed: '未保存：', diskChanged: '磁盘上的文件在你未保存期间被修改过。', useDisk: '使用磁盘版本', keepEdits: '保留我的修改', overwritePrompt: '文件已被其他程序修改，用当前内容覆盖吗？', overwriteConfirm: '覆盖', engineDownloading: '首次使用，正在下载文档引擎 {received}/{total} MB…', engineFallback: 'npm 源连不上，已改用其他来源下载。', engineTesting: '（此平台测试中）', skillsMenu: 'Skills 管理…', skillsTitle: 'Skills', skillsDownload: '预下载', skillsClear: '清除缓存', skillsCheck: '检查更新', skillsDownloadAll: '全部预下载', skillsDone: '完成', skillState_ready: '已下载', skillState_missing: '首次使用时下载', skillState_update: '有新版本', skillState_downloading: '下载中…', skillState_failed: '下载失败', skillState_bundled: '随包',
-    fallbackPreview: '编辑器不可用，已切换为只读预览。', fallbackUnsaved: '编辑器不可用，已切换为只读预览。未保存的修改仍保留在编辑记录中，预览显示的是磁盘版本。',
+    unsavedBadge: '未保存', unsavedApprovalBadge: '未保存（未授权修改）', unstagedBadge: '最新修改还没交给 DSH，正在重试', saveOutside: '允许修改原文件吗？允许后，这个标签里的修改会自动保存到原文件。', saveConfirm: '允许修改', authorize: '授权修改', authorizeTitle: '授权后，这个标签里的修改会自动保存到原文件', authorized: '已授权修改', authorizedTitle: '修改会自动保存到原文件', readOnlyTitle: '当前会话是只读的，切换为可写模式后才能修改原文件', authorizeHint: '你已经修改了这个文件，但还没有授权修改原文件，修改不会保存。授权后会自动保存到原文件。', readOnlyHint: '当前会话是只读的，这里的修改不会保存到原文件。', later: '稍后', updateTo: '更新到 {version}', updating: '更新中…', modeEdit: '编辑模式', modeView: '阅读模式', modeSelected: '{mode} · 已选中', modeSwitch: '{mode} · 点击切换', modeBlocked: '还有修改没保存，暂不能切到阅读。', viewBlockedTitle: '有未保存修改，授权保存后才能切到阅读', updateTitle: '插件更新', updateNew: '有新版本', updateAvailable: '查看 v{version} 更新内容', updateCurrent: '当前版本', updateLatest: '新版本', updateNow: '更新', updateUnsaved: '仍有未保存修改，请先保存后更新。', updateKeeps: '更新后打开的文档会用新版本重新加载。', updateInstalled: '已更新到 {version}', updateInstalledTitle: '如未自动生效，请重启 DSH', updateFailed: '更新失败', updatingLabel: '正在更新插件', updateReadyLabel: '插件更新已准备就绪', updateProduct: 'OfficeSDK v{version}', updatePreparing: '正在更新', updatePreparingNote: '正在准备更新…', updateGotIt: '知道了', updateReadyRestart: '更新已准备就绪，保存文件后重启 DSH 生效。', updateReadyLoaded: '更新已准备就绪，新版本正在加载。', updateNotes: '更新内容', updateNotesFallback: '暂时无法读取这个版本的更新说明。', toolbar: '快速访问', customize: '自定义快速访问工具栏', module_save: '保存', module_saveAs: '另存为', module_print: '打印', module_layout: '功能区模式', module_mode: '编辑 / 查看模式', module_update: '插件更新', busyTitle: '请等当前保存完成', saveViewTitle: '阅读模式下没有要保存的修改', saveAsTitle: '另存为', saveAsName: '保存为', saveAsFormat: '文件格式', saveAsWhere: '位置', saveAsChoose: '选择…', saveAsOutside: '位置在工作区外，保存即允许写入此位置。', saveAsSave: '保存', copySuffix: ' - 副本', nameEmpty: '请输入文件名。', nameCharacters: '文件名不能包含 / \\ : * ? " < > |', nameDot: '文件名不能以 . 开头。', nameSame: '这是当前文件本身，请直接保存。', targetBusy: '该文件正被其他程序占用，请先在那个程序中关闭它，再重新保存。', replacePrompt: '「{name}」已存在，要替换吗？', replace: '替换', saveAsFailed: '未能另存：', saveAsAction: '另存为…', openUnsupported: '只能打开 Word、Excel、PowerPoint 文件。', workspace: '工作区', keptEditing: '保存时仍有新的修改，请再试一次。', saveAsKept: '副本已保存；原文件未写入，但未保存的修改仍留在编辑记录中：', savedLabel: '已保存', autosaveFailed: '未能自动保存', cancel: '取消', saveFailed: '未保存：', diskChanged: '磁盘上的文件在你未保存期间被修改过。', useDisk: '使用磁盘版本', keepEdits: '保留我的修改', overwritePrompt: '文件已被其他程序修改，用当前内容覆盖吗？', overwriteConfirm: '覆盖', engineDownloading: '首次使用，正在下载文档引擎 {received}/{total} MB…', engineFallback: 'npm 源连不上，已改用其他来源下载。', engineTesting: '（此平台测试中）', fallbackPreview: '编辑器不可用，已切换为只读预览。', fallbackUnsaved: '编辑器不可用，已切换为只读预览。未保存的修改仍保留在编辑记录中，预览显示的是磁盘版本。',
     op_setText: '文字', op_setFont: '字体', op_setAlignment: '对齐', op_setFill: '填充', op_setGeometry: '位置/大小', op_addTextBox: '新增文本框',
     op_deleteShape: '删除形状', op_addSlide: '新增页面', op_deleteSlide: '删除页面', op_moveSlide: '移动页面',
     proposalTitleDocument: 'AI 想修改这份文档', dangerDocument: '这次修改会删除段落，Word 的 AI 修改不能自动撤销，请确认后再应用。',
@@ -74,16 +74,16 @@ export function install(ctx, React, environment = {}) {
   const { createElement: h, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = React;
   const doc = environment.document ?? globalThis.document;
   const sidebarOf = () => environment.sidebarRight ?? ctx.get?.('sidebarRight');
+  const openResource=(sidebar,...args)=>{
+    const open=sidebar.openResource.bind(sidebar);
+    return hostInteractions(environment.panelOwnsFileTabs ? {openPanelFile:open} : {openFileTab:open}).openFile(...args);
+  };
   const toolViews = environment.toolViews ?? createToolViewStore();
-  // The account all tabs share (preview, mock data); its hold reaches every tab's controller, shown or not.
-  // A retired demo preview must not suspend saving from an old local preference.
-  const account = environment.account ?? createAccountSource(() => null);
   // One background release check for all open tabs, through any tab's session (owner check included).
   const updates = environment.updates ?? createUpdateWatch({ fetch: ({ refresh }) => {
     const controller = [...controllers.values()].find(candidate => candidate.lease) ?? [...controllers.values()][0];
     return controller ? controller.call('updateStatus', { refresh }) : Promise.resolve(undefined);
   } });
-  const holdAll = () => { const held = accountHeld(account.snapshot()); for (const controller of controllers.values()) controller.setAccountHold?.(held); };
   // Shown/hidden toolbar modules, shared by every tab and suite.
   const prefs = environment.toolbarPrefs ?? createToolbarPrefs();
   // The input boxes by Session, for the selection rewrite's message (selection-bridge.mjs).
@@ -126,22 +126,24 @@ export function install(ctx, React, environment = {}) {
       else editor.surface.attach(frameContainer.current);
       const { controller } = editor;
       setView(controller.state);
+      void controller.applyReadingView();
       const unsubscribe = controller.subscribe(setView);
       return () => {
         unsubscribe();
         if (tabEditors.get(tab.id) !== editor) return;
         if (!tab.signal || tab.signal.aborted || !editor.surface.park()) editor.dispose();
+        else void controller.saveOnLeave().catch(e=>controller.set({autosaveFailed:e.message}));
       };
     }, [resourceAddress, tab.id, tab.signal, Boolean(request)]);
 
     function startEditor(container) {
-      const surface = createEditorFrame(container, { printable: sandboxFormat(resourceAddress) === 'docx', title: t?.('title') || 'OfficeSDK' });
+      const surface = createEditorFrame(container, { printable: ['docx', 'xlsx'].includes(sandboxFormat(resourceAddress)), title: t?.('title') || 'OfficeSDK' });
       const controller = new DocumentController({ rpc: ctx.connection.rpc, events: window, base: environment.base || doc.baseURI, address: resourceAddress,
         signal: tab.signal, update: state => surface.update(state), download: anchorDownload(doc), locale: t?.('lang') || undefined });
       const permissionKey = JSON.stringify([controller.source.sessionId, controller.source.path]);
-      controller.setAiPermission('always');
+      controller.setAiPermission(environment.initialPermission?.(resourceAddress) || 'always');
+      environment.bindController?.(resourceAddress,controller,tab.signal);
       setController(tab.id, controller);
-      controller.setAccountHold(accountHeld(account.snapshot()));
       controller.messages = { keptEditing: t?.('keptEditing'), readOnlyHint: t?.('readOnlyHint') };
       controller.frame = surface.frame;
       controller.onOpenWebsite = () => openOfficeWebsite(doc);
@@ -149,11 +151,12 @@ export function install(ctx, React, environment = {}) {
       controller.onReady = () => {
         pushComposerState([controller], composers, controller.source.sessionId);
         controller.syncDocumentUi();
+        void controller.applyReadingView();
       };
       const documentUi = documentUis.get(permissionKey) ?? { draft: '', references: [], pending: [], candidates: [], changes: [], next: 1 };
       documentUis.set(permissionKey, documentUi);
       controller.documentUi = documentUi;
-      controller.onSelectionRequest = message => handleSelectionRequest({ controller, message, registry: composers, lang: t?.('lang') === 'en' ? 'en' : 'zh' });
+      controller.onSelectionRequest = message => handleSelectionRequest({ controller, message, registry: environment.selectionComposers?.(message,composers) ?? composers, lang: t?.('lang') === 'en' ? 'en' : 'zh' });
       const unregister = registry.add(resourceAddress, controller);
       const dispose = () => {
         tab.signal?.removeEventListener('abort', dispose);
@@ -188,9 +191,11 @@ export function install(ctx, React, environment = {}) {
     useEffect(() => {
       const controller = controllers.get(tab.id);
       const sessionId = controller?.source.sessionId;
-      if (previousTurn.current?.sessionId === sessionId && previousTurn.current?.running === true && running === false && !pendingInteraction && controller?.state.ready && /\.(docx|xlsx|pptx)$/i.test(controller.source?.path ?? '')) {
-        void controller.agent('documentUi', {endGeneration:true}).catch(() => {});
-      }
+      if(controller)controller.turnRunning=running;
+      if (controller?.awaitingCreationEnd && controller.state.ready && previousTurn.current?.sessionId === sessionId &&
+          previousTurn.current.running === true && !running && !pendingInteraction) {
+        void controller.finishCreation().catch(() => {});
+      } else if (controller?.readingView && !running && !pendingInteraction) void controller.applyReadingView();
       if (!pendingInteraction) previousTurn.current = { sessionId, running };
     }, [tab.id, running, pendingInteraction]);
     if (!request) return null;
@@ -213,7 +218,7 @@ export function install(ctx, React, environment = {}) {
       view.locked ? h('div', { 'data-shimo-lock': true, style: { position: 'absolute', inset: 0, cursor: 'progress' } }) : null,
       showFocusChat && view.diverged ? h(FocusDecision,{controller},overlay) : overlay, !showFocusChat && proposal,
       showFocusChat && h(FocusChat,{key:resourceAddress,controller,period:view.focusPeriod,frameFullscreen,registry:composers,openDeck:path=>deckOpener(sidebarOf,hostPlatform).openDeck(controller.source.sessionId,path),renderFactorySlot,pendingInteraction,proposal,bottom:view.dockBottom,en:t?.('lang')==='en'})),
-      view.ready && view.mode==='edit' && h(ChangeRail,{key:resourceAddress,controller,revealed:view.revealedChange,anchors:view.changeAnchors,records:view.changes ?? controller?.documentUi?.changes,en:t?.('lang')==='en'}));
+      view.ready && view.mode==='edit' && hostInteractions({editorChanges:props=>h(ChangeRail,props)}).showChanges({key:resourceAddress,controller,revealed:view.revealedChange,anchors:view.changeAnchors,records:view.changes ?? controller?.documentUi?.changes,en:t?.('lang')==='en'}));
   }
 
   /** The AI's change, shown in the tab it applies to: where, what was there, what will be. */
@@ -241,7 +246,7 @@ export function install(ctx, React, environment = {}) {
    * DSH's theme without re-rendering.
    */
   function Action({ useTabInfo, t }) {
-    const { tab, sidebar: rightPane, panel } = useTabInfo();
+    const { tab } = useTabInfo();
     const state = useController(tab.id);
     const [busy, setBusy] = useState(false);
     const [drafts, setDrafts] = useState();
@@ -252,12 +257,11 @@ export function install(ctx, React, environment = {}) {
     const update = installing ? { ...checked, ...installing } : checked;
     // One user-opened popover per header: 'more' or 'update'. Dialogs the tab raises itself may sit beside it.
     const [open, setOpen] = useState(null);
-    const [stop, setStop] = useState('save');
+    const [stop, setStop] = useState('undo');
     const hidden = useSyncExternalStore(prefs.subscribe, prefs.hidden);
-    const accountNow = useSyncExternalStore(account.subscribe, account.snapshot);
     const root = useRef(null);
     const bar = useRef(null);
-    const triggers = { more: useRef(null), update: useRef(null), saveAs: useRef(null), folder: useRef(null), browse: useRef(null), account: useRef(null) };
+    const triggers = { copy: useRef(null), more: useRef(null), update: useRef(null) };
     // A toolbar button that had focus and disappears (its module hidden, the update installed) hands focus to the
     // three-dot button. Read from the DOM at render time, not focus events, which an unfocused window does not fire.
     const focusedBefore = useRef(null);
@@ -272,12 +276,13 @@ export function install(ctx, React, environment = {}) {
     // tab's controller appears and every ten minutes while tabs are open; it never opens the popover or takes focus.
     useEffect(() => { if (controller) void updates.check(); }, [controller]);
     // A press in the editor page closes the update bubble and the toolbar's menus, as an outside click does (V3.0 P区).
-    useEffect(() => controller?.onPress?.(() => setOpen(current => (['update', 'more', 'account'].includes(current) ? null : current))), [controller]);
+    useEffect(() => controller?.onPress?.(() => setOpen(current => (['update', 'more', 'new'].includes(current) ? null : current))), [controller]);
     if (!controller || !state?.capabilities) return null;
-    const close = restore => { const trigger = triggers[open]?.current; setOpen(null); if (restore) trigger?.focus(); };
+    const close = restore => { const trigger = triggers[open === 'saveAs' ? 'more' : open]?.current; setOpen(null); if (restore) trigger?.focus(); };
     // An update reloads every open tab: it waits until none has edits still to write (checked again on the click).
     // The bubble stays open through the install and shows its progress; closing it (outside click, Esc) does not cancel it.
     const installUpdate = async version => {
+      try{await Promise.all([...controllers.values()].map(c=>c.saveOnLeave()));}catch(e){controller.set({notice:e.message});return;}
       if (anyUnsaved(controllers)) return setOpen('update');
       setUpdate({ updating: true });
       // Afterwards every tab asks the branch again: the installed copy (or a newer release) shows in all of them; this
@@ -295,57 +300,22 @@ export function install(ctx, React, environment = {}) {
     };
     const entry = updateEntry(update);
     const pBusy = toolbarBusy(busy, state);
-    const held = accountHeld(accountNow);
-    // While the account holds edits back, the write buttons are off with that reason (Open and Print stay).
-    const { edits, modes } = heldButtons(editButtons(state, busy), modeButtons(state, pBusy), state, held);
-    const offered = offeredModules({ undo: Boolean(edits.undo), redo: Boolean(edits.redo), save: Boolean(edits.save), saveAs: Boolean(edits.saveAs), folder: Boolean(edits.folder),
-      print: Boolean(edits.print), focus: Boolean(modes) && !panel?.isFloating && typeof sidebarOf()?.toggleFullscreen === 'function',
-      slideshow: Boolean(edits.slideshow), mode: Boolean(modes), update: true, account: true });
-    const shows = id => offered.includes(id) && !hidden.includes(id);
-    const showMode = shows('mode');
-    const showUpdate = shows('update') && entry !== 'hidden';
-    const fileKeys = ['undo', 'redo', 'save', 'saveAs', 'folder', 'print'].filter(shows);
-    // 个人中心 is a preview with demo data: its own checkbox (the preview switch) shows it, not the hidden list.
-    const showAccount = offered.includes('account') && accountNow.preview;
-    const showFocus = shows('focus');
-    const showSlideshow = shows('slideshow');
-    const keys = [...fileKeys, ...(showFocus ? ['focus'] : []), ...(showSlideshow ? ['slideshow'] : []), ...showMode ? ['edit', 'view'] : [], ...showUpdate ? ['update'] : [], 'more', ...showAccount ? ['account'] : []];
+    const edits = editButtons(state, busy);
+    const modes = modeButtons(state, pBusy);
+    const suite = { docx: 'document', xlsx: 'sheet', pptx: 'presentation' }[state.format];
+    const { toolbar: keys, menu: menuKeys } = fileActionOrder(suite);
+    const showUpdate = entry !== 'hidden';
+    if (showUpdate) keys.splice(keys.indexOf('website'),0,'update');
     if (open === 'update' && !showUpdate) setOpen(null);
-    if (open === 'saveAs' && (!edits.saveAs || held)) setOpen(null);
-    // A save starting closes the account menu (busy), as it does the rest of the toolbar.
-    if (open === 'account' && (!showAccount || pBusy)) setOpen(null);
+    if (open === 'saveAs' && !edits.saveAs) setOpen(null);
     const focusStop = keys.includes(stop) ? stop : keys[0];
-    const stopProps = key => ({ 'data-key': key, tabIndex: key === focusStop ? 0 : -1, onFocus: () => setStop(key) });
+    const stopProps = key => ({ 'data-key': key, 'data-office-command': key, tabIndex: key === focusStop ? 0 : -1, onFocus: () => setStop(key) });
     const onBarKey = event => {
       const index = keys.indexOf(event.target?.getAttribute?.('data-key'));
       const next = index < 0 ? undefined : rovingKey(event.key, index, keys.length);
       if (next === undefined) return;
       event.preventDefault();
       bar.current?.querySelector(`[data-key="${keys[next]}"]`)?.focus();
-    };
-    // A save that fails on the way out of edit keeps the tab editing and says why, as the save button does. Pressing a mode
-    // by keyboard keeps focus on the toolbar: the reopened editor may grab it, so it comes back unless the user moved it.
-    const switchMode = async (mode, button) => {
-      const hadFocus = doc.activeElement === button;
-      const switching = controller.switchMode(mode);
-      const ready = controller.switched;
-      try { await switching; await ready; }
-      catch (error) { controller.set({ notice: `${t?.('saveFailed') ?? ''}${error.message}` }); }
-      const active = doc.activeElement;
-      if (hadFocus && (!active || active === doc.body || active.tagName === 'IFRAME' || root.current?.contains(active)))
-        root.current?.querySelector('[data-key][aria-pressed="true"]')?.focus();
-    };
-    const toggleFocus = event => {
-      const sidebar=sidebarOf();
-      const target=sidebar?.commandTarget?.(event.currentTarget);
-      if (target && target.host!=='float') sidebar.toggleFullscreen(target);
-    };
-    const modeButton = (mode, path, label) => {
-      const { pressed, disabled, reason } = modes[mode];
-      const blocked = disabled && !pressed;
-      const title = reason === 'account' ? t?.('accountBlocked') : reason ? t?.('viewBlockedTitle') : blocked ? t?.('busyTitle') : t?.(pressed ? 'modeSelected' : 'modeSwitch')?.replace('{mode}', t?.(label));
-      return h('button', { type: 'button', className: 'sbp-icon', ...stopProps(mode), 'aria-pressed': pressed, 'aria-label': t?.(label), title, 'aria-disabled': blocked || undefined,
-        onClick: event => { if (!pressed && !blocked) void switchMode(mode, event.currentTarget); } }, glyph(path));
     };
     const run = async operation => { setBusy(true); try { await operation(); } catch (error) { if (failureKind(error).kind === 'conflict') setDrafts(await controller.listDrafts().catch(() => [])); } finally { setBusy(false); } };
     const caps = state.capabilities;
@@ -383,9 +353,8 @@ export function install(ctx, React, environment = {}) {
     const kit = state.backend === 'kit';
     // The toolbar's Save and Cmd/Ctrl+S. A Kit tab not yet allowed to write asks first: allowing also starts autosave.
     // Resolves true once the edits are on disk; a prompt it raises (authorize, outside, overwrite) or a failure is false.
-    const saveFromToolbar = async (consent = false, forSwitch = false) => {
+    const saveFromToolbar = async (consent = false) => {
       const now = controller.state;
-      if (controller.accountHold) { controller.set({ notice: t?.('accountBlocked') }); return false; }
       if (now.backend === 'kit' && !now.authorized) {
         if (now.access === 'denied') controller.set({ saveState: 'failed', saveFailed: t?.('readOnlyHint'), saveFailedSeen: undefined });
         else controller.set({ authorizePrompt: true });
@@ -393,9 +362,9 @@ export function install(ctx, React, environment = {}) {
       }
       const approved = consent || (now.backend === 'kit' && controller.autosaveApproved === true);
       try {
-        const saved = forSwitch ? await controller.saveForSwitch({ approved }) : (await controller.saveNow({ approved }), true);
-        if (saved) controller.set({ notice: undefined, saveOutside: undefined, overwritePrompt: undefined });
-        return saved;
+        await controller.saveNow({ approved });
+        controller.set({ notice: undefined, saveOutside: undefined, overwritePrompt: undefined });
+        return true;
       } catch (error) {
         if (error?.code === 'officesdk/sandbox-denied' && error.details?.outside) controller.set({ saveOutside: true, saveState: undefined });
         // Kit refuses to replace a file that changed on disk until the user agrees here.
@@ -403,73 +372,14 @@ export function install(ctx, React, environment = {}) {
         return false;
       }
     };
-    // Another file in this tab (OPEN-01): the current one is saved first, for real, or the tab stays with its edits.
-    // The target waits on the controller, bound to this tab and its file; only Retry, Save As or a confirmed prompt
-    // carries it on, and Cancel drops it.
+    // Save As opens the saved copy in this tab after resolving the original draft.
     const sessionId = controller.source.sessionId;
     const replaceWith = address => {
       const sidebar = sidebarOf();
       if (!sidebar?.openResource) throw new Error(t?.('openUnsupported'));
-      return sidebar.openResource(address, { replaceTab: tab.id });
+      return openResource(sidebar,address, { replaceTab: tab.id });
     };
-    const dropTarget = () => controller.set({ pendingOpen: undefined });
-    const proceedOpen = async () => {
-      const pending = controller.state.pendingOpen;
-      if (!pending || pending.tabId !== tab.id || pending.source !== controller.address) return;
-      if (controller.lease && controller.state.mode === 'edit') {
-        // Focus leaves the editor for the save (the tab covers it meanwhile).
-        triggers.more.current?.focus();
-        if (controller.state.backend === 'kit' && !controller.state.authorized) await controller.flushEditor().catch(() => {});
-      }
-      const plan = switchPlan(controller.state, Boolean(controller.lease), controller.accountHold === true);
-      if (plan === 'account') { dropTarget(); return void controller.set({ notice: t?.('accountBlocked') }); }
-      // A prompt this raises (authorize, outside, overwrite, failure) carries the switch on when confirmed.
-      if (plan !== 'switch') controller.set({ pendingOpen: { ...pending, awaiting: true } });
-      if (plan === 'readOnly') return void controller.set({ saveState: 'failed', saveFailed: t?.('readOnlyHint'), saveFailedSeen: undefined });
-      if (plan === 'authorize') return void controller.set({ authorizePrompt: true });
-      if (plan === 'save' && !await saveFromToolbar(false, true)) return;
-      dropTarget();
-      try { await replaceWith(pending.address); }
-      catch (error) { controller.set({ notice: `${t?.('openFailed') ?? ''}${error.message}` }); }
-    };
-    const openPicked = async path => {
-      try {
-        const target = await controller.probe(path);
-        // The same file under another spelling (absolute vs workspace path, a link): nothing to do.
-        if (target.realPath && target.realPath === await controller.ownRealPath()) return;
-        // Open in another tab (any spelling of its path): that tab comes forward; this one stays as it is.
-        for (const other of controllers.values()) {
-          if (other === controller || !target.realPath || await other.ownRealPath?.() !== target.realPath) continue;
-          return void sidebarOf()?.openResource?.(other.address, { revealIfOpened: true });
-        }
-        controller.set({ notice: undefined, pendingOpen: { address: fileAddress(sessionId, target.path, controller.platform), source: controller.address, tabId: tab.id } });
-        await proceedOpen();
-      } catch (error) { controller.set({ notice: `${t?.('openFailed') ?? ''}${error.message}` }); }
-    };
-    // The desktop's own file chooser when DSH exposes the chosen file's path; else the workspace browser.
-    const pathFor = (() => { try { const bridge = globalThis.__DSH_HOST_PATHS__; return typeof bridge?.pathFor === 'function' ? file => bridge.pathFor(file) : undefined; } catch { return undefined; } })();
-    const openFile = () => {
-      if (!pathFor || !doc?.body) return setOpen(open === 'browse' ? null : 'browse');
-      const input = doc.createElement('input');
-      Object.assign(input, { type: 'file', accept: '.docx,.xlsx,.pptx' });
-      input.style.display = 'none';
-      input.addEventListener('change', () => {
-        const file = input.files?.[0];
-        input.remove();
-        if (!file) return;
-        let path;
-        try { path = pickedPath(pathFor(file), controller.platform); } catch {}
-        if (path) void openPicked(path);
-        else controller.set({ notice: t?.('openUnsupported') });
-      }, { once: true });
-      input.addEventListener('cancel', () => input.remove(), { once: true });
-      doc.body.appendChild(input);
-      input.click();
-    };
-    // Save As done: the copy holds the edits, so the original keeps none of them; the tab moves to the copy, or to the
-    // file OPEN-01 was going to.
     const afterSaveAs = async path => {
-      const pending = controller.state.pendingOpen;
       const copy = await controller.probe(path).catch(() => ({ path }));
       // From here the original is left as it is on disk: autosave stays held (the panel does not resume it) and the
       // tab's release does not autosave. Kit's record of the edits is reset from disk; if Kit refuses, the edits stay
@@ -481,8 +391,8 @@ export function install(ctx, React, environment = {}) {
         catch (error) { controller.set({ notice: `${t?.('saveAsKept') ?? ''}${error.message}` }); }
       }
       setOpen(null);
-      controller.set({ pendingOpen: undefined, saveState: undefined, saveFailed: undefined, saveFailedSeen: undefined });
-      try { await replaceWith(pending?.address ?? fileAddress(sessionId, copy.path, controller.platform)); }
+      controller.set({ saveState: undefined, saveFailed: undefined, saveFailedSeen: undefined });
+      try { await replaceWith(fileAddress(sessionId, copy.path, controller.platform)); }
       catch (error) {
         // The tab stays on the original after all: its edits are the user's again.
         controller.abandoning = false;
@@ -493,38 +403,51 @@ export function install(ctx, React, environment = {}) {
     // Cmd/Ctrl+S in the editor: not while a switch, reload or other save is under way.
     controller.onSaveRequest = () => {
       const now = controller.state;
-      if (controller.switching || controller.accountHold || toolbarBusy(false, now)) return;
+      if (controller.switching || toolbarBusy(false, now)) return;
       if ((now.dirty || now.unstaged) && (now.backend !== 'kit' || now.authorized)) void saveFromToolbar();
     };
-    const step = action => controller.editHistory(action).catch(error => controller.set({ notice: error.message }));
     const print = () => controller.print().catch(error => controller.set({ notice: error.message }));
     const status = (className, text, title, id) => h('span', { role: 'status', id, className: `sbp-text ${className}`, title: title ?? text }, text);
     const failedId = `sbp-save-failed-${tab.id}`;
-    const reasonTitle = reason => reason === 'account' ? t?.('accountBlocked') : reason === 'busy' ? t?.('busyTitle') : reason === 'view' ? t?.('saveViewTitle') : reason === 'readOnly' ? t?.('readOnlyTitle') : undefined;
-    const tool = (key, label, { disabled, reason, onClick, look, describedBy } = {}, ...content) => h('button', { type: 'button', className: 'sbp-icon', ...stopProps(key),
+    const reasonTitle = reason => reason === 'busy' ? t?.('busyTitle') : reason === 'view' ? t?.('saveViewTitle') : reason === 'readOnly' ? t?.('readOnlyTitle') : undefined;
+    const tool = (key, label, { disabled, reason, onClick, look, describedBy } = {}, ...content) => h('button', { type: 'button', key, className: 'sbp-icon', ...stopProps(key),
       'aria-label': label, title: reasonTitle(reason) ?? label, 'aria-disabled': disabled || undefined, 'aria-busy': look === 'saving' || undefined, 'data-look': look, 'aria-describedby': describedBy,
       onClick: () => { if (!disabled) onClick(); } }, ...content);
     const saveLook = edits.save?.look;
-    const saveButton = () => tool('save', saveLook === 'saved' ? t?.('savedLabel') : saveLook === 'saving' ? t?.('saving') : saveLook === 'dirty' ? `${t?.('module_save')} · ${t?.('unsavedBadge')}` : t?.('module_save'),
-      { ...edits.save, onClick: () => saveFromToolbar(), describedBy: saveLook === 'failed' ? failedId : undefined },
-      saveLook === 'saving' ? h('span', { className: 'sbp-spin', 'aria-hidden': true }) : glyph(saveLook === 'saved' ? CHECK : SAVE),
+    const saveButton = () => tool('save', t?.('module_save'),
+      { disabled: true, ...edits.save, onClick: () => saveFromToolbar(), describedBy: saveLook === 'failed' ? failedId : undefined },
+      saveLook === 'saving' ? h('span', { className: 'sbp-spin', 'aria-hidden': true }) : glyph(fileActionPaths.save),
       saveLook === 'dirty' || saveLook === 'failed' ? h('span', { className: 'sbp-dot', 'data-error': saveLook === 'failed' || undefined, 'aria-hidden': true }) : null);
+    const report = operation => operation.catch(error => controller.set({ notice: error.message }));
+    const native = action => report(controller.call('fileMenuAction', { id: controller.lease.id, action }));
+    const menuActions = {
+      ...Object.fromEntries([['docx','createWord'],['xlsx','createExcel'],['pptx','createPpt']].map(([format,label])=>[format,{
+        label:t?.(label),disabled:!kit || !state.ready,run:()=>report((async()=>{
+          const sidebar=sidebarOf();
+          if (!sidebar?.openResource) throw Error(t?.('openUnsupported'));
+          const result=await controller.call('fileMenuAction',{id:controller.lease.id,action:format});
+          await openResource(sidebar,fileAddress(sessionId,result.path,controller.platform));
+        })())
+      }])),
+      version:{label:(t?.('lang')==='en'?'Version ':'版本 ')+(update?.current ?? manifest.version),disabled:true},
+      copy: { label: t?.('module_saveAs'), disabled: !edits.saveAs || edits.saveAs.disabled, run: () => setOpen('saveAs') },
+      print: { label: t?.('module_print'), disabled: !edits.print || edits.print.disabled, run: print },
+      reveal: { label: t?.('reveal'), disabled: !kit, run: () => native('reveal') },
+      feedback: { label: t?.('feedback'), run: () => controller.call('fileMenuAction',{id:controller.lease.id,action:'copyFeedbackEmail'}) },
+    };
     const updateLabel = entry === 'updating' ? t?.('updatingLabel') : entry === 'ready' ? t?.('updateReadyLabel') : t?.('updateAvailable')?.replace('{version}', update?.latest);
     // A busy tab holds back a new install; an install in progress or done can always be looked at.
     const updateBlocked = pBusy && entry === 'available';
     // One row: the status area shrinks and ellipsizes; the toolbar never wraps or squeezes.
     return h('div', { ref: root, className: 'sbp', 'data-shimo-actions': true },
       h('div', { className: 'sbp-status' },
-        held ? status('sbp-warn', t?.('accountBlocked')) : null,
-        held ? h('button', { type: 'button', className: 'sbp-btn sbp-primary', onClick: () => account.connect() }, t?.(accountNow.account.status === 'expired' ? 'accountReconnect' : 'accountConnect')) : null,
-        !held && kit && editing ? (state.authorized
-          ? status(state.dirty ? 'sbp-warn' : 'sbp-ok', t?.(state.saveState === 'saving' || state.autoSaving ? 'saving' : state.dirty ? 'waitingSave' : state.diskSaveConfirmed ? 'savedLabel' : 'authorized'), t?.('authorizedTitle'))
-          : h('button', { type: 'button', className: state.access === 'denied' ? 'sbp-btn' : 'sbp-btn sbp-primary', disabled: busy || state.access === 'denied',
-            title: t?.(state.access === 'denied' ? 'readOnlyTitle' : 'authorizeTitle'), onClick: authorize }, t?.('authorize'))) : null,
+
+
+        kit && editing && !state.authorized ? h('button', {type:'button',className:state.access==='denied'?'sbp-btn':'sbp-btn sbp-primary',disabled:busy||state.access==='denied',
+          title:t?.(state.access==='denied'?'readOnlyTitle':'authorizeTitle'),onClick:authorize},t?.('authorize')) : null,
         kit && editing && state.autosaveFailed ? status('sbp-error', t?.('autosaveFailed'), state.autosaveFailed) : null,
         kit && editing && state.dirty && state.unstaged ? status('sbp-error', t?.('unstagedBadge'), state.unstaged) : null,
         !kit && editing && state.dirty ? status(state.unstaged ? 'sbp-error' : 'sbp-warn', t?.(state.unstaged ? 'unstagedBadge' : state.saveNeedsApproval ? 'unsavedApprovalBadge' : 'unsavedBadge'), state.unstaged) : null,
-        !held && !kit && editing && state.dirty && !shows('save') ? h('button', { type: 'button', className: 'sbp-btn', disabled: busy, onClick: () => save(false) }, busy ? t?.('saving') : t?.('save')) : null,
         state.saveState === 'failed' ? status('sbp-error', `${t?.('saveFailed') ?? ''}${state.saveFailed ?? ''}`, undefined, failedId) : null,
         state.notice ? status('sbp-error', state.notice) : null,
         state.fallback ? status('sbp-warn', t?.(state.fallback === 'unsaved' ? 'fallbackUnsaved' : 'fallbackPreview')) : null,
@@ -537,62 +460,46 @@ export function install(ctx, React, environment = {}) {
         kit ? null : h('button', { type: 'button', className: 'sbp-btn', onClick: async () => setDrafts(drafts ? undefined : await controller.listDrafts().catch(() => [])) }, t?.('drafts'))),
       h('div', { className: 'sbp-sep', 'aria-hidden': true }),
       h('div', { ref: bar, role: 'toolbar', 'aria-label': t?.('toolbar'), className: 'sbp-bar', onKeyDown: onBarKey },
-        shows('undo') ? tool('undo', t?.('module_undo'), { ...edits.undo, onClick: () => step('undo') }, glyph(UNDO)) : null,
-        shows('redo') ? tool('redo', t?.('module_redo'), { ...edits.redo, onClick: () => step('redo') }, glyph(REDO)) : null,
-        shows('save') ? saveButton() : null,
-        shows('saveAs') ? h('button', { type: 'button', ref: triggers.saveAs, className: 'sbp-icon', ...stopProps('saveAs'), 'aria-haspopup': 'dialog', 'aria-expanded': open === 'saveAs',
-          'aria-label': t?.('module_saveAs'), title: reasonTitle(edits.saveAs.reason) ?? t?.('module_saveAs'), 'aria-disabled': edits.saveAs.disabled || undefined,
-          onClick: () => { if (!edits.saveAs.disabled) setOpen(open === 'saveAs' ? null : 'saveAs'); } }, glyph(SAVE_AS)) : null,
-        // Withdrawn for now (WITHDRAWN_MODULES in toolbar.mjs): a file opened here loses the chat's context, and opening
-        // local files belongs in the 工作台 or a desktop client. shows('folder') is false; the open flow stays.
-        shows('folder') ? h('button', { type: 'button', ref: triggers.folder, className: 'sbp-icon', ...stopProps('folder'), 'aria-haspopup': 'dialog', 'aria-expanded': open === 'browse',
-          'aria-label': t?.('module_folder'), title: reasonTitle(edits.folder.reason) ?? t?.('module_folder'), 'aria-disabled': edits.folder.disabled || undefined,
-          onClick: () => { if (!edits.folder.disabled) openFile(); } }, glyph(FOLDER)) : null,
-        shows('print') ? tool('print', t?.('module_print'), { ...edits.print, onClick: print }, glyph(PRINT)) : null,
-        showFocus ? h('button', { type: 'button', className: 'sbp-icon', ...stopProps('focus'), 'aria-pressed': Boolean(rightPane?.fullscreen),
-          'aria-label': t?.(rightPane?.fullscreen ? 'exitFocus' : 'focusMode'), title: t?.(rightPane?.fullscreen ? 'exitFocus' : 'focusMode'), onClick: toggleFocus }, glyph(FOCUS)) : null,
-        showSlideshow ? tool('slideshow', t?.('module_slideshow'), { ...edits.slideshow,
-          onClick: () => controller.agent('slideshow').catch(error => controller.set({ notice: error.message })) }, glyph(SLIDESHOW)) : null,
-        (fileKeys.length > 0 || showFocus || showSlideshow) && (showMode || showUpdate) ? h('div', { className: 'sbp-sep', 'aria-hidden': true }) : null,
-        showMode ? h('div', { role: 'group', 'aria-label': t?.('module_mode'), className: 'sbp-group' },
-          modeButton('edit', PEN, 'modeEdit'), modeButton('view', EYE, 'modeView')) : null,
+        h('button', { type: 'button', ref: triggers.more, className: 'sbp-icon', 'data-more': true, ...stopProps('more'), 'aria-haspopup': 'menu', 'aria-expanded': open === 'more',
+          'aria-label': t?.('fileMore'), title: t?.('fileMore'),
+          onClick: () => setOpen(open === 'more' ? null : 'more'),
+          onKeyDown: event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen('more'); } } },
+          glyph(fileActionPaths.more)),
+        tool('reveal',menuActions.reveal.label,{disabled:menuActions.reveal.disabled,onClick:menuActions.reveal.run},glyph(fileActionPaths.reveal)),
+        saveButton(),
+        keys.includes('print') ? tool('print', t?.('module_print'), { disabled: true, ...edits.print, onClick: print }, glyph(fileActionPaths.print)) : null,
+        h('button',{type:'button',ref:triggers.copy,className:'sbp-icon',...stopProps('copy'),title:menuActions.copy.label,'aria-label':menuActions.copy.label,'aria-disabled':menuActions.copy.disabled||undefined,onClick:()=>{if(!menuActions.copy.disabled)setOpen('copyQuick')}},glyph(fileActionPaths.copy)),
+        keys.includes('slideshow') ? tool('slideshow', t?.('playSlides'), { disabled: true, ...edits.slideshow,
+          onClick: () => report(controller.agent('slideshow')) }, glyph(fileActionPaths.slideshow)) : null,
         showUpdate ? h('button', { type: 'button', ref: triggers.update, className: 'sbp-icon', ...stopProps('update'), 'aria-haspopup': 'dialog', 'aria-expanded': open === 'update',
           'aria-label': updateLabel, title: updateBlocked ? t?.('busyTitle') : updateLabel, 'aria-disabled': updateBlocked || undefined, 'data-update': entry,
           // Opening the bubble on a new release asks again, so the version it shows is current. A second click closes it.
-          onClick: () => { if (updateBlocked) return; if (open !== 'update' && entry === 'available') void updates.check(true); setOpen(open === 'update' ? null : 'update'); } },
-          entry === 'updating' ? h('span', { className: 'sbp-spin', 'aria-hidden': true }) : glyph(DOWNLOAD),
+          onClick: async () => { if (updateBlocked) return;try{await Promise.all([...controllers.values()].map(c=>c.saveOnLeave()))}catch(e){controller.set({notice:e.message});return;} if (open !== 'update' && entry === 'available') void updates.check(true); setOpen(open === 'update' ? null : 'update'); } },
+          entry === 'updating' ? h('span', { className: 'sbp-spin', 'aria-hidden': true }) : glyph(fileActionPaths.update),
           entry === 'available' || entry === 'ready' ? h('span', { className: 'sbp-badge', 'aria-hidden': true }, '!') : null) : null,
-        h('button', { type: 'button', ref: triggers.more, className: 'sbp-icon', 'data-more': true, ...stopProps('more'), 'aria-haspopup': 'menu', 'aria-expanded': open === 'more',
-          'aria-label': t?.('customize'), title: t?.('customize'),
-          onClick: () => setOpen(open === 'more' ? null : 'more'),
-          onKeyDown: event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen('more'); } } },
-          h('svg', { viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true },
-            [3, 8, 13].map(cx => h('circle', { key: cx, cx, cy: 8, r: 1.2 })))),
-        showAccount ? h('button', { type: 'button', ref: triggers.account, className: 'sbp-icon', ...stopProps('account'), 'aria-haspopup': 'menu', 'aria-expanded': open === 'account',
-          'aria-label': t?.('module_account'), title: pBusy ? t?.('busyTitle') : t?.('module_account'), 'aria-disabled': pBusy || undefined,
-          onClick: () => { if (!pBusy) setOpen(open === 'account' ? null : 'account'); },
-          onKeyDown: event => { if (event.key === 'ArrowDown' && !pBusy) { event.preventDefault(); setOpen('account'); } } }, glyph(USER)) : null),
-      open === 'more' ? h(ToolbarMenu, { t, anchor: triggers.more, root, modules: offered, hidden, close, preview: accountNow.preview, openSkills: controller && !WITHDRAWN_MODULES.includes('skills') ? () => setOpen('skills') : undefined }) : null,
-      open === 'skills' && controller ? h(SkillsPanel, { t, controller, anchor: triggers.more, root, close }) : null,
-      open === 'account' ? h(AccountMenu, { t, anchor: triggers.account, root, close, snapshot: accountNow }) : null,
-      open === 'saveAs' ? h(SaveAsPanel, { t, controller, anchor: shows('saveAs') ? triggers.saveAs : root, root, close, done: afterSaveAs }) : null,
-      open === 'browse' ? h(BrowsePanel, { t, controller, anchor: shows('folder') ? triggers.folder : root, root, close, choose: path => { setOpen(null); void openPicked(path); } }) : null,
+        h('span',{role:'status','data-office-save-state':state.dirty?'dirty':state.lastSaveKind??'manual'}, t?.(state.dirty||state.unstaged?'unsavedBadge':state.lastSaveKind==='auto'?'autoSavedBadge':'savedBadge')),
+        h('a', { className: 'sbp-website', href: officeWebsite, target: '_blank', rel: 'noopener noreferrer', ...stopProps('website'),
+          title: t?.('website'), 'aria-label': t?.('website') }, h('img', { src: officeIcon, alt: '', width: 16, height: 16 }), h('span', null, 'OfficeSDK')),
+      ),
+      open === 'more' ? h(ToolbarMenu, { english:t?.('lang')==='en', label:t?.('fileMore'), anchor:triggers.more, root, close,
+        entries:menuKeys.map(key=>({ ...menuActions[key],icon:key })) }) : null,
+      ['saveAs','copyQuick'].includes(open) ? h(SaveAsPanel, {t,controller,anchor:open==='copyQuick'?triggers.copy:triggers.more,root,close,done:afterSaveAs}) : null,
       open === 'update' && showUpdate ? h(UpdatePanel, { update, entry, t, anchor: triggers.update, root, close, install: installUpdate }) : null,
       // Hand editing before authorization (not an editor's own load-time change): say once that nothing is saved yet.
-      !held && kit && editing && !state.authorized && state.dirty && state.handEdited && !hintClosed
+      kit && editing && !state.authorized && state.dirty && state.handEdited && !hintClosed
         ? prompt(t?.(state.access === 'denied' ? 'readOnlyHint' : 'authorizeHint'), () => setHintClosed(true),
           [choice(t?.('later'), () => setHintClosed(true)), state.access === 'denied' ? null : choice(t?.('authorize'), authorize, true, busy)]) : null,
-      state.authorizePrompt ? confirm(t?.('saveOutside'), () => controller.set({ authorizePrompt: undefined, pendingOpen: undefined }),
-        async () => { controller.set({ authorizePrompt: undefined }); await authorize(); if (controller.state.authorized && controller.state.pendingOpen?.awaiting) void proceedOpen(); }, t?.('saveConfirm')) : null,
+      state.authorizePrompt ? confirm(t?.('saveOutside'), () => controller.set({ authorizePrompt: undefined }),
+        async () => { controller.set({ authorizePrompt: undefined }); await authorize(); }, t?.('saveConfirm')) : null,
       state.saveState === 'failed' && !state.saveFailedSeen
-        ? prompt(`${t?.('saveFailed') ?? ''}${state.saveFailed ?? ''}`, () => controller.set({ saveFailedSeen: true, pendingOpen: undefined }),
-          [choice(t?.('cancel'), () => controller.set({ saveFailedSeen: true, pendingOpen: undefined })),
+        ? prompt(`${t?.('saveFailed') ?? ''}${state.saveFailed ?? ''}`, () => controller.set({ saveFailedSeen: true }),
+          [choice(t?.('cancel'), () => controller.set({ saveFailedSeen: true })),
             edits.saveAs && !edits.saveAs.disabled ? choice(t?.('saveAsAction'), () => { controller.set({ saveFailedSeen: true }); setOpen('saveAs'); }) : null,
-            state.access === 'denied' ? null : choice(t?.('retry'), () => (state.pendingOpen ? proceedOpen() : saveFromToolbar()), true, pBusy)], true) : null,
-      state.saveOutside ? confirm(t?.('saveOutside'), () => controller.set({ saveOutside: undefined, pendingOpen: undefined }),
-        async () => { controller.set({ saveOutside: undefined }); if (await saveFromToolbar(true) && controller.state.pendingOpen?.awaiting) void proceedOpen(); }, t?.('saveConfirm')) : null,
-      state.overwritePrompt ? confirm(t?.('overwritePrompt'), () => controller.set({ overwritePrompt: undefined, pendingOpen: undefined }),
-        async () => { await save(state.overwritePrompt.approved, true); if (!controller.state.dirty && controller.state.pendingOpen?.awaiting) void proceedOpen(); }, t?.('overwriteConfirm')) : null,
+            state.access === 'denied' ? null : choice(t?.('retry'), () => saveFromToolbar(), true, pBusy)], true) : null,
+      state.saveOutside ? confirm(t?.('saveOutside'), () => controller.set({ saveOutside: undefined }),
+        async () => { controller.set({ saveOutside: undefined }); await saveFromToolbar(true); }, t?.('saveConfirm')) : null,
+      state.overwritePrompt ? confirm(t?.('overwritePrompt'), () => controller.set({ overwritePrompt: undefined }),
+        async () => { await save(state.overwritePrompt.approved, true); }, t?.('overwriteConfirm')) : null,
       state.diskChanged ? confirm(t?.('diskChanged'), () => run(() => controller.resolveDiskChange(false)), () => run(() => controller.resolveDiskChange(true)), t?.('useDisk'), t?.('keepEdits')) : null,
       drafts ? h('div', { role: 'menu', className: 'sbp-light', style: menu }, drafts.length ? drafts.map(draft => h('div', { key: draft.id, style: { display: 'flex', gap: 6, alignItems: 'center' } },
         h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${draft.name} · ${new Date(draft.createdAt).toLocaleString()}`),
@@ -622,11 +529,12 @@ export function install(ctx, React, environment = {}) {
         Object.assign(element.style, { maxWidth: '', maxHeight: '' });
         const viewport = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
         const size = element.getBoundingClientRect();
-        const place = placeMenu({ trigger: anchor.current.getBoundingClientRect(), width: size.width, height: size.height, viewport });
+        const align = role === 'menu' || className.includes('sbp-update') ? 'start' : 'end';
+        const place = placeMenu({ align, trigger: anchor.current.getBoundingClientRect(), width: size.width, height: size.height, viewport });
         apply(place);
         const landed = element.getBoundingClientRect();
         if (Math.abs(landed.left - place.left) > 0.5 || Math.abs(landed.top - place.top) > 0.5)
-          apply(placeMenu({ trigger: anchor.current.getBoundingClientRect(), width: size.width, height: size.height, viewport, target: place, measured: landed }));
+          apply(placeMenu({ align, trigger: anchor.current.getBoundingClientRect(), width: size.width, height: size.height, viewport, target: place, measured: landed }));
       };
       measure();
       if (kind === 'user') (initial?.(element) ?? element.querySelector('button:not(:disabled),[tabindex]'))?.focus();
@@ -684,65 +592,45 @@ export function install(ctx, React, environment = {}) {
       className: `sbp-pop ${className}`, onKeyDown, onFocus, onBlur }, children);
   }
 
-  /** The three-dot menu: one checkbox item per module this tab offers; choosing one closes the menu. */
-  function ToolbarMenu({ t, anchor, root, modules, hidden, close, preview, openSkills }) {
+  /** The three-dot menu: commands for the active file; choosing one closes the menu. */
+  function ToolbarMenu({ english, label, anchor, root, entries, close }) {
     const items = useRef([]);
-    const checked = id => (id === 'account' ? preview === true : !hidden.includes(id));
-    const choose = id => { if (id === 'account') account.setPreview(!preview); else prefs.toggle(id); close(true); };
+    const feedback = useRef();
+    const feedbackIndex=entries.findIndex(entry=>entry.icon==='feedback');
+    useLayoutEffect(()=>{
+      const trigger=items.current[feedbackIndex];
+      if(!trigger)return;
+      const address=createFeedbackAddress(trigger,()=>english,entries[feedbackIndex].run);
+      feedback.current=address;
+      return ()=>address.close();
+    },[english,feedbackIndex]);
+    const choose=entry=>{
+      if(entry.disabled)return;
+      if(entry.icon==='feedback'){feedback.current?.toggle();return}
+      close(true);entry.run();
+    };
     const onKey = event => {
       const index = items.current.indexOf(doc.activeElement);
-      const step = menuKey(event.key, Math.max(index, 0), modules.length);
+      if(event.key==='ArrowRight' && index===feedbackIndex){
+        event.preventDefault();
+        if(items.current[index].getAttribute('aria-expanded')!=='true')feedback.current?.toggle();
+        return true;
+      }
+      const step = menuKey(event.key, Math.max(index, 0), entries.length);
       if (!step) return false;
       if (step.close === 'leave') { close(false); return true; }
       event.preventDefault();
       event.stopPropagation();
-      if (step.toggle) { if (index >= 0) choose(modules[index]); return true; }
+      if (step.toggle) { if (index >= 0) choose(entries[index]); return true; }
       if (step.close) { close(true); return true; }
       items.current[step.index]?.focus();
       return true;
     };
-    return h(Popover, { kind: 'user', anchor, root, className: 'sbp-menu', role: 'menu', label: t?.('customize'), onClose: close, onKey, trap: false, initial: element => element.querySelector('[role=menuitemcheckbox]') },
-      h('div', { className: 'sbp-menu-title', 'aria-hidden': true }, t?.('customize')),
-      modules.map((id, index) => h('button', { key: id, type: 'button', role: 'menuitemcheckbox', 'aria-checked': checked(id), tabIndex: -1, className: 'sbp-item',
-        ref: element => { items.current[index] = element; }, onClick: () => choose(id) },
-        h('span', { className: 'sbp-check', 'aria-hidden': true }, '✓'), t?.(id === 'focus' ? 'focusMode' : id === 'account' ? 'module_accountPreview' : `module_${id}`))),
-      openSkills ? h('button', { type: 'button', role: 'menuitem', tabIndex: 0, className: 'sbp-item', 'data-skills': true, onClick: openSkills },
-        h('span', { className: 'sbp-check', 'aria-hidden': true }), t?.('skillsMenu')) : null);
-  }
+    return h(Popover, { kind: 'user', anchor, root, className: 'sbp-menu office-file-menu', role: 'menu', label, onClose: close, onKey, trap: false, initial: element => element.querySelector('[role=menuitem]') },
+      entries.flatMap((entry, index) => [['copy','feedback'].includes(entry.icon) ? h('div',{key:'separator-'+entry.icon,role:'separator'}) : null, h('button', { key: entry.label, type: 'button', role: 'menuitem', 'aria-disabled': entry.disabled || undefined, tabIndex: -1, className: 'sbp-item',
+        'data-office-version':entry.icon==='version'?'':undefined,
+        ref: element => { items.current[index] = element; }, onClick: () => choose(entry) }, h('span',{'data-file-menu-icon':entry.icon,'aria-hidden':true}), h('span',{className:'office-menu-label'},entry.label))]));
 
-  /**
-   * Skills (spec 261110-universal-package §4.5): each skill's version, whether its resources are here, a switch that
-   * hides it from the model, and Download / Clear cache; Check for updates reads the skill mirror's catalog (when the package names one). The Host does
-   * the work; this polls its status while something is downloading.
-   */
-  function SkillsPanel({ t, controller, anchor, root, close }) {
-    const [state, setState] = useState();
-    const [busy, setBusy] = useState(false);
-    const [problem, setProblem] = useState();
-    const load = () => controller.call('skillsStatus', {}).then(setState, error => setProblem(error?.message));
-    useEffect(() => { void load(); }, []);
-    useEffect(() => {
-      if (!state?.skills?.some(row => row.state === 'downloading')) return undefined;
-      const timer = setTimeout(() => { void load(); }, 1000);
-      return () => clearTimeout(timer);
-    }, [state]);
-    const act = (method, args) => { setBusy(true); setProblem(undefined); return controller.call(method, args).then(result => { setState(previous => ({ ...previous, ...result })); }, error => setProblem(error?.message)).finally(() => { setBusy(false); void load(); }); };
-    const rows = state?.skills ?? [];
-    const can = state?.canChange && state?.managed;
-    return h(Popover, { kind: 'user', anchor, root, className: 'sbp-dialog sbp-skills', role: 'dialog', label: t?.('skillsTitle'), onClose: close, initial: element => element.querySelector('button') },
-      h('div', { className: 'sbp-dialog-title' }, t?.('skillsTitle')),
-      !state ? h('span', { className: 'sbp-quiet' }, t?.('loading') || 'Loading…') : null,
-      ...rows.map(row => h('div', { key: row.name, className: 'sbp-row', 'data-skill': row.name },
-        h('label', null, h('input', { type: 'checkbox', checked: row.enabled, disabled: busy || !state?.canChange, onChange: event => act('skillSetEnabled', { name: row.name, enabled: event.target.checked }) }), ` ${row.name}`),
-        h('span', { className: 'sbp-quiet', title: row.error }, `v${row.version ?? '-'}${row.latest && row.latest !== row.version ? ` → v${row.latest}` : ''} · ${t?.(`skillState_${row.state}`) ?? row.state}`),
-        can ? h('span', null,
-          h('button', { type: 'button', className: 'sbp-btn', disabled: busy || row.state === 'ready' || row.state === 'downloading', onClick: () => act('skillPrefetch', { name: row.name }) }, t?.('skillsDownload')),
-          h('button', { type: 'button', className: 'sbp-btn', disabled: busy, onClick: () => act('skillClearCache', { name: row.name }) }, t?.('skillsClear'))) : null)),
-      problem ? h('span', { role: 'alert', className: 'sbp-strong' }, problem) : null,
-      h('div', { className: 'sbp-actions' },
-        can ? h('button', { type: 'button', className: 'sbp-btn', disabled: busy, onClick: () => act('skillsCheckUpdates', {}) }, t?.('skillsCheck')) : null,
-        can ? h('button', { type: 'button', className: 'sbp-btn', disabled: busy, onClick: () => act('skillPrefetch', { name: null }) }, t?.('skillsDownloadAll')) : null,
-        h('button', { type: 'button', className: 'sbp-btn sbp-primary', onClick: () => close(true) }, t?.('skillsDone'))));
   }
 
   /**
@@ -773,8 +661,6 @@ export function install(ctx, React, environment = {}) {
       return () => {
         if (finished.current) return;
         controller.pauseAutosave(false);
-        // Leaving Save As unfinished also leaves the switch it was part of (OPEN-01 Cancel).
-        if (controller.state.pendingOpen) controller.set({ pendingOpen: undefined });
       };
     }, []);
     useEffect(() => {
@@ -823,92 +709,6 @@ export function install(ctx, React, environment = {}) {
         h('button', { type: 'button', className: 'sbp-btn sbp-primary', disabled: working, onClick: () => submit(replace) }, t?.(replace ? 'replace' : 'saveAsSave'))));
   }
 
-  /** Open without the desktop's file chooser: the workspace's folders and Office files; click to select, double-click to open. */
-  function BrowsePanel({ t, controller, anchor, root, close, choose }) {
-    const source = controller.source.path;
-    const [folder, setFolder] = useState(isAbsolute(source, controller.platform) ? '' : parentOf(source, controller.platform));
-    const [listing, setListing] = useState();
-    const [selected, setSelected] = useState();
-    const [error, setError] = useState();
-    useEffect(() => {
-      let live = true;
-      setSelected(undefined);
-      controller.browse(folder).then(result => { if (live) { setListing(result); setError(undefined); } }, failure => { if (live) setError(failure?.message); });
-      return () => { live = false; };
-    }, [folder]);
-    const join = name => (listing?.path ? `${listing.path}/${name}` : name);
-    // The Host lists folders with '/' on every platform.
-    const up = listing?.path ? parentOf(listing.path) : undefined;
-    return h(Popover, { kind: 'user', anchor, root, className: 'sbp-dialog sbp-browse', role: 'dialog', label: t?.('openTitle'), onClose: close },
-      h('div', { className: 'sbp-dialog-title' }, listing?.path || t?.('workspace')),
-      error ? h('span', { role: 'alert', className: 'sbp-problem' }, error) : null,
-      h('div', { role: 'list', 'aria-label': t?.('openTitle'), className: 'sbp-list' },
-        listing && !listing.entries.length ? h('span', { className: 'sbp-quiet' }, t?.('emptyFolder')) : null,
-        (listing?.entries ?? []).map(entry => h('button', { key: `${entry.kind}:${entry.name}`, type: 'button', role: 'listitem', className: 'sbp-item',
-          'aria-pressed': entry.kind === 'file' ? selected === entry.name : undefined,
-          onClick: () => (entry.kind === 'folder' ? setFolder(join(entry.name)) : setSelected(entry.name)),
-          onDoubleClick: () => { if (entry.kind === 'file') choose(join(entry.name)); } },
-          h('span', { className: 'sbp-check', 'aria-hidden': true }, entry.kind === 'folder' ? '▸' : selected === entry.name ? '✓' : ''), entry.name))),
-      h('div', { className: 'sbp-actions' },
-        h('button', { type: 'button', className: 'sbp-btn', disabled: up === undefined, onClick: () => setFolder(up) }, t?.('folderUp')),
-        h('button', { type: 'button', className: 'sbp-btn', onClick: () => close(true) }, t?.('cancel')),
-        h('button', { type: 'button', className: 'sbp-btn sbp-primary', disabled: !selected, onClick: () => choose(join(selected)) }, t?.('openAction'))));
-  }
-
-  /**
-   * 个人中心 (ACCOUNT-01): the account and its email, usage in credits, and the website. Every row is a menu item so
-   * the email and credits can be reached with the arrow keys; rows without an action are disabled. Not connected:
-   * the first row connects; usage shows no value. Usage unknown: that row retries.
-   */
-  function AccountMenu({ t, anchor, root, close, snapshot }) {
-    const items = useRef([]);
-    const { status, email, credits } = snapshot.account;
-    const connected = status === 'connected';
-    const website = () => {
-      // An anchor in the main document, like the downloads: opens a new browser tab and leaves this document as it is.
-      openOfficeWebsite(doc);
-      close(true);
-    };
-    const rows = [
-      { key: 'account', icon: USER, label: connected ? t?.('accountConnected') : t?.(status === 'expired' ? 'accountReconnect' : 'accountConnect'), detail: email, tall: true,
-        act: connected ? undefined : () => { account.connect(); close(true); } },
-      { key: 'usage', icon: USAGE, label: t?.('accountUsage'),
-        value: !connected ? undefined : credits === null ? t?.('accountUsageUnavailable') : t?.('accountCredits')?.replace('{n}', String(credits)),
-        act: connected && credits === null ? () => account.refresh() : undefined },
-      { key: 'website', icon: GLOBE, label: t?.('accountWebsite'), link: true, act: website },
-      // Demo states: the preview's data is made up, so the menu says so and lets the user try each state.
-      ...DEMO_STATES.map(state => ({ key: `demo-${state.id}`, label: t?.(`demo_${state.id}`), radio: true, checked: demoState(snapshot.account) === state.id,
-        act: () => { account.setMock(state.account); close(true); } })),
-    ];
-    const renderRow = row => { const index = rows.indexOf(row); return h('button', { key: row.key, type: 'button', role: row.radio ? 'menuitemradio' : 'menuitem', 'aria-checked': row.radio ? row.checked : undefined, tabIndex: -1,
-        className: `sbp-item sbp-account-row${row.tall ? ' sbp-account-tall' : ''}`,
-        'aria-disabled': row.act ? undefined : true, ref: element => { items.current[index] = element; }, title: row.detail,
-        onClick: () => row.act?.() },
-        row.radio ? h('span', { className: 'sbp-check', 'aria-hidden': true }, row.checked ? '✓' : '') : glyph(row.icon),
-        h('span', { className: 'sbp-account-text' }, h('span', null, row.label), row.detail ? h('span', { className: 'sbp-account-detail' }, row.detail) : null),
-        row.value ? h('span', { className: 'sbp-account-value' }, row.value) : null,
-        row.link ? h('span', { className: 'sbp-account-link', 'aria-hidden': true }, glyph(LINK_OUT)) : null); };
-    const onKey = event => {
-      const index = items.current.indexOf(doc.activeElement);
-      const step = accountMenuKey(event.key, Math.max(index, 0), rows.length);
-      if (!step) return false;
-      if (step.close === 'leave') { close(false); return true; }
-      event.preventDefault();
-      event.stopPropagation();
-      if (step.activate) { rows[index]?.act?.(); return true; }
-      if (step.close) { close(true); return true; }
-      items.current[step.index]?.focus();
-      return true;
-    };
-    return h(Popover, { kind: 'user', anchor, root, className: 'sbp-menu sbp-account', role: 'menu', label: `${t?.('module_account')} · ${t?.('accountDemo')}`, onClose: close, onKey, trap: false,
-      initial: element => element.querySelector('[role=menuitem]') },
-      h('div', { className: 'sbp-menu-title sbp-account-demo', 'aria-hidden': true }, t?.('accountDemo')),
-      ...rows.filter(row => !row.radio).map(row => renderRow(row)),
-      h('div', { role: 'group', 'aria-label': t?.('accountDemoStates'), key: 'demo' },
-        h('div', { className: 'sbp-menu-title sbp-account-section', 'aria-hidden': true }, t?.('accountDemoStates')),
-        rows.filter(row => row.radio).map(row => renderRow(row))));
-  }
-
   /**
    * The update bubble (design package V3.0 P区), on the user's click only: the release's version and date on the left,
    * the action on the right and the release notes below. Update is off while any tab has edits to write;
@@ -942,18 +742,11 @@ export function install(ctx, React, environment = {}) {
             h('button', { type: 'button', className: 'sbp-btn', onClick: () => void updates.check(true) }, t?.('retry')))) : null,
       view.message ? h('p', { className: `sbp-update-message sbp-update-${view.message.tone}`, role: view.message.tone === 'warning' ? 'alert' : 'status' }, view.message.key ? t?.(view.message.key) : view.message.text) : null);
   }
-  const glyph = d => h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d }));
+  const glyph = d => h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: fileIconMetrics.stroke, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d }));
 
   ctx.effect(() => ctx.locale.register(NS, MESSAGES));
   ctx.effect(() => mountStyles(doc));
   registerPackageDescription(ctx, React, environment.createPortal);
-  ctx.effect(() => account.subscribe(holdAll));
-  ctx.effect(() => {
-    const win = doc?.defaultView;
-    const changed = event => { if (account.keys.includes(event.key)) account.reload(); };
-    win?.addEventListener('storage', changed);
-    return () => win?.removeEventListener('storage', changed);
-  });
   ctx.effect(() => {
     const win = doc?.defaultView;
     const changed = event => { if (event.key === prefs.key) prefs.reload(); };
@@ -968,18 +761,18 @@ export function install(ctx, React, environment = {}) {
     const sidebar = environment.sidebarRight ?? ctx.get?.('sidebarRight');
     if (!sidebar?.mounted || !sidebar.openResource) return () => {};
     const previous = bridge?.lastPlatform;
-    bridge = new AgentBridge({ rpc: ctx.connection.rpc, openResource: (address,options) => sidebar.openResource(address,options), controllers: registry, mounted: sidebar.mounted, views: toolViews, platform: hostPlatform });
+    bridge = new AgentBridge({ rpc: ctx.connection.rpc, openResource: (...args) => openResource(sidebar,...args), controllers: registry, mounted: sidebar.mounted, views: toolViews, platform: hostPlatform });
     bridge.lastPlatform = previous;
     return bridge.start();
   });
   // Chat rows for the presentation tools. Opening a file uses the AI tab's own address, and only for the Session the
   // right Sidebar (and the bridge) follows.
-  registerDeckChat(ctx, React);
+  registerDeckChat(ctx, React, sidebarOf);
   registerToolViews(ctx, React, { store: toolViews, deck: deckOpener(sidebarOf, hostPlatform) });
-  const stylePicker = registerStylePicker(ctx, React, { rpc: ctx.connection?.rpc });
-  registerDocumentContext(ctx, React, { sidebarOf, controllers, composers, document: doc, createPortal: environment.createPortal });
+  const stores = registerStyleRecommendations(ctx, ctx.connection?.rpc);
+  registerDocumentContext(ctx, React, { sidebarOf, controllers, composers, document: doc, createPortal: environment.createPortal, subscribeTabs:subscribeToTabEdits });
   // The model's style recommendation, above the input box.
-  registerStyleFlows(ctx, React, { stores: stylePicker.stores, document: doc });
+  registerStyleFlows(ctx, React, { stores, document: doc });
   // Selection rewrite: each input box registers itself, and every open tab of its Session hears when it can send.
   registerSelectionComposer(ctx, React, { registry: composers });
   ctx.effect(() => composers.subscribe(sessionId => pushComposerState(controllers.values(), composers, sessionId)));
@@ -997,22 +790,6 @@ const banner = { position: 'absolute', left: 8, right: 8, top: 8, display: 'flex
 const uiFont = '-apple-system, system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
 const button = { height: 28, padding: '0 10px', fontSize: 12, border: '1px solid var(--dsw-alias-border,#d1d5db)', borderRadius: 4, background: 'transparent', cursor: 'pointer' };
 // Line icons (24×24 paths) from the v2.9 design package.
-const DOWNLOAD = 'M4 15v6h16v-6M12 3v12M7 10l5 5 5-5';
-const FOCUS = 'M13 4h7v7M4 13v7h7';
-const SLIDESHOW = 'M4 3h16a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 20 21H4a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 4 3zM10 8.5l5.5 3.5-5.5 3.5z';
-const PEN = 'm4 16 12-12 4 4L8 20H4zM14 6l4 4';
-const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6';
-const UNDO = 'M8 5 3 10l5 5M3 10h10a7 7 0 0 1 7 7';
-const REDO = 'm16 5 5 5-5 5M21 10H11a7 7 0 0 0-7 7';
-const SAVE = 'M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8M13 5v2';
-const PRINT = 'M6 8V3h12v5M6 18H3v-8h18v8h-3M6 14h12v8H6zM17 11h1';
-const SAVE_AS = 'M11 21H3V3h14l4 4v4M7 3v6h9V3M7 21v-8h5m1 6 7-7 3 3-7 7h-3z';
-const FOLDER = 'M2 6h8l2 3h9v3M2 6v15h17l3-9H6l-4 9';
-const USER = 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21v-3a8 6 0 0 1 16 0v3';
-const USAGE = 'M4 18a9 9 0 1 1 16 0M12 12l6-6M10 15a2 2 0 1 0 4 0 2 2 0 0 0-4 0M5 10l1 1M12 5v2M19 10l-1 1';
-const GLOBE = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18';
-const LINK_OUT = 'M7 17 17 7M7 7h10v10';
-const CHECK = 'm5 12 5 5 9-10';
 const card = { position: 'absolute', right: 12, bottom: 12, zIndex: 20, width: 'min(420px, calc(100% - 24px))', display: 'grid', gap: 8, padding: 12, fontSize: 12, fontFamily: uiFont,
   background: 'var(--dsw-alias-bg-layer-1,#fff)', color: 'var(--dsw-alias-label-primary,#222)', border: '1px solid var(--dsw-alias-border,#e5e7eb)', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,.14)' };
 const rowStyle = { display: 'grid', gap: 2, padding: '4px 6px', borderRadius: 4, background: 'var(--dsw-alias-bg-layer-2,#f6f7f9)' };

@@ -75,6 +75,12 @@ export async function bundleKitPage({ esbuild, repo }) {
   await fs.mkdir(kitPage, { recursive: true });
   const page = await esbuild({ metafile: true, entryPoints: [path.join(repo, 'packages/core/src/browser/kit-page-entry.mjs')], bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, write: false, legalComments: 'inline', sourcemap: false });
   await fs.writeFile(path.join(kitPage, 'kit-page.js'), page.outputFiles[0].text);
-  await fs.copyFile(path.join(repo, 'packages/core/src/browser/kit-page.html'), path.join(kitPage, 'index.html'));
+  const { fileHeaderRibbon } = await import('../../packages/workspace/file-header.mjs');
+  const [html, theme] = await Promise.all([
+    fs.readFile(path.join(repo, 'packages/core/src/browser/kit-page.html'), 'utf8'),
+    fs.readFile(path.join(repo, 'packages/core/src/browser/workspace-theme.css'), 'utf8'),
+  ]);
+  await fs.writeFile(path.join(kitPage, 'index.html'), html.replace('</head>', () =>
+    '<style media="screen">' + theme + '</style><style>' + fileHeaderRibbon + '</style></head>'));
   return bundledPackages(page.metafile);
 }

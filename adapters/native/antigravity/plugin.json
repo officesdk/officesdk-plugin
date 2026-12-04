@@ -1,0 +1,11 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "officesdk",
+  "displayName": "OfficeSDK",
+  "version": "1.0.2-local.5",
+  "description": "Edit local Word, Excel and PowerPoint originals together with the Antigravity agent.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "帮我做一份团队周报，分成本周进展和下周工作。"
+  ]
+}

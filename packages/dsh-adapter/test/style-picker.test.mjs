@@ -157,50 +157,32 @@ test('listStyles: every pack\'s card, the workspace default and whether the call
   assert.deepEqual(listed.styles.map(card => card.id), ['default', 'second']);
   assert.equal(listed.styles[1].name.zh, '黑底画报');
   assert.match(listed.styles[1].thumb, /^data:image\/png;base64,/);
-  assert.deepEqual([listed.defaultStyle, listed.remembered, listed.canRemember], ['default', null, true]);
+  assert.equal(listed.defaultStyle, 'default');
+  assert.ok(!('canRemember' in listed));
   assert.deepEqual(authorized, [['s1', 'open']]);
   const guest = picker(t, { principal: 'share:g' });
-  assert.equal((await guest.self.listStyles(guest.scope, signal())).canRemember, false);
+  assert.equal((await guest.self.listStyles(guest.scope, signal())).defaultStyle, 'default');
   const denied = picker(t, { authorize: async () => { throw new SuiteError('forbidden', 'Access to the document was denied.'); } });
   await assert.rejects(denied.self.listStyles(denied.scope, signal()), /denied/);
 });
 
-test('rememberStyle: owner only, known packs only; null forgets; a deleted pack is no default any more', async t => {
-  const { self, scope, styles, ws } = picker(t);
-  assert.deepEqual(await self.rememberStyle(scope, 'second', signal()), { defaultStyle: 'second', remembered: 'second', rememberedFrom: null });
-  assert.deepEqual(self.defaultStyleFor(join(ws, 'docs')), { style: 'second', source: 'workspace' });
-  await assert.rejects(self.rememberStyle(scope, 'nope', signal()), error => error.code === 'officesdk/invalid-edit' || /Unknown style "nope"/.test(error.message));
-  await assert.rejects(self.rememberStyle(scope, '../default', signal()), /Unknown style/);
-  const guest = picker(t, { principal: 'share:g' });
-  await assert.rejects(guest.self.rememberStyle(guest.scope, 'second', signal()), /Only the owner/);
-  rmSync(join(styles, 'second'), { recursive: true });
-  self.styleCache = undefined;
-  assert.deepEqual(self.defaultStyleFor(ws), { style: 'default', source: 'default' });
-  const stale = await self.listStyles(scope, signal());
-  assert.deepEqual([stale.defaultStyle, stale.remembered], ['default', 'second'], 'the stale choice is still reported');
-  assert.deepEqual(await self.rememberStyle(scope, null, signal()), { defaultStyle: 'default', remembered: null, rememberedFrom: null });
-});
 
-test('rememberStyle: a write that fails is reported as unavailable, the memory unchanged', async t => {
-  const { self, scope } = picker(t);
-  self.styleMemory.atomic = { withFileLock: async () => { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); } };
-  await assert.rejects(self.rememberStyle(scope, 'second', signal()), /could not be saved \(ENOSPC\)/);
-  assert.equal(self.styleMemory.rememberedFor(scope.workspaceRoot), undefined);
-});
 
 test('a workspace inside a remembered folder inherits its choice and says so; its own choice wins and is its own to clear', async t => {
   const { self, ws } = picker(t);
   const inner = join(ws, 'docs');
   const scope = { sessionId: 's1', workspaceRoot: inner };
   await self.styleMemory.set(ws, 'second');
-  assert.deepEqual((await self.listStyles(scope, signal())).rememberedFrom, ws);
-  assert.deepEqual(await self.rememberStyle(scope, 'default', signal()), { defaultStyle: 'default', remembered: 'default', rememberedFrom: null });
-  assert.deepEqual(await self.rememberStyle(scope, null, signal()), { defaultStyle: 'second', remembered: 'second', rememberedFrom: ws }, 'clearing its own choice falls back to the enclosing one');
+  assert.equal((await self.listStyles(scope, signal())).defaultStyle, 'second');
+  await self.styleMemory.set(inner, 'default');
+  assert.equal((await self.listStyles(scope, signal())).defaultStyle, 'default');
+  await self.styleMemory.set(inner, null);
+  assert.equal((await self.listStyles(scope, signal())).defaultStyle, 'second');
 });
 
 test('runtime context reads only the name, never the thumbnail', async t => {
   const { self, scope, ws, styles } = picker(t);
-  await self.rememberStyle(scope, 'second', signal());
+  await self.styleMemory.set(ws, 'second');
   writeFileSync(join(styles, 'second', 'thumb.png'), Buffer.concat([PNG, Buffer.alloc(1024)]));
   const card = styleCard(styles, 'second', { thumb: false });
   assert.equal(card.thumb, null);
@@ -210,9 +192,9 @@ test('runtime context reads only the name, never the thumbnail', async t => {
 test('runtime context: names the remembered style for any folder of that workspace, nothing for default or none', async t => {
   const { self, scope, ws, styles } = picker(t);
   assert.equal(self.styleContext(ws), '');
-  await self.rememberStyle(scope, 'default', signal());
+  await self.styleMemory.set(ws, 'default');
   assert.equal(self.styleContext(ws), '', 'default needs no reminder');
-  await self.rememberStyle(scope, 'second', signal());
+  await self.styleMemory.set(ws, 'second');
   const text = self.styleContext(join(ws, 'docs'));
   assert.match(text, /^Workspace default PPT style \(shimo-pptx\): second \(黑底画报 \/ Dark editorial\)\./);
   assert.match(text, /recommend this pack in presentation_plan/);

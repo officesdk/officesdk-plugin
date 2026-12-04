@@ -14,6 +14,16 @@ export function documentTarget(sidebar, controllers, sessionId) {
   return controller?.source?.sessionId === sessionId ? controller : undefined;
 }
 
+export function showEditingTarget(controllers,sessionId,active) {
+  if (!active || active.source?.sessionId !== sessionId || active.state?.mode !== 'edit') return false;
+  const files=new Set();
+  for(const c of controllers.values()){
+    const file=c.source?.path;
+    if(c.source?.sessionId===sessionId && c.state?.mode==='edit' && /\.(docx|xlsx|pptx)$/i.test(file??''))files.add(file);
+  }
+  return files.has(active.source.path) && files.size>1;
+}
+
 export function documentQuote(selection) {
   if (selection?.unsupported) return '';
   if (typeof selection?.original === 'string') return selection.original;
@@ -60,7 +70,7 @@ export function tryParallelChat(controller,registry,id,lang='zh') {
   return job.promise;
 }
 
-export function registerDocumentContext(ctx, React, { sidebarOf, controllers, composers, document, createPortal }) {
+export function registerDocumentContext(ctx, React, { sidebarOf, controllers, composers, document, createPortal, subscribeTabs }) {
   const { createElement: h, useEffect, useRef, useState } = React;
   const readTarget = sessionId => documentTarget(sidebarOf(), controllers, sessionId);
 
@@ -88,7 +98,7 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
       watch.observe(seat);
       align();
       return () => { watch.disconnect(); cancelAnimationFrame(tick); };
-    }, [id, target?.controller, input?.phase]);
+    }, [id, target?.controller, target?.show, input?.phase]);
 
     useEffect(() => {
       if (!id) return undefined;
@@ -106,14 +116,15 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
           current = controller;
           unsubscribe = controller?.subscribe(schedule);
         }
-        const snapshot = controller ? { controller, mode: controller.state.mode, error:controller.state.parallelError } : undefined;
-        setTarget(previous => previous?.controller === snapshot?.controller && previous?.mode === snapshot?.mode && previous?.error === snapshot?.error ? previous : snapshot);
+        const snapshot = controller ? { controller, mode: controller.state.mode, show:showEditingTarget(controllers,id,controller), error:controller.state.parallelError } : undefined;
+        setTarget(previous => previous?.controller === snapshot?.controller && previous?.mode === snapshot?.mode && previous?.show === snapshot?.show && previous?.error === snapshot?.error ? previous : snapshot);
       };
       function schedule() {
         if (frame === undefined) frame = win.requestAnimationFrame(update);
       }
       const observer = new win.MutationObserver(schedule);
       observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected', 'data-state', 'hidden'] });
+      const offTabs=subscribeTabs?.(schedule);
       const offMounted = sidebarOf()?.mounted?.subscribe?.(schedule);
       update();
       return () => {
@@ -121,7 +132,7 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
         observer.disconnect();
         if (frame !== undefined) win.cancelAnimationFrame(frame);
         unsubscribe?.();
-        offMounted?.();
+        offMounted?.();offTabs?.();
       };
     }, [id]);
 
@@ -181,7 +192,7 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
     }
     return h(React.Fragment,null,
       alert && flow && createPortal && createPortal(h('p',{className:'office-edit-reply',role:'alert'},alert),flow),
-      h('div', { ref: root, className: 'sbp-document-context' },
+      h('div', { ref: root, className: 'sbp-document-context', hidden:!target.show, style:target.show?undefined:{display:'none'} },
       h('div', { className: 'sbp-document-target', 'aria-live': 'polite' }, t?.(viewing ? 'viewing' : 'editing'), ' ',
         h('button', { type: 'button', className: 'sbp-document-name', title: name, onClick: focus }, name.replace(/\.[^.]+$/, '') || name),
         ' ', t?.('region'))));

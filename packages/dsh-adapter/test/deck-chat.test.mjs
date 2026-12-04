@@ -98,7 +98,7 @@ test('completion folds only intermediate replies and leaves the native deliverab
   const renderers=new Map();
   const slots={inject:(_name,install)=>install(),register:(definition,component)=>renderers.set(definition.name,component)};
   registerDeckChat({inject:(_services,install)=>install({slots,uiConversation:{events:{register(){}}}})},
-    {createElement:(type,props,...children)=>({type,props,children})});
+    {useState:initial=>[initial,()=>{}],createElement:(type,props,...children)=>({type,props,children})});
   const snap=snapshot([created,saved],1800);
   for(const [key,step] of [['intermediate',1],['answer',2]]){
     snap.nodes.set(key,{kind:'assistant-step',key,data:{step}});
@@ -119,10 +119,12 @@ test('completion folds only intermediate replies and leaves the native deliverab
   assert.equal(tail().children.length,0);
   info.data.delete('deliverables');
   assert.equal(tail().children.length,1);
-  const [identity,actions]=tail().children[0].children;
+  const [identity,focus,folder]=tail().children[0].children;
   assert.equal(identity.children[1].children[0].children[0],path);
-  assert.equal(identity.children[1].children[1].children[0],'PowerPoint');
-  actions.children[0].props.onClick();
+  assert.equal(identity.children[1].children[1].children[0],'在右侧工作区预览');
+  assert.ok(!focus, 'focus is hidden when the host does not offer window focus');
+  assert.equal(folder.props.title,'打开所在文件夹');
+  identity.props.onClick();
   assert.deepEqual(opened,['/work/'+path]);
   for(const [index,suite] of ['document','spreadsheet'].entries()){
     const name=index?'财报.xlsx':'结论.docx';

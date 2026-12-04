@@ -1,13 +1,11 @@
+import {clientFontPixels} from '../../../workspace/completed-view.mjs';
 import { acceptFrameMessage, frameCommand } from '../../../core/src/browser/frame.mjs';
-import { savedForSwitch } from './toolbar.mjs';
 import { hostUrl, parseSource, unwrapRemote } from './address.mjs';
 
 const NS = 'shimoPreview';
 const RENEW_MAX_MS = 300_000;
 const FLUSH_TIMEOUT_MS = 5_000;
 const FLUSH_BEHIND_AGENT_MS = 120_000;
-const AUTOSAVE_MS = 1_000;
-const AUTOSAVE_RETRY_MS = 5_000;
 // How often an editing Kit tab asks whether the Session may still write its file (the conversation's permission can change).
 const ACCESS_POLL_MS = 3_000;
 // A Host that does not answer in time leaves the access as it was: the save goes ahead and the Host still checks.
@@ -19,9 +17,7 @@ const SAVED_TICK_MS = 1_200;
 // AI requests that write to the document: the toolbar's own undo/redo waits for them.
 const AI_WRITES = new Set(['apply', 'undo', 'rewrite']);
 // Failures that may pass on their own; anything else waits for the next hand edit.
-const AUTOSAVE_RETRY = new Set(['officesdk/unavailable', 'officesdk/timeout', 'gateway/cancelled']);
 const NEVER = new AbortController().signal;
-const accountRefusal = () => Object.assign(new Error('The account is not connected: editing and saving wait until it is.'), { code: 'officesdk/account' });
 
 /**
  * One document tab: its session, frame messages, renewals and the revision-adoption rules.
@@ -58,9 +54,7 @@ export class DocumentController {
 
   /** A fresh open for this revision; any previous session is released first. */
   async open(revision, { mode = this.state.mode, loaded, failed, retainPreview = false } = {}) {
-    // While the account holds edits back, a new or reopened view is a read-only one.
-    if (this.accountHold && mode === 'edit') mode = 'view';
-    const reconnecting = retainPreview && this.state.ready && !this.state.dirty && !this.accountHold && this.state.mode === mode && this.state.authorized;
+    const reconnecting = retainPreview && this.state.ready && !this.state.dirty && this.state.mode === mode && this.state.authorized;
     const previousUrl = reconnecting ? this.state.url : undefined;
     this.closeSession();
     this.revision = revision;
@@ -68,7 +62,7 @@ export class DocumentController {
     this.controller = new AbortController();
     const { signal } = this.controller;
     this.set({ mode, dirty: false, diverged: false, loading: true, ready: false, error: undefined, errorCode:undefined, plannedSlides:undefined, diskSaveConfirmed:false, autoSaving:false, engine: undefined, reconnecting, url: previousUrl, fallback: undefined, handEdited: undefined, autosaveFailed: undefined, modeBlocked: undefined, history: undefined,
-      saveState: undefined, saveFailed: undefined, saveFailedSeen: undefined, authorizePrompt: undefined, pendingOpen: undefined, changeAnchors:undefined });
+      saveState: undefined, saveFailed: undefined, saveFailedSeen: undefined, authorizePrompt: undefined, changeAnchors:undefined });
     this.scheduler.clearTimeout(this.savedTick);
     // The mode a retry or reopen returns to; a preview is only ever a fallback from it.
     if (mode !== 'preview') this.editorMode = mode;
@@ -114,6 +108,8 @@ export class DocumentController {
       this.editRevision = lease.editRevision ?? 0;
       const url = new URL(hostUrl(lease.entry, this.base));
       url.searchParams.set('revision', String(revision));
+      this.readingView = lease.readingView;
+      if (lease.creating) this.awaitingCreationEnd = true;
       url.searchParams.set('parentOrigin', new URL(this.base).origin);
       // The interface language the tab opened with: the Kit page's editor language, selection UI and AI overlay follow it.
       if (this.locale) url.searchParams.set('lang', this.locale);
@@ -196,6 +192,38 @@ export class DocumentController {
     }
   }
 
+  // The save receipt and the host's end-of-turn can both finish the same creation.
+  async finishCreation(points, signal) {
+    if (!this.awaitingCreationEnd) return;
+    this.awaitingCreationEnd = false;
+    try {
+      await this.agent('documentUi', {endGeneration:true}, signal);
+    } catch (error) {
+      if (!this.stopped) this.awaitingCreationEnd = true;
+      throw error;
+    }
+    this.readingView = {generated:true, points};
+    await this.applyReadingView();
+  }
+
+  async applyReadingView() {
+    const pending=this.readingView;
+    if(!pending||!this.state.ready||(this.turnRunning&&!pending.generated)||this.applyingReadingView||!this.frame?.isConnected)return;
+    this.scheduler.clearTimeout(this.readingRetry);
+    this.applyingReadingView=true;
+    try{
+      const result=await this.agent('documentUi',{readingView:{generated:pending.generated,points:pending.points,fontPx:this.lease?.format==='docx'?undefined:clientFontPixels(this.frame.ownerDocument)}});
+      if(result?.applied&&this.readingView===pending)this.readingView=undefined;
+    }catch{/* The next ready or tab activation retries an interrupted editor. */}
+    finally{
+      this.applyingReadingView=false;
+      if(this.readingView===pending && !this.stopped && this.frame?.isConnected && this.lease?.format==='docx' && (pending.attempts||0)<5){
+        pending.attempts=(pending.attempts||0)+1;
+        this.readingRetry=this.scheduler.setTimeout(()=>this.applyReadingView(),150*pending.attempts);
+      } else if (this.readingView===pending && pending.attempts>=5) this.readingView=undefined;
+    }
+  }
+
   post(message) { this.frame?.contentWindow?.postMessage(message, this.origin); }
 
   /** Calls `listener` on each press inside the editor page; returns the unsubscribe. */
@@ -224,8 +252,6 @@ export class DocumentController {
       this.editRevision = message.editRevision ?? this.editRevision;
       // A hand edit ends the AI undo history: the editor's own undo is the way back now.
       this.set({ dirty: message.dirty !== false, unstaged: typeof message.unstaged === 'string' ? message.unstaged : undefined, ...message.manual === true && { edits: [], handEdited: true } });
-      // Hand edits in a Kit editor are written back once the user pauses (spec §13.8); AI edits wait for a save.
-      if (message.manual === true && message.recovered !== true) this.scheduleAutosave();
     }
     // Selection rewrite (spec 261109-selection-ai-edit): the page's request goes to the conversation (selection-bridge.mjs);
     // its later fate (cancelled, kept, reverted) is the Host's to know.
@@ -332,8 +358,6 @@ export class DocumentController {
 
   /** Switches the open document to `mode` (keeping its revision) and waits for the new frame. */
   async ensureMode(mode, signal) {
-    // An AI edit needs editing, which the account hold does not allow: refuse before reopening anything.
-    if (mode === 'edit' && this.accountHold) throw accountRefusal();
     if (this.switched) {
       // A cancelled AI request stops waiting for the header's switch.
       await Promise.race([this.switched, new Promise((_, reject) => {
@@ -352,7 +376,6 @@ export class DocumentController {
     const requestId = `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
     const { id } = this.lease, revision = this.revision;
     const writes = AI_WRITES.has(op) || (op==='changeDetail' && args.action==='remove');
-    if (writes && this.accountHold) return Promise.reject(accountRefusal());
     if (writes) this.set({ aiBusy: (this.aiWrites = (this.aiWrites ?? 0) + 1) > 0 });
     const done = () => { if (writes) this.set({ aiBusy: (this.aiWrites -= 1) > 0 }); };
     return new Promise((resolve, reject) => {
@@ -404,7 +427,6 @@ export class DocumentController {
    */
   async save({ approved = false, overwrite = false, auto = false } = {}) {
     if (!this.lease || this.state.mode !== 'edit') throw new Error('Only an editing session can save');
-    if (this.accountHold) throw accountRefusal();
     // One save at a time: a hand save waits for a running autosave, then writes what is new.
     while (this.saving) await this.saving.catch(() => {});
     const running = this.writeOnce({ approved, overwrite, auto });
@@ -417,7 +439,6 @@ export class DocumentController {
    * written. A running autosave is waited for and counts when nothing changed since. Clicks while one runs share it.
    */
   saveNow(options = {}) {
-    if (this.accountHold) return Promise.reject(accountRefusal());
     this.handSave ??= (async () => {
       this.scheduler.clearTimeout(this.savedTick);
       this.set({ saveState: 'saving', saveFailed: undefined, saveFailedSeen: undefined });
@@ -441,19 +462,6 @@ export class DocumentController {
     return this.handSave;
   }
 
-  /**
-   * The account holds edits back (preview of AUTH-01): nothing is written — no autosave, save, authorization, AI edit
-   * or autosave on release — and new views open read-only. Lifting it saves pending edits at the next pause.
-   */
-  setAccountHold(held) {
-    const next = held === true;
-    if (next === Boolean(this.accountHold)) return;
-    this.accountHold = next;
-    this.set({ accountHold: next || undefined });
-    if (next) this.scheduler.clearTimeout(this.autosaveTimer);
-    else if (this.state.dirty && this.state.authorized) this.scheduleAutosave();
-  }
-
   /** A save that is current ends an earlier failure's notice, whoever saved (autosave included). */
   cleared() { return this.state.saveState === 'failed' ? { saveState: undefined, saveFailed: undefined, saveFailedSeen: undefined } : {}; }
 
@@ -464,50 +472,30 @@ export class DocumentController {
   pauseAutosave(paused) {
     this.autosavePaused = paused === true;
     if (this.autosavePaused) this.scheduler.clearTimeout(this.autosaveTimer);
-    else if (this.state.dirty) this.scheduleAutosave();
-  }
 
-  /**
-   * OPEN-01's last save before the tab switches files: the editor takes no input (the tab covers it) and autosave
-   * waits; saved means written with nothing new arriving meanwhile. Three tries, then the tab stays and says so.
-   * Prompts a save raises (authorization, overwrite) reject here and are the caller's.
-   */
-  async saveForSwitch(options = {}) {
-    if (!this.lease || this.state.mode !== 'edit') return true;
-    this.pauseAutosave(true);
-    this.set({ locked: true });
-    try {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const before = this.editRevision;
-        await this.saveNow(options);
-        if (savedForSwitch(this.state, before, this.editRevision)) return true;
-      }
-      this.set({ saveState: 'failed', saveFailed: this.messages?.keptEditing ?? 'New edits kept arriving while saving.', saveFailedSeen: undefined });
-      return false;
-    } finally {
-      this.set({ locked: undefined });
-      this.pauseAutosave(false);
-    }
   }
 
   /** A picked file or folder as the Host sees it (canonical path, real path; a folder's write access). */
   probe(path, kind = 'file') { return this.call('probe', { path, kind }); }
-  browse(path = '') { return this.call('browse', { path }); }
   /** This tab's own file, by its real path: picking it again does nothing. */
   ownRealPath() {
     this.ownReal ??= this.probe(this.source.path).then(result => result.realPath, () => { this.ownReal = undefined; return undefined; });
     return this.ownReal;
   }
 
-  /** The toolbar's undo/redo of the editor's own history (PPT). */
+  /** The toolbar's undo/redo of the current editor's history. */
   editHistory(action) { return this.agent('history', { action }); }
   /** Opens the editor's print dialog; resolves once the frame took the request. */
   print() { return this.agent('print'); }
 
-  scheduleAutosave(delay = AUTOSAVE_MS) {
-    if (this.state.backend !== 'kit' || this.state.mode !== 'edit' || this.autosavePaused || this.accountHold) return;
-    this.scheduler.clearTimeout(this.autosaveTimer);
-    this.autosaveTimer = this.scheduler.setTimeout(() => { void this.autosave(); }, delay);
+  async saveOnLeave() {
+    if (!this.state.ready || this.state.mode!=='edit' || this.state.backend!=='kit') return;
+    await this.flushEditor({settle:true});
+    if (this.state.dirty || this.state.unstaged) {
+      if (!this.state.authorized) throw Error('请先授权保存原文件');
+      await this.save({auto:true,approved:this.autosaveApproved===true});
+      if(this.state.dirty || this.state.unstaged)throw Error('仍有修改待保存');
+    }
   }
 
   /**
@@ -520,7 +508,7 @@ export class DocumentController {
   async autosave() {
     if (!this.autosaveReady()) return;
     // The conversation may have turned read only since the last poll: nothing is handed over or written then. While
-    // the Host answered, Save As, a switch's last save, the account hold or a reopen may have begun: check again.
+    // the Host answered, Save As, a switch's last save or a reopen may have begun: check again.
     const lease = this.lease;
     if (await this.refreshAccess() === 'denied' || this.lease !== lease || !this.autosaveReady()) return;
     this.set({autoSaving:true});
@@ -529,7 +517,7 @@ export class DocumentController {
       // A Host that did not report the file's access finds out here: the tab then asks for authorization.
       if (error?.code === 'officesdk/sandbox-denied' && error.details?.outside && !this.autosaveApproved) this.set({ access: 'outside', authorized: false });
       else if (error?.code === 'officesdk/sandbox-denied') this.readOnly();
-      else if (error?.code === 'officesdk/busy') this.scheduleAutosave();
+      else if (error?.code === 'officesdk/busy') this.set({autosaveFailed:error.message});
       else {
         // A failure while the Session turned read only (the hand-over timing out, say) is not a failed save; whichever
         // question saw it (this one or a poll), the tab's state says so. A failure of a replaced view is not this one's.
@@ -537,13 +525,13 @@ export class DocumentController {
         if (this.state.access === 'denied' || this.lease !== lease) return;
         // Edits that did not reach the file must not look saved: say so, and retry failures that may pass.
         this.set({ autosaveFailed: error?.message || String(error) });
-        if (!error?.code || AUTOSAVE_RETRY.has(error.code)) this.scheduleAutosave(AUTOSAVE_RETRY_MS);
+
       }
     } finally { if (this.lease === lease) this.set({autoSaving:false}); }
   }
 
   autosaveReady() {
-    return Boolean(this.lease) && this.state.backend === 'kit' && this.state.mode === 'edit' && this.state.dirty && !this.autosavePaused && !this.accountHold && this.state.authorized === true;
+    return Boolean(this.lease) && this.state.backend === 'kit' && this.state.mode === 'edit' && this.state.dirty && !this.autosavePaused && this.state.authorized === true;
   }
 
   /** The Session may not write this file (now): the tab says read only, as if it had opened so, and reports no autosave failure. */
@@ -577,7 +565,7 @@ export class DocumentController {
     const authorized = access === 'allowed' || this.autosaveApproved === true;
     const wasReadOnly = this.state.access === 'denied';
     this.set({ access, authorized, ...(wasReadOnly && this.state.saveState === 'failed' && this.cleared()) });
-    if (authorized && this.state.dirty) this.scheduleAutosave();
+
     return access;
   }
 
@@ -593,7 +581,6 @@ export class DocumentController {
 
   /** The user authorizes editing the original file: what the editor holds is written now, then autosaved. */
   async authorize() {
-    if (this.accountHold) throw accountRefusal();
     this.autosaveApproved = true;
     this.set({ authorized: true });
     if (this.lease && this.state.backend === 'kit' && this.state.mode === 'edit' && this.state.dirty) await this.save({ approved: true });
@@ -611,7 +598,7 @@ export class DocumentController {
     // Kit's save reports the file's new version; the save is current when nothing was edited meanwhile.
     if (this.state.backend === 'kit') {
       if (result.version !== undefined) { this.savedVersion = result.version; this.lease.version = result.version; }
-      if (result.saved && this.editRevision === editRevision) this.set({ dirty: false, diskSaveConfirmed:true, saveOutside: undefined, saveNeedsApproval: undefined, overwritePrompt: undefined, ...this.cleared() });
+      if (result.saved && this.editRevision === editRevision) this.set({ dirty: false, lastSaveKind:auto?'auto':'manual', diskSaveConfirmed:true, saveOutside: undefined, saveNeedsApproval: undefined, overwritePrompt: undefined, ...this.cleared() });
       if (result.saved) this.set({ autosaveFailed: undefined });
     }
     else this.markSaved(result.version, result.editRevision);
@@ -698,8 +685,6 @@ export class DocumentController {
   }
   /** Save As: a copy of what the editor holds; `overwrite` replaces an existing file, `approved` the owner's place. */
   async exportCopy(path, { overwrite = false, approved = false } = {}) {
-    // A copy is a save too (docs/01 B04): the account hold applies.
-    if (this.accountHold) throw accountRefusal();
     await this.flushEditor();
     return this.call('exportTo', { id: this.lease.id, editRevision: this.editRevision, target: { path, overwrite, approved } });
   }
@@ -739,6 +724,7 @@ export class DocumentController {
   }
 
   closeSession() {
+    this.scheduler.clearTimeout(this.readingRetry);
     this.pendingAdoption = undefined;
     // Agent requests belong to one frame; a replaced or released session cannot answer them.
     const gone = Object.assign(new Error('The document session was replaced'), { code: 'officesdk/no-editor' });
@@ -753,7 +739,7 @@ export class DocumentController {
       const { id } = this.lease;
       this.lease = undefined;
       // Releasing the Host view must outlive the editor requests cancelled above.
-      released = this.call('release', { id, autosave: !this.abandoning && !this.accountHold }, NEVER).catch(() => {});
+      released = this.call('release', { id, autosave: !this.abandoning }, NEVER).catch(() => {});
     }
     this.abandoning = false;
     return released;

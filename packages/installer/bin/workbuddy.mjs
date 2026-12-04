@@ -1,0 +1,97 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+
+const run=promisify(execFile);
+const market='officesdk';
+const plugin='officesdk@'+market;
+const relativePlugin='plugins/officesdk';
+async function closePreviousService(port) {
+  const data=process.env.OFFICESDK_WORKBUDDY_DATA||path.join(os.homedir(),'.officesdk/workbuddy/state');
+  const key=await fs.readFile(path.join(data,'connector.key'),'utf8').catch(error=>{if(error.code==='ENOENT')return null;throw error;});
+  if(!key)return;
+  const request=tool=>fetch('http://127.0.0.1:'+port+'/rpc',{method:'POST',redirect:'error',
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({tool,args:{}}),signal:AbortSignal.timeout(3000)});
+  const status=await request('office_status').catch(error=>{if(error.cause?.code==='ECONNREFUSED')return null;throw error;});
+  if(!status)return;
+  if(!status.ok||!(await status.json()).version)throw Error('Could not identify the running WorkBuddy editor service');
+  const response=await request('_shutdown');
+  const result=await response.json();
+  if(!response.ok||!result.stopping)throw Error(result.error||'Save and close the open WorkBuddy editor before updating');
+  for(let i=0;i<30;i++){
+    await new Promise(resolve=>setTimeout(resolve,100));
+    try {const running=await request('office_status');await running.body?.cancel();}
+    catch(error){if(error.cause?.code==='ECONNREFUSED')return;throw error;}
+  }
+  throw Error('WorkBuddy has not finished closing the previous editor service');
+}
+export async function prepareMarket(staging,target,settings,version) {
+  // Let the host launch its own transport. The service is local to the user's
+  // profile and survives the end of a chat while an Office tab is open.
+  if(!settings.port) {
+    const socket=net.createServer();
+    await new Promise((resolve,reject)=>socket.once('error',reject).listen(0,'127.0.0.1',resolve));
+    settings.port=socket.address().port;
+    await new Promise(resolve=>socket.close(resolve));
+  }
+  if(!Number.isInteger(settings.port)||settings.port<1024||settings.port>65535)throw Error('Invalid WorkBuddy editor port');
+  const installed=path.join(target,relativePlugin,'package.json');
+  const prior=await fs.readFile(installed,'utf8').then(JSON.parse).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
+  if(prior&&prior.version!==version)await closePreviousService(settings.port);
+  const entry=JSON.parse(await fs.readFile(path.join(staging,'.workbuddy-plugin/plugin.json')));
+  entry.mcpServers.office={command:process.execPath,args:[path.join(target,relativePlugin,'src/mcp.mjs')],defer_loading:false};
+  await fs.writeFile(path.join(staging,'.workbuddy-plugin/plugin.json'),JSON.stringify(entry,null,2)+'\n');
+  const marketDir=staging+'-market';
+  await fs.mkdir(path.join(marketDir,'plugins'),{recursive:true});
+  await fs.mkdir(path.join(marketDir,'.workbuddy-plugin'));
+  await fs.writeFile(path.join(marketDir,'.workbuddy-plugin/marketplace.json'),JSON.stringify({name:market,owner:{name:'OfficeSDK'},plugins:[{name:entry.name,source:'./'+relativePlugin,description:entry.description,version}]},null,2)+'\n');
+  await fs.rename(staging,path.join(marketDir,relativePlugin));
+  await fs.rename(marketDir,staging);
+}
+export async function marketManager(target) {
+  const home=os.homedir();
+  const profile=path.join(home,'.workbuddy');
+  const cli='Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs';
+  const candidates=[path.join(home,'Applications/WorkBuddy.app',cli),path.join('/Applications/WorkBuddy.app',cli)];
+  let entry;
+  for(const option of candidates)if(await fs.access(option).then(()=>true,()=>false)){entry=option;break;}
+  if(!entry)throw Error('WorkBuddy is required to register the native plugin');
+  async function manage(...args) {
+    const {stdout}=await run(process.execPath,[entry,'plugin',...args],{cwd:path.dirname(target),timeout:65000,maxBuffer:4*1024*1024,
+      env:{...process.env,CODEBUDDY_CONFIG_DIR:profile,WORKBUDDY_CONFIG_DIR:profile,NO_COLOR:'1'}});
+    return stdout;
+  }
+  async function list(){return JSON.parse(await manage('list','--json'));}
+  const markets=JSON.parse(await fs.readFile(path.join(profile,'plugins/known_marketplaces.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+  const record=markets[market];
+  if(record && record.source?.path!==target && record.installLocation!==target)throw Error('WorkBuddy already has a different marketplace named '+market);
+  const before=(await list()).filter(r=>r.scope==='user');
+  const old=before.find(r=>r.id===plugin);
+  const legacy=before.find(r=>r.id==='officesdk@officesdk-workbuddy-local'&&r.enabled);
+  if(before.some(r=>r.enabled&&r.id.startsWith('officesdk@')&&![plugin,'officesdk@officesdk-workbuddy-local'].includes(r.id)))throw Error('Another installed marketplace manages OfficeSDK in this WorkBuddy profile');
+  let added=false,installed=false,disabled=false,enabled=false;
+  return {
+    async activate(version) {
+      await manage('validate',path.join(target,relativePlugin));
+      if(!record){await manage('marketplace','add',target);added=true;}
+      if(!old){await manage('install',plugin,'--scope','user');installed=true;}
+      else if(old.version!==version){await manage('marketplace','update',market);await manage('update',plugin,'--scope','user');}
+      let rows=await list();
+      if(rows.some(r=>r.id===plugin&&!r.enabled)){await manage('enable',plugin,'--scope','user');enabled=true;rows=await list();}
+      if(!rows.some(r=>r.id===plugin&&r.scope==='user'&&r.enabled&&r.version===version))throw Error('WorkBuddy did not enable OfficeSDK '+version);
+      if(legacy){await manage('disable',legacy.id,'--scope','user');disabled=true;}
+    },
+    async rollback() {
+      if(disabled)await manage('enable',legacy.id,'--scope','user');
+      if(installed)await manage('uninstall',plugin,'--scope','user');
+      else if(old) {
+        if(enabled&&!old.enabled)await manage('disable',plugin,'--scope','user');
+        if(old.version!==(await list()).find(r=>r.id===plugin)?.version){await manage('marketplace','update',market);await manage('update',plugin,'--scope','user');}
+      }
+      if(added)await manage('marketplace','remove',market);
+    }
+  };
+}

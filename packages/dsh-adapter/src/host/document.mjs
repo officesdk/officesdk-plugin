@@ -93,6 +93,12 @@ async function createFromTemplate(service, sessionId, { path, template, intent, 
   const identity = await lstat(real).catch(() => undefined);
   const windowed = Boolean(identity?.isFile() && await service.realPathOf(scope, real) === real);
   if (windowed) service.generations.set(`${sessionId}\0${real}`, { steps: 0, imageBytes: 0, reserved: { steps: 0, imageBytes: 0 }, stopped: false, dev: identity.dev, ino: identity.ino, template, ...(isWord && template === 'project-plan' && {milestoneCount: projectMetadata?.milestoneCount ?? 4}), ...(template==='meeting-minutes' && {decisionCount:meetingDecisionCount ?? 3}), ...(template==='project-proposal' && {proposalCount:5}) });
+  // Some hosts commit the requested paragraphs with the original file, before opening the editor.
+  if (isWord && created.initialContentReady) {
+    service.generations.delete(`${sessionId}\0${real}`);
+    const read = await service.agents.request(sessionId, {kind:'read',path,creationArea,initialContentReady:true}, signal);
+    return {created:true,template,...fallback && {templateFallback:fallback},...read,generating:false};
+  }
   const read = await service.agents.request(sessionId, { kind: 'read', path, creationArea, ...(isWord && template === 'project-plan' ? {initialBlank:'project'} : template==='meeting-minutes' ? {initialBlank:'meeting'} : template==='project-proposal' ? {initialBlank:'proposal'} : template==='formal-letter' ? {initialBlank:'letter'} : ordinaryLive ? {initialBlank:'template'} : {}) }, signal);
   return { created: true, template, ...fallback && { templateFallback: fallback }, ...read, generating: windowed };
 }

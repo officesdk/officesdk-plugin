@@ -1,5 +1,4 @@
 /** What the tab header shows; pure so the rules are tested without React. */
-import { isAbsolute } from './paths.mjs';
 
 /**
  * The update entry (design package V3.0 P区): it exists only for a confirmed newer release this caller may install,
@@ -67,11 +66,8 @@ export function modeButtons(state, saving = false) {
   };
 }
 
-/**
- * The P toolbar's ten modules in their fixed order (design package v2.9, docs/01 §2). A module appears only once this
- * plugin provides it; the three-dot button follows them and cannot be hidden; the account (个人中心) comes after it.
- */
-export const MODULES = Object.freeze(['undo', 'redo', 'save', 'saveAs', 'folder', 'print', 'layout', 'focus', 'slideshow', 'mode', 'update', 'account']);
+/** Modules available in the toolbar's customization menu. */
+export const MODULES = Object.freeze(['save', 'saveAs', 'print', 'layout', 'focus', 'slideshow', 'mode', 'update']);
 const STORAGE_KEY = 'officesdk:toolbar:compact';
 const NEWLY_HIDDEN = ['saveAs', 'mode'];
 const DEFAULT_HIDDEN = [...NEWLY_HIDDEN, 'print', 'update'];
@@ -83,22 +79,14 @@ const DEFAULT_HIDDEN = [...NEWLY_HIDDEN, 'print', 'update'];
 export const toolbarBusy = (busy, state) => busy === true || state?.switching === true || state?.loading === true
   || state?.aiBusy === true || state?.saveState === 'saving';
 
-// Formats whose Kit editor prints every page through the browser's print dialog. Writer keeps a print-ready copy
-// of its pages; Sheet and PPT build theirs only in their own print flows, which office-kit leaves disabled (a blank
-// page otherwise). Checked in a real DSH, 2026-10-30.
-const PRINT_FORMATS = new Set(['docx']);
+// Word prints its pages; Excel opens the current sheet's print settings.
+const PRINT_FORMATS = new Set(['docx', 'xlsx']);
 
-/**
- * Undo/redo, Save and Print for this tab: whether each is offered, and when offered whether it is unavailable now
- * and why. Undo/redo exist for PPT only, once its editor announced its history; read mode keeps them off.
- */
 export function editButtons(state, busy = false) {
   const kit = state?.backend === 'kit';
   const live = Boolean(state?.capabilities) && !state.fallback && !state.error;
   const blocked = toolbarBusy(busy, state);
   const editing = state?.mode === 'edit';
-  const history = kit && live && state.format === 'pptx' && state.history ? state.history : undefined;
-  const step = can => ({ disabled: blocked || !editing || can !== true, ...blocked && { reason: 'busy' } });
   const denied = kit && state.access === 'denied';
   const saveReason = blocked && state.saveState !== 'saving' ? 'busy' : !editing ? 'view' : denied ? 'readOnly' : undefined;
   const kitLive = kit && live;
@@ -108,26 +96,14 @@ export function editButtons(state, busy = false) {
     slideshow: kitLive && state.format === 'pptx' && ['edit', 'view'].includes(state.mode)
       ? { disabled: blocked || state.ready !== true } : undefined,
     saveAs: kitLive ? { disabled: blocked, ...blocked && { reason: 'busy' } } : undefined,
-    folder: state?.capabilities ? { disabled: blocked, ...blocked && { reason: 'busy' } } : undefined,
-    undo: history && step(history.canUndo),
-    redo: history && step(history.canRedo),
     save: live && state.capabilities.save !== false ? { disabled: saveReason !== undefined || state.saveState === 'saving', ...saveReason && { reason: saveReason },
       look: state.saveState === 'saving' ? 'saving' : state.saveState === 'failed' ? 'failed' : state.saveState === 'saved' ? 'saved' : editing && (state.dirty || state.unstaged) ? 'dirty' : 'clean' } : undefined,
     print: kit && live && PRINT_FORMATS.has(state.format) ? { disabled: blocked, ...blocked && { reason: 'busy' } } : undefined,
   };
 }
 
-/**
- * Modules this plugin keeps but does not show for now, with or without the tab's support.
- * `folder` (打开本地文件夹) is withdrawn from the plugin (0.0.37): a file opened from it, in a new tab or in place of
- * this one, is not part of the chat's context, so the model loses track of it; opening local files only makes sense in
- * the 工作台 or a desktop client. The open flow behind it (openFile, openPicked, BrowsePanel, OPEN-01, the Host's
- * probe/browse) stays, so it can come back by removing the id here.
- */
-export const WITHDRAWN_MODULES = Object.freeze(['folder', 'undo', 'redo', 'account', 'skills']);
-
-/** The modules this tab offers, in order: a module must be provided here, apply to this tab, and not be withdrawn. */
-export const offeredModules = applies => MODULES.filter(id => applies[id] === true && !WITHDRAWN_MODULES.includes(id));
+/** The modules this tab offers, in order: a module must be provided here, apply to this tab. */
+export const offeredModules = applies => MODULES.filter(id => applies[id] === true);
 
 /**
  * Shown/hidden choices shared by every tab and suite. Stored as the hidden list so modules added later start visible;
@@ -169,11 +145,11 @@ export function createToolbarPrefs(storage = () => globalThis.localStorage) {
  * both sides; a popover taller than the room below scrolls inside. `measured` is where a previous placement actually
  * landed: an ancestor with a transform moves fixed boxes, so the next placement corrects by that offset.
  */
-export function placeMenu({ trigger, width, height, viewport, target, measured }) {
-  const margin = 8;
+export function placeMenu({ trigger, width, height, viewport, target, measured, align = 'end' }) {
+  const margin = align === 'start' ? 4 : 8;
   const maxWidth = Math.max(0, viewport.width - 2 * margin);
   const w = Math.min(width, maxWidth);
-  let left = Math.min(trigger.right - w, viewport.width - margin - w);
+  let left = Math.min(align === 'start' ? trigger.left : trigger.right - w, viewport.width - margin - w);
   left = Math.max(margin, left);
   const top = trigger.bottom + 5;
   const maxHeight = Math.max(0, viewport.height - margin - top);
@@ -223,28 +199,6 @@ export function nameProblem(stem) {
   if (trimmed.startsWith('.')) return 'dot';
   return undefined;
 }
-
-/** A path the desktop's file chooser gave: absolute on the Host's `platform` (a Windows drive or share there), an Office extension, no control characters. */
-export const pickedPath = (path, platform) => typeof path === 'string' && isAbsolute(path, platform) && !/[\u0000-\u001f]/.test(path) && /\.(docx|xlsx|pptx)$/i.test(path) ? path : undefined;
-
-/**
- * What a switch to another file needs first (OPEN-01): nothing without an editing session; a Kit tab not allowed to
- * write needs authorization when it has edits (a read-only Session can only Save As); otherwise a real save, which
- * also takes the editor's pending input (a clean-looking tab included, Core PPTX too).
- */
-export function switchPlan(state, leased, held = false) {
-  if (!leased || state?.mode !== 'edit') return 'switch';
-  // The account holds edits back: a tab with edits stays (they cannot be saved now); a clean one may go.
-  if (held) return state.dirty || state.unstaged ? 'account' : 'switch';
-  if (state.backend === 'kit' && !state.authorized) {
-    if (!state.dirty && !state.unstaged) return 'switch';
-    return state.access === 'denied' ? 'readOnly' : 'authorize';
-  }
-  return 'save';
-}
-
-/** Saved for a switch: the save went through and nothing new arrived meanwhile. */
-export const savedForSwitch = (state, revisionBefore, revisionAfter) => !state.dirty && !state.unstaged && revisionBefore === revisionAfter;
 
 /** How often open document tabs look for a newer plugin release in the background. */
 export const UPDATE_CHECK_MS = 600_000;

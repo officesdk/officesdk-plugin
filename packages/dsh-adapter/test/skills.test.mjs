@@ -20,7 +20,8 @@ test('every bundled skill ships and lists with description, whenToUse and resour
     assert.equal(c.provider, PROVIDER);
     assert.equal(c.source, 'bundled');
     assert.deepEqual(c.invocation, { modelInvocable: true, userInvocable: true });
-    assert.match(c.description, /^(新建 (PPT|Word)|做或改 Excel 表格)/);
+    assert.match(c.description, /OfficeSDK/);
+    assert.match(c.description, c.name === 'shimo-docx' ? /Word/ : /slide|presentation/i);
     assert.match(c.whenToUse, /加载/);
     assert.equal(c.path, join(ROOT, c.name, 'SKILL.md'));
     assert.equal(c.resourceBase.kind, 'directory');
@@ -31,7 +32,7 @@ test('every bundled skill ships and lists with description, whenToUse and resour
   assert.match(pptx.description, /实时生成/);
   assert.match(pptx.description, /presentation_create/);
   assert.match(pptx.description, /样式包/);
-  assert.match(docx.description, /^新建 Word/);
+  assert.match(docx.description, /新建 Word/);
   assert.match(docx.description, /默认在右侧 OfficeSDK 编辑器里实时写/);
   assert.match(docx.description, /红头公文和页码也一样/);
   for (const skill of candidates) assert.doesNotMatch(skill.description + skill.whenToUse, /离线|brand_deck|脚本出稿/);

@@ -224,7 +224,7 @@ test('flow 2: while a turn runs the strip is hidden; English labels', async () =
   assert.equal(running.dock(), null);
   const english = mount({ answers: { styleSuggestion: SUGGESTION }, t: en });
   await english.store.fetchSuggestion();
-  assert.deepEqual(byClass(english.dock(), 'sbs-action').map(words), ['None of these, use the default (Blue Brand)', 'See all styles']);
+  assert.deepEqual(byClass(english.dock(), 'sbs-action').map(words), ['None of these; use default (Blue Brand)', 'See all styles']);
 });
 
 test('registration: only the dock in conversation.input.dock (no first-screen chip any more), with the picker\'s dictionary, inside effects', () => {

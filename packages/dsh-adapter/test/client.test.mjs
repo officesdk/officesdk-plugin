@@ -4,9 +4,8 @@ import { DocumentController } from '../src/client/controller.mjs';
 import { failureKind, fileAddress, parseSource, unwrapRemote } from '../src/client/address.mjs';
 import { baseName, isAbsolute, joinPath, parentOf, rootOf, segments } from '../src/client/paths.mjs';
 import { AgentBridge, ControllerRegistry, sessionAddress } from '../src/client/agent.mjs';
-import { MODULES, UPDATE_CHECK_MS, WITHDRAWN_MODULES, anyUnsaved, cancelKey, copyName, createToolbarPrefs, createUpdateWatch, editButtons, menuKey, nameProblem, pickedPath, savedForSwitch, switchPlan, modeButtons, offeredModules, placeMenu, rovingKey, toolbarBusy, updateEntry, updatePanelView, watchTabEdits } from '../src/client/toolbar.mjs';
+import { MODULES, UPDATE_CHECK_MS, anyUnsaved, cancelKey, copyName, createToolbarPrefs, createUpdateWatch, editButtons, menuKey, nameProblem, modeButtons, offeredModules, placeMenu, rovingKey, toolbarBusy, updateEntry, updatePanelView, watchTabEdits } from '../src/client/toolbar.mjs';
 import { CSS, mountStyles } from '../src/client/styles.mjs';
-import { DEMO_STATES, MOCK_KEY, PREVIEW_KEY, demoState, accountGate, accountHeld, accountMenuKey, createAccountSource, heldButtons, parseAccount } from '../src/client/account.mjs';
 
 const base = 'http://app.local/mount/';
 const address = 'dsh-resource://file/session/s1/docs/a.docx';
@@ -495,19 +494,18 @@ async function kitTab(save, extra = {}, host = {}) {
   return { h, saves, answerFlush, pause };
 }
 
-test('autosave: hand edits are written back once the user pauses, without ending their input; AI edits wait for a save', async () => {
-  const { h, saves, answerFlush, pause } = await kitTab(() => ({ status: 'success', value: { saved: true, path: '/w/book.xlsx', version: 'v2' } }));
-  h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1 });
-  assert.equal(pause(), undefined, 'an AI edit does not start an autosave');
-  h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 2, manual: true });
-  const first = pause();
-  h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 3, manual: true });
-  assert.equal(first.cleared, true, 'typing again restarts the pause');
-  pause().fn();
-  const flush = await answerFlush();
-  assert.deepEqual(flush.args, { settle: false }, 'the hand-over does not settle an IME composition or an edited cell');
-  assert.deepEqual([saves.length, saves[0].editRevision, saves[0].approved, saves[0].overwrite], [1, 3, false, false]);
-  assert.deepEqual([h.controller.state.dirty, h.controller.savedVersion], [false, 'v2']);
+test('typing or applying AI edits in the current tab keeps the original unsaved until an explicit save', async () => {
+  const { h, saves, answerFlush, pause } = await kitTab(() => ({status:'success',value:{saved:true,version:'v2'}}));
+  for (const [revision, manual] of [[1,false],[2,true],[3,true]]) {
+    h.fromFrame({type:'officesdk:dirty',id:'view1',revision:1,dirty:true,editRevision:revision,manual});
+    assert.equal(pause(),undefined);
+  }
+  await tick();
+  assert.equal(saves.length,0);
+  assert.equal(h.controller.state.dirty,true);
+  const saving=h.controller.saveNow();
+  await answerFlush(); await saving;
+  assert.deepEqual([saves.length,saves[0].editRevision,h.controller.state.dirty,h.controller.state.lastSaveKind],[1,3,false,'manual']);
 });
 
 test('autosave: a file outside the writable roots waits for authorization, then keeps saving; a read-only Session stops it', async () => {
@@ -519,15 +517,15 @@ test('autosave: a file outside the writable roots waits for authorization, then 
   outside.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1 });
   assert.equal(outside.h.controller.state.handEdited, undefined, 'an editor\'s own change is not a hand edit');
   outside.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1, manual: true });
-  outside.pause().fn(); await tick(); await tick();
+  void outside.h.controller.autosave(); await tick(); await tick();
   assert.equal(outside.h.controller.state.handEdited, true);
   assert.deepEqual([outside.saves.length, outside.h.controller.state.dirty, outside.h.controller.state.saveOutside], [0, true, undefined], 'no save and no prompt before authorization');
   const authorizing = outside.h.controller.authorize();
   await outside.answerFlush(); await authorizing;
   assert.deepEqual([outside.saves.at(-1).approved, outside.h.controller.state.authorized, outside.h.controller.state.dirty], [true, true, false], 'authorizing writes what the editor holds');
   outside.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 2, manual: true });
-  outside.pause().fn(); await outside.answerFlush();
-  assert.deepEqual([outside.saves.length, outside.saves.at(-1).approved, outside.h.controller.state.dirty], [2, true, false], 'later pauses save with the authorization');
+  void outside.h.controller.autosave(); await outside.answerFlush();
+  assert.deepEqual([outside.saves.length, outside.saves.at(-1).approved, outside.h.controller.state.dirty], [2, true, false], 'the next requested autosave reuses authorization');
 
   const allowed = await kitTab(() => ({ status: 'success', value: { saved: true, path: '/w/book.xlsx', version: 'v2' } }), { access: 'allowed' });
   assert.equal(allowed.h.controller.state.authorized, true, 'a writable file is authorized from the start');
@@ -535,12 +533,12 @@ test('autosave: a file outside the writable roots waits for authorization, then 
   const unreported = await kitTab(outsideAnswer);
   assert.equal(unreported.h.controller.state.authorized, true, 'an unreported access is tried');
   unreported.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1, manual: true });
-  unreported.pause().fn(); await unreported.answerFlush();
+  void unreported.h.controller.autosave(); await unreported.answerFlush();
   assert.deepEqual([unreported.h.controller.state.access, unreported.h.controller.state.authorized, unreported.h.controller.state.saveOutside], ['outside', false, undefined], 'a refusal turns the tab to asking for authorization, without a prompt');
 
   const readOnly = await kitTab(() => ({ status: 'failure', error: { code: 'officesdk/sandbox-denied', message: 'read only' } }));
   readOnly.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1, manual: true });
-  readOnly.pause().fn(); await readOnly.answerFlush();
+  void readOnly.h.controller.autosave(); await readOnly.answerFlush();
   readOnly.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 2, manual: true });
   assert.equal(readOnly.pause()?.cleared ?? true, true, 'a read-only Session stops autosaving');
   assert.deepEqual([readOnly.saves.length, readOnly.h.controller.state.saveOutside], [1, undefined]);
@@ -576,7 +574,8 @@ test('read only mid-tab (DOCX, XLSX, PPTX): the tab says so within a poll, autos
     now.access = 'allowed';
     await poll();
     assert.deepEqual([h.controller.state.access, h.controller.state.authorized], ['allowed', true], `${format}: writable again`);
-    pause().fn(); await answerFlush();
+    assert.equal(pause(), undefined);
+    void h.controller.autosave(); await answerFlush();
     assert.deepEqual([saves.length, h.controller.state.dirty, h.controller.state.autosaveFailed], [1, false, undefined], `${format}: the held edits are saved without reopening`);
   }
 });
@@ -585,13 +584,13 @@ test('read only between polls: the autosave asks first and holds; a failure whil
   const between = await accessTab(saved);
   between.now.access = 'denied';
   edit(between.h, 1);
-  between.pause().fn(); await tick(); await tick();
+  void between.h.controller.autosave(); await tick(); await tick();
   assert.deepEqual([between.flushes(), between.saves.length, between.h.controller.state.access, between.h.controller.state.autosaveFailed], [0, 0, 'denied', undefined]);
 
   // The hand-over fails (it timed out in DSH) and by then the Session is read only: no 「未能自动保存」.
   const late = await accessTab(() => failure('editor-failed'));
   edit(late.h, 1);
-  late.pause().fn();
+  void late.h.controller.autosave();
   await tick(); await tick();
   late.now.access = 'denied';
   await late.answerFlush(); await tick();
@@ -601,7 +600,7 @@ test('read only between polls: the autosave asks first and holds; a failure whil
   const held = [];
   const overtaken = await accessTab(() => failure('editor-failed'), { answer: () => new Promise(resolve => held.push(resolve)) });
   edit(overtaken.h, 1);
-  overtaken.pause().fn(); await tick();
+  void overtaken.h.controller.autosave(); await tick();
   held.at(-1)({ status: 'success', value: { access: 'allowed' } });
   await overtaken.answerFlush(); await tick();
   assert.equal(held.length, 2, 'the failed autosave asks again');
@@ -610,12 +609,12 @@ test('read only between polls: the autosave asks first and holds; a failure whil
   held[1]({ status: 'success', value: { access: 'denied' } }); await tick(); await tick();
   assert.deepEqual([overtaken.h.controller.state.autosaveFailed, overtaken.h.controller.state.access], [undefined, 'denied'], 'an overtaken question still sees the read-only state');
 
-  // Writable throughout: a real failure is shown and retried as before.
+  // Writable throughout: a real failure stays visible until the next request.
   const real = await accessTab(() => failure('unavailable'));
   edit(real.h, 1);
-  real.pause().fn(); await real.answerFlush(); await tick();
+  void real.h.controller.autosave(); await real.answerFlush(); await tick();
   assert.deepEqual([real.h.controller.state.autosaveFailed, real.h.controller.state.access], ['unavailable', 'allowed']);
-  assert.ok(real.h.timers.some(timer => !timer.cleared && timer.ms === 5_000), 'retried');
+  assert.ok(!real.h.timers.some(timer => !timer.cleared && timer.ms === 5_000), 'waits for another save trigger');
 });
 
 test('access refresh: outside keeps the authorization the user gave; a held autosave stays held; a stale answer or an unknown one changes nothing; closing stops the polls', async () => {
@@ -636,8 +635,8 @@ test('access refresh: outside keeps the authorization the user gave; a held auto
   paused.now.access = 'allowed'; await paused.poll();
   assert.equal(paused.pause(), undefined, 'Save As holds the autosave even when writable again');
   paused.h.controller.pauseAutosave(false);
-  paused.pause().fn(); await paused.answerFlush();
-  assert.deepEqual([paused.saves.length, paused.h.controller.state.dirty], [1, false], 'saved once after the hold');
+  void paused.h.controller.autosave(); await paused.answerFlush();
+  assert.deepEqual([paused.saves.length, paused.h.controller.state.dirty], [1, false], 'saved once on the next request');
 
   let release;
   const stale = await accessTab(saved, { answer: () => new Promise(resolve => { release = resolve; }) });
@@ -663,14 +662,14 @@ test('access refresh: outside keeps the authorization the user gave; a held auto
 test('autosave: a rewritten file is never overwritten; busy tries again', async () => {
   const rewritten = await kitTab(() => ({ status: 'failure', error: { code: 'officesdk/source-changed', message: 'changed', details: { overwrite: true } } }));
   rewritten.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1, manual: true });
-  rewritten.pause().fn(); await rewritten.answerFlush();
+  void rewritten.h.controller.autosave(); await rewritten.answerFlush();
   assert.deepEqual([rewritten.saves.length, rewritten.saves[0].overwrite, rewritten.h.controller.state.overwritePrompt, rewritten.h.controller.state.dirty], [1, false, undefined, true]);
 
   let calls = 0;
   const busy = await kitTab(() => ++calls === 1 ? { status: 'failure', error: { code: 'officesdk/busy', message: 'AI running' } } : { status: 'success', value: { saved: true, path: '/w/book.xlsx', version: 'v2' } });
   busy.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1, manual: true });
-  busy.pause().fn(); await busy.answerFlush();
-  busy.pause().fn(); await busy.answerFlush();
+  void busy.h.controller.autosave(); await busy.answerFlush();
+  void busy.h.controller.autosave(); await busy.answerFlush();
   assert.deepEqual([busy.saves.length, busy.h.controller.state.dirty], [2, false]);
 });
 
@@ -678,16 +677,16 @@ test('autosave: a failed write is shown, never looks saved; a failure that may p
   let calls = 0;
   const flaky = await kitTab(() => ++calls === 1 ? { status: 'failure', error: { code: 'officesdk/unavailable', message: 'document service down' } } : { status: 'success', value: { saved: true, path: '/w/book.xlsx', version: 'v2' } });
   flaky.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1, manual: true });
-  flaky.pause().fn(); await flaky.answerFlush();
+  void flaky.h.controller.autosave(); await flaky.answerFlush();
   assert.deepEqual([flaky.h.controller.state.dirty, flaky.h.controller.state.autosaveFailed], [true, 'document service down']);
   const retry = flaky.h.timers.filter(timer => !timer.cleared && timer.ms === 5_000).at(-1);
-  assert.ok(retry, 'a transient failure schedules a retry');
-  retry.fn(); await flaky.answerFlush();
+  assert.equal(retry, undefined, 'no writes while the user is still on this tab');
+  void flaky.h.controller.autosave(); await flaky.answerFlush();
   assert.deepEqual([flaky.saves.length, flaky.h.controller.state.dirty, flaky.h.controller.state.autosaveFailed], [2, false, undefined]);
 
   const conflict = await kitTab(() => ({ status: 'failure', error: { code: 'officesdk/conflict', message: 'kept as a draft' } }));
   conflict.h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 1, manual: true });
-  conflict.pause().fn(); await conflict.answerFlush();
+  void conflict.h.controller.autosave(); await conflict.answerFlush();
   assert.equal(conflict.h.controller.state.autosaveFailed, 'kept as a draft');
   assert.equal(conflict.h.timers.filter(timer => !timer.cleared && timer.ms === 5_000).length, 0, 'a lasting failure waits for the next hand edit');
 });
@@ -800,7 +799,7 @@ test('pen/eye: a Kit tab leaves edit only once every edit is on disk, else it st
   assert.equal(await dirty.h.controller.switchMode('view'), false, 'one switch at a time');
   await dirty.answerFlush(); await dirty.answerFlush();
   assert.equal(await writing, true);
-  assert.equal(pending.cleared, true, 'the pending autosave gives way to the save');
+  assert.equal(pending, undefined, 'no timed save while the tab was active');
   assert.deepEqual([dirty.saves.length, dirty.saves[0].editRevision, opened(dirty.h), dirty.h.controller.state.switching], [1, 1, ['edit', 'view'], false]);
 
   const refused = await kitTab(() => ({ status: 'success', value: { saved: false } }), { access: 'allowed' });
@@ -943,21 +942,21 @@ test('pen/eye: a tab closed mid-switch opens nothing, and a cancelled AI request
 });
 
 test('P toolbar: modules keep the fixed order and only those offered here appear', () => {
-  assert.deepEqual(MODULES, ['undo', 'redo', 'save', 'saveAs', 'folder', 'print', 'layout', 'focus', 'slideshow', 'mode', 'update', 'account']);
+  assert.deepEqual(MODULES, ['save', 'saveAs', 'print', 'layout', 'focus', 'slideshow', 'mode', 'update']);
   assert.deepEqual(offeredModules({ update: true, mode: true }), ['mode', 'update']);
   // A Core tab has no pen/eye, so the menu does not offer them.
   assert.deepEqual(offeredModules({ mode: false, update: true }), ['update']);
 });
 
 test('V3.1 toolbar: Open, Undo and Redo are withdrawn from quick access and customization', () => {
-  assert.deepEqual(WITHDRAWN_MODULES, ['folder', 'undo', 'redo', 'account', 'skills']);
+  assert.ok(!MODULES.includes('account'));
   const all = { undo: true, redo: true, save: true, saveAs: true, folder: true, print: true, focus: true, mode: true, update: true, account: true, skills: true };
   assert.deepEqual(offeredModules(all), ['save', 'saveAs', 'print', 'focus', 'mode', 'update']);
   const hidden = createToolbarPrefs(() => undefined).hidden();
   assert.deepEqual(offeredModules(all).filter(id => !hidden.includes(id)), ['save', 'focus']);
   // The tab still supports it (the open flow stays); only the toolbar and its menu no longer show it.
   const kit = { backend: 'kit', format: 'docx', mode: 'edit', capabilities: { save: true } };
-  assert.deepEqual(editButtons(kit).folder, { disabled: false });
+  assert.equal(editButtons(kit).folder, undefined);
   assert.equal(offeredModules({ folder: Boolean(editButtons(kit).folder) }).includes('folder'), false);
 });
 
@@ -1066,11 +1065,11 @@ test('P toolbar: hiding a module hides only its entry — pen/eye keep the mode,
   assert.equal(updateEntry({ available: false, canUpdate: true }), 'hidden');
 });
 
-test('P toolbar theme: DSH\'s effective theme decides; the system scheme only when no DSH theme presenter runs; popovers stay white', () => {
-  assert.match(CSS, /\[data-ds-dark-theme\] \.sbp\{--sbp-icon:#d5d8dc;/);
-  assert.match(CSS, /@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-ds-theme-source\]\) body:not\(\[data-ds-dark-theme\]\) \.sbp\{--sbp-icon:#d5d8dc;/);
-  assert.match(CSS, /\.sbp\{--sbp-icon:#3c4046;/);
-  assert.doesNotMatch(CSS, /invert\(/);
+test('P toolbar theme: DSH\'s effective theme decides; the system scheme only when no DSH theme presenter runs; popovers follow the workspace theme', () => {
+  assert.match(CSS, /\[data-ds-dark-theme\] \.sbp\{--sbp-scheme:dark;--sbp-icon:#d5d8dc;/);
+  assert.match(CSS, /@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-ds-theme-source\]\) body:not\(\[data-ds-dark-theme\]\) \.sbp\{--sbp-scheme:dark;--sbp-icon:#d5d8dc;/);
+  assert.match(CSS, /\.sbp\{--sbp-scheme:light;--sbp-icon:#3c4046;/);
+  assert.match(CSS, /body\[data-ds-dark-theme\] \.sbp :is\(\.sbp-pop,\.sbp-light\)\{--sbp-scheme:dark/);
   // Tool rows: own classes only; beside the right Sidebar the open button drops its label, not the row's words.
   assert.match(CSS, /\.sbt\{[^}]*container-type:inline-size/);
   assert.match(CSS, /@container \(max-width:640px\)\{\.sbt-open\{padding:0 5px\}\.sbt-open span\{display:none\}\}/);
@@ -1197,28 +1196,28 @@ test('an AI edit in flight is busy for the toolbar; its flushes are not', async 
 test('undo/redo, Save and Print buttons: PPT-only history, read mode and read-only Sessions say why', () => {
   const kit = { backend: 'kit', capabilities: { save: true }, mode: 'edit', format: 'pptx', authorized: true, history: { canUndo: true, canRedo: false } };
   const buttons = editButtons(kit);
-  assert.deepEqual([buttons.undo, buttons.redo], [{ disabled: false }, { disabled: true }]);
+  assert.deepEqual([buttons.undo, buttons.redo], [undefined, undefined]);
   assert.deepEqual(buttons.save, { disabled: false, look: 'clean' });
   assert.equal(buttons.print, undefined, 'PPT and Excel print blank pages through the browser: not offered');
   assert.deepEqual(editButtons({ ...kit, format: 'docx' }).print, { disabled: false });
-  assert.equal(editButtons({ ...kit, format: 'xlsx' }).print, undefined);
+  assert.deepEqual(editButtons({ ...kit, format: 'xlsx' }).print, {disabled:false}, 'Excel supports Print in the More menu');
   // Word/Excel: no toolbar history (their editors do not expose it); a PPT without an announced history neither.
   assert.equal(editButtons({ ...kit, format: 'docx' }).undo, undefined);
   assert.equal(editButtons({ ...kit, history: undefined }).undo, undefined);
   assert.deepEqual(editButtons({ ...kit, dirty: true }).save.look, 'dirty');
   assert.deepEqual(editButtons({ ...kit, saveState: 'failed', dirty: true }).save.look, 'failed');
   assert.deepEqual(editButtons({ ...kit, saveState: 'saving' }).save, { disabled: true, look: 'saving' });
-  assert.deepEqual(editButtons({ ...kit, saveState: 'saving' }).undo, { disabled: true, reason: 'busy' });
+  assert.equal(editButtons({ ...kit, saveState: 'saving' }).undo, undefined);
   const reading = editButtons({ ...kit, mode: 'view', history: { canUndo: false, canRedo: false } });
-  assert.deepEqual([reading.undo.disabled, reading.save], [true, { disabled: true, reason: 'view', look: 'clean' }]);
+  assert.deepEqual([reading.undo, reading.save], [undefined, { disabled: true, reason: 'view', look: 'clean' }]);
   assert.deepEqual(editButtons({ ...kit, format: 'docx', mode: 'view' }).print, { disabled: false }, 'printing works in read mode');
   assert.deepEqual(editButtons({ ...kit, access: 'denied', authorized: false }).save, { disabled: true, reason: 'readOnly', look: 'clean' });
-  assert.deepEqual(editButtons({ ...kit, aiBusy: true }).redo, { disabled: true, reason: 'busy' });
+  assert.equal(editButtons({ ...kit, aiBusy: true }).redo, undefined);
   // A fallback preview or a failed tab offers none of them; a Core tab saves but neither prints nor has history.
   // A fallback preview offers only Open (to leave the file); a failed tab without a lease, nothing.
-  assert.deepEqual(editButtons({ ...kit, fallback: 'preview' }), { slideshow: undefined, saveAs: undefined, folder: { disabled: false }, undo: undefined, redo: undefined, save: undefined, print: undefined });
+  assert.deepEqual(editButtons({ ...kit, fallback: 'preview' }), { slideshow: undefined, saveAs: undefined, save: undefined, print: undefined });
   assert.deepEqual(editButtons({ ...kit, mode: 'view' }).saveAs, { disabled: false }, 'Save As copies what read mode shows too');
-  assert.deepEqual(editButtons({ ...kit, saveState: 'saving' }).folder, { disabled: true, reason: 'busy' });
+  assert.equal(editButtons({ ...kit, saveState: 'saving' }).folder, undefined);
   const core = editButtons({ backend: 'core', capabilities: { save: true }, mode: 'edit', format: 'docx' });
   assert.deepEqual([core.undo, core.save?.look, core.print], [undefined, 'clean', undefined]);
 });
@@ -1234,11 +1233,6 @@ test('Save As names: a copy by default, the extension kept apart; names a file c
 });
 
 test('Open: only an absolute Office path from the desktop chooser is used; addresses keep an absolute path\'s leading slash', () => {
-  assert.equal(pickedPath('/Users/a/b.xlsx'), '/Users/a/b.xlsx');
-  assert.equal(pickedPath('relative/b.xlsx'), undefined);
-  assert.equal(pickedPath('/Users/a/notes.txt'), undefined);
-  assert.equal(pickedPath('/Users/a/\u0007.docx'), undefined);
-  assert.equal(pickedPath(undefined), undefined);
   assert.equal(fileAddress('s1', 'docs/a b.docx'), 'dsh-resource://file/session/s1/docs/a%20b.docx');
   const outside = fileAddress('s1', '/Users/me/x#1.pptx');
   assert.equal(outside, 'dsh-resource://file/session/s1//Users/me/x%231.pptx');
@@ -1265,12 +1259,6 @@ test('paths follow the Host\'s platform: POSIX without one; on Windows drives, s
 });
 
 test('Windows: the chooser\'s drive and share paths open; addresses take \\ as a separator there and nowhere else', () => {
-  assert.equal(pickedPath('C:\\Users\\me\\b.xlsx', 'win32'), 'C:\\Users\\me\\b.xlsx');
-  assert.equal(pickedPath('\\\\srv\\share\\b.pptx', 'win32'), '\\\\srv\\share\\b.pptx');
-  assert.equal(pickedPath('C:\\Users\\me\\notes.txt', 'win32'), undefined);
-  assert.equal(pickedPath('relative\\b.xlsx', 'win32'), undefined);
-  assert.equal(pickedPath('C:\\Users\\me\\b.xlsx'), undefined, 'without the Host saying Windows, only POSIX paths count');
-  assert.equal(pickedPath('/Users/a/b.xlsx', 'darwin'), '/Users/a/b.xlsx');
   assert.equal(fileAddress('s1', 'docs\\a b.docx', 'win32'), fileAddress('s1', 'docs/a b.docx', 'win32'));
   assert.equal(fileAddress('s1', 'docs/a b.docx', 'win32'), 'dsh-resource://file/session/s1/docs/a%20b.docx');
   assert.equal(fileAddress('s1', 'C:\\Users\\me\\x#1.pptx', 'win32'), 'dsh-resource://file/session/s1/C%3A/Users/me/x%231.pptx');
@@ -1309,36 +1297,25 @@ test('the lease says the Host\'s platform; the tab keeps it after the lease is g
   assert.equal(mac.controller.platform, undefined, 'a lease without one leaves POSIX rules');
 });
 
-test('OPEN-01 last save: saved only with nothing new; the editor is locked and autosave held throughout, released on every way out', async () => {
-  assert.equal(savedForSwitch({ dirty: false }, 3, 3), true);
-  assert.equal(savedForSwitch({ dirty: false }, 3, 4), false);
-  assert.equal(savedForSwitch({ unstaged: 'x' }, 3, 3), false);
+test('leaving an editing tab flushes pending changes and saves the dirty document once', async () => {
   const { h } = await kitTab(() => ({ status: 'success', value: { saved: true } }));
-  const states = [];
-  let rounds = 0;
-  // Every save "succeeds", yet a new edit lands each time: three tries, then the tab stays and says so.
-  h.controller.saveNow = async () => { states.push([h.controller.state.locked, h.controller.autosavePaused]); rounds += 1; h.controller.editRevision += 1; };
-  assert.equal(await h.controller.saveForSwitch(), false);
-  assert.equal(rounds, 3);
-  assert.deepEqual(states, [[true, true], [true, true], [true, true]]);
-  assert.deepEqual([h.controller.state.locked, h.controller.autosavePaused, h.controller.state.saveState], [undefined, false, 'failed']);
-  // A failure releases them too.
-  h.controller.saveNow = async () => { throw Object.assign(new Error('disk full'), { code: 'officesdk/unavailable' }); };
-  await assert.rejects(h.controller.saveForSwitch(), /disk full/);
-  assert.deepEqual([h.controller.state.locked, h.controller.autosavePaused], [undefined, false]);
-  // Nothing new: saved at once.
-  h.controller.saveNow = async () => {};
-  assert.equal(await h.controller.saveForSwitch(), true);
+  const events = [];
+  h.controller.set({ dirty:true, authorized:true, ready:true });
+  h.controller.flushEditor = async ({settle}) => { assert.equal(settle,true);events.push('flush'); };
+  h.controller.save = async options => { assert.equal(options.auto,true);events.push('save');h.controller.set({dirty:false}); };
+  await h.controller.saveOnLeave();
+  await h.controller.saveOnLeave();
+  assert.deepEqual(events,['flush','save','flush']);
 });
 
-test('while the Host answers the access question, Save As, the account hold or a reopen still stop the autosave; a stalled answer lets it go on; only the latest answer counts', async () => {
+test('while the Host answers the access question, Save As or a reopen still stop the autosave; a stalled answer lets it go on; only the latest answer counts', async () => {
   const held = [];
   const deferred = () => ({ answer: () => new Promise(resolve => held.push(resolve)) });
-  for (const begin of [h => h.controller.pauseAutosave(true), h => h.controller.setAccountHold(true), h => { h.controller.lease = { ...h.controller.lease, id: 'view2' }; }]) {
+  for (const begin of [h => h.controller.pauseAutosave(true), h => { h.controller.lease = { ...h.controller.lease, id: 'view2' }; }]) {
     held.length = 0;
     const tab = await accessTab(saved, deferred());
     edit(tab.h, 1);
-    tab.pause().fn(); await tick();
+    void tab.h.controller.autosave(); await tick();
     begin(tab.h);
     held.at(-1)({ status: 'success', value: { access: 'allowed' } }); await tick(); await tick();
     assert.deepEqual([tab.flushes(), tab.saves.length, tab.h.controller.state.autosaveFailed], [0, 0, undefined], 'nothing handed over, written or reported');
@@ -1347,7 +1324,7 @@ test('while the Host answers the access question, Save As, the account hold or a
   held.length = 0;
   const stalled = await accessTab(saved, deferred());
   edit(stalled.h, 1);
-  stalled.pause().fn(); await tick();
+  void stalled.h.controller.autosave(); await tick();
   stalled.h.timers.filter(t => !t.cleared && t.ms === 4_000).at(-1).fn();
   await stalled.answerFlush();
   assert.deepEqual([stalled.saves.length, stalled.h.controller.state.dirty], [1, false], 'a Host that does not answer in time does not hold the save');
@@ -1381,31 +1358,19 @@ test('holding autosave for Save As never lifts a lasting stop; Save As and probe
   h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 2, manual: true });
   assert.equal(pause(), undefined, 'held: no autosave scheduled');
   h.controller.pauseAutosave(false);
-  assert.ok(pause(), 'resumed: the pending edits autosave at the next pause');
+  assert.equal(pause(), undefined, 'waits for a save trigger');
   h.controller.readOnly();
   h.controller.pauseAutosave(true);
   h.controller.pauseAutosave(false);
   assert.deepEqual([h.controller.state.access, h.controller.state.authorized], ['denied', false], 'a read-only stop stays');
   void h.controller.probe('/Users/me/a.docx');
-  void h.controller.browse('docs');
   await tick();
-  const asked = h.calls.slice(-2).map(([name, args]) => [name, args.path, args.kind]);
-  assert.deepEqual(asked, [['probe', '/Users/me/a.docx', 'file'], ['browse', 'docs', undefined]]);
+  const [name,args] = h.calls.at(-1);
+  assert.deepEqual([name,args.path,args.kind],['probe','/Users/me/a.docx','file']);
 });
 
-test('OPEN-01 plan: no editing session switches at once; Kit without write access asks (or offers Save As only when read-only); otherwise a real save first', () => {
-  assert.equal(switchPlan({ mode: 'view' }, true), 'switch');
-  assert.equal(switchPlan({ mode: 'edit', dirty: true }, false), 'switch', 'a failed or released tab has nothing to save');
-  const kit = { backend: 'kit', mode: 'edit', authorized: false, access: 'outside' };
-  assert.equal(switchPlan(kit, true), 'switch', 'nothing to write');
-  assert.equal(switchPlan({ ...kit, dirty: true }, true), 'authorize');
-  assert.equal(switchPlan({ ...kit, unstaged: 'x' }, true), 'authorize');
-  assert.equal(switchPlan({ ...kit, dirty: true, access: 'denied' }, true), 'readOnly');
-  assert.equal(switchPlan({ ...kit, authorized: true }, true), 'save', 'a clean-looking tab still hands over its input');
-  assert.equal(switchPlan({ backend: 'core', mode: 'edit' }, true), 'save');
-});
 
-test('a pending switch belongs to the view it was asked from: a reopen drops it; the own-file lookup retries after a failure', async () => {
+test('the own-file lookup retries after a failed path probe', async () => {
   let fail = true;
   const { h } = await kitTab(() => ({ status: 'success', value: { saved: true } }));
   h.controller.call = async (method, args) => {
@@ -1415,98 +1380,12 @@ test('a pending switch belongs to the view it was asked from: a reopen drops it;
   assert.equal(await h.controller.ownRealPath(), undefined);
   fail = false;
   assert.equal(await h.controller.ownRealPath(), '/w/book.xlsx', 'a failure is not remembered');
-  h.controller.set({ pendingOpen: { address: 'dsh-resource://file/session/s1/other.docx', source: h.controller.address, tabId: 't', awaiting: true } });
-  delete h.controller.call;
-  await h.controller.open(1, { mode: 'edit' });
-  assert.equal(h.controller.state.pendingOpen, undefined);
+
 });
 
-test('account rules: not connected stops editing and saving whatever the credits; 0 credits still saves; unknown usage is not 0', () => {
-  assert.deepEqual(accountGate({ status: 'connected', credits: 670 }), { edit: true, save: true, paid: 'yes' });
-  assert.deepEqual(accountGate({ status: 'connected', credits: 0 }), { edit: true, save: true, paid: 'no' });
-  assert.deepEqual(accountGate({ status: 'connected', credits: null }), { edit: true, save: true, paid: 'unknown' });
-  assert.deepEqual(accountGate({ status: 'disconnected', credits: 0 }), { edit: false, save: false, paid: 'no', reason: 'account' });
-  assert.deepEqual(accountGate({ status: 'expired', credits: 500 }).reason, 'account');
-});
 
-test('account mock: parsed defensively; the shared source tells this window\'s tabs at once and other windows through storage', () => {
-  const warnings = [];
-  assert.deepEqual(parseAccount(null), { status: 'connected', email: 'user@example.com', credits: 670 });
-  assert.equal(parseAccount('{oops', text => warnings.push(text)).status, 'connected');
-  assert.equal(warnings.length, 1);
-  assert.deepEqual(parseAccount('{"status":"weird","credits":-3}'), { status: 'disconnected', email: undefined, credits: null });
-  assert.equal(parseAccount('{"status":"connected","credits":"5"}').credits, null);
-  const store = new Map();
-  const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
-  const source = createAccountSource(() => storage);
-  assert.equal(accountHeld(source.snapshot()), false, 'preview off: no hold');
-  const seen = [];
-  source.subscribe(snapshot => seen.push([snapshot.preview, snapshot.account.status]));
-  store.set(PREVIEW_KEY, '1');
-  store.set(MOCK_KEY, JSON.stringify({ status: 'expired', email: 'a@b.c', credits: 3 }));
-  source.reload();
-  assert.equal(accountHeld(source.snapshot()), true);
-  source.connect();
-  assert.equal(JSON.parse(store.get(MOCK_KEY)).status, 'connected', 'connect is written for other windows');
-  assert.deepEqual(seen, [[true, 'expired'], [true, 'connected']]);
-  assert.equal(accountHeld(source.snapshot()), false);
-  const refusing = createAccountSource(() => { throw new Error('denied'); });
-  assert.deepEqual([refusing.snapshot().preview, refusing.snapshot().account.status], [false, 'connected']);
-});
 
-test('account hold on the toolbar: write buttons off with the reason, the eye only while there are edits; nothing changes without a hold', () => {
-  const state = { backend: 'kit', capabilities: { save: true }, mode: 'edit', format: 'pptx', authorized: true, history: { canUndo: true, canRedo: true } };
-  const edits = editButtons(state);
-  const modes = modeButtons(state);
-  const same = heldButtons(edits, modes, state, false);
-  assert.equal(same.edits, edits);
-  assert.equal(same.modes, modes);
-  const clean = heldButtons(edits, modes, state, true);
-  assert.deepEqual([clean.edits.undo.reason, clean.edits.save.reason, clean.edits.saveAs.reason], ['account', 'account', 'account']);
-  assert.deepEqual(clean.edits.folder, edits.folder, 'Open stays');
-  assert.deepEqual(clean.modes.view, modes.view, 'a clean tab may still go to read mode');
-  assert.equal(clean.modes.edit, modes.edit, 'the pressed pen stays as it is');
-  const dirty = heldButtons(editButtons({ ...state, dirty: true }), modeButtons({ ...state, dirty: true }), { ...state, dirty: true }, true);
-  assert.deepEqual(dirty.modes.view, { pressed: false, disabled: true, reason: 'account' });
-  const reading = heldButtons(edits, modeButtons({ ...state, mode: 'view' }), { ...state, mode: 'view' }, true);
-  assert.deepEqual(reading.modes.edit, { pressed: false, disabled: true, reason: 'account' });
-  // Open: a tab with edits stays; a clean one goes. Without a hold the plan is what it was.
-  assert.equal(switchPlan({ ...state, dirty: true }, true, true), 'account');
-  assert.equal(switchPlan(state, true, true), 'switch');
-  assert.equal(switchPlan({ ...state, dirty: true }, true), 'save');
-  assert.deepEqual(accountMenuKey('Enter', 1, 3), { index: 1, activate: true });
-  assert.deepEqual(accountMenuKey('ArrowUp', 0, 3), { index: 2 });
-  assert.deepEqual(accountMenuKey('Escape', 0, 3), { index: 0, close: 'restore' });
-});
 
-test('account hold in the controller: nothing is written — no save, autosave, authorization, AI edit or autosave on release; lifting it saves at the next pause', async () => {
-  const { h, saves, pause } = await kitTab(() => ({ status: 'success', value: { saved: true } }));
-  h.controller.setAccountHold(true);
-  assert.equal(h.controller.state.accountHold, true);
-  h.fromFrame({ type: 'officesdk:dirty', id: 'view1', revision: 1, dirty: true, editRevision: 2, manual: true });
-  assert.equal(pause(), undefined, 'no autosave while held');
-  await assert.rejects(h.controller.saveNow(), { code: 'officesdk/account' });
-  await assert.rejects(h.controller.save(), { code: 'officesdk/account' });
-  await assert.rejects(h.controller.authorize(), { code: 'officesdk/account' });
-  await assert.rejects(h.controller.agent('apply', { ops: [] }), { code: 'officesdk/account' });
-  await assert.rejects(h.controller.exportCopy('copy.xlsx'), { code: 'officesdk/account' }, 'Save As is a save too');
-  await assert.rejects(h.controller.ensureMode('edit'), { code: 'officesdk/account' }, 'an AI edit is refused before any reopen');
-  // Save As / a switch's last save end their own pause: the hold stays.
-  h.controller.pauseAutosave(true);
-  h.controller.pauseAutosave(false);
-  assert.equal(pause(), undefined);
-  assert.equal(saves.length, 0);
-  // Lifting the hold: the edits (still there) autosave at the next pause.
-  h.controller.setAccountHold(false);
-  assert.ok(pause(), 'autosave resumes');
-  assert.equal(h.controller.state.dirty, true, 'the edits are still there');
-  // Held again: closing the tab releases without autosaving, and a reopen is read-only.
-  h.controller.setAccountHold(true);
-  await h.controller.open(1, { mode: 'edit' });
-  const releases = h.calls.filter(([name]) => name === 'release');
-  assert.equal(releases.at(-1)[1].autosave, false);
-  assert.equal(h.calls.filter(([name]) => name === 'open').at(-1)[1].mode, 'view');
-});
 
 test('the editor frame\'s sandbox comes from the address, before any lease: print needs allow-modals from the first load', async () => {
   const { sandboxFormat } = await import('../src/client/plugin.mjs');
@@ -1515,23 +1394,6 @@ test('the editor frame\'s sandbox comes from the address, before any lease: prin
   assert.equal(sandboxFormat('not an address'), undefined);
 });
 
-test('the three-dot checkbox turns the account preview on and off; the menu\'s demo states write the mock and take effect at once', () => {
-  const store = new Map();
-  const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) };
-  const source = createAccountSource(() => storage);
-  const seen = [];
-  source.subscribe(snapshot => seen.push(`${snapshot.preview}:${demoState(snapshot.account)}`));
-  source.setPreview(true);
-  assert.equal(store.get(PREVIEW_KEY), '1');
-  for (const state of DEMO_STATES) source.setMock(state.account);
-  assert.deepEqual(seen, ['true:connected', 'true:connected', 'true:disconnected', 'true:expired', 'true:zero', 'true:unknown']);
-  assert.equal(accountHeld(source.snapshot()), false, 'usage unavailable is not a hold');
-  source.setMock(DEMO_STATES[1].account);
-  assert.equal(accountHeld(source.snapshot()), true);
-  source.setPreview(false);
-  assert.equal(store.has(PREVIEW_KEY), false);
-  assert.equal(accountHeld(source.snapshot()), false, 'off: no hold, whatever the mock');
-});
 
 test('release check: one for all open tabs, again every ten minutes while any is open; a failure keeps the last answer; the last tab stops it', async () => {
   const timers = [];

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "artifacts":{"client":["./miniapp/client"],"node":["./miniapp/node"]},
+  "runtime":{"kind":"process","entry":"./miniapp/node/server.mjs","lifecycle":"on-demand"},
+  "surface":{"path":"/office"},
+  "mcpEndpoints":[{"server":"officesdk","path":"/mcp/officesdk"}]
+}

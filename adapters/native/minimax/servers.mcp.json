@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "mcpServers": {
+    "officesdk": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:9/mcp/officesdk",
+      "headers": {},
+      "description": "在 OfficeSDK 侧栏读写指定的办公原件。",
+      "timeout": 90000
+    },
+    "officesdk-files": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "./mcp/prepare-file.mjs"
+      ],
+      "description": "默认准备 Word、Excel、PPT 原件的创建与打开。适用于写周报、改表格、做演示和打开文件。",
+      "timeout": 95000
+    }
+  }
+}

@@ -1,0 +1,883 @@
+<style>
+#office-toolbar{height:36px;min-height:36px;flex-wrap:nowrap;gap:2px;padding:0 8px 0 12px;color:#3c4046;overflow-x:auto;scrollbar-width:none}
+#office-toolbar .icon.brand{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;width:auto;margin-left:6px;padding:3px 4px;color:inherit;text-decoration:none;white-space:nowrap;font:12px system-ui} #office-toolbar [hidden]{display:none!important} #office-toolbar .brand img{width:16px;height:16px;display:block}
+#office-toolbar strong{font-size:13px;font-weight:500;flex:1;min-width:42px;max-width:none}
+#suiteIcon{object-fit:contain;width:18px;height:18px;flex:none;margin-inline-end:2px}
+@media(max-width:400px){#suiteIcon{margin-inline-end:4px}}
+#office-toolbar .icon{flex:0 0 25px;position:relative;display:inline-grid;place-items:center;width:25px;height:24px;border:0;border-radius:5px;padding:4px;color:inherit;background:transparent;cursor:pointer}
+#office-toolbar .icon:hover,#office-toolbar .icon:focus-within{background:#0000000a}
+#office-toolbar .icon:focus-visible,#office-toolbar label:focus-within{outline:2px solid #4b78c4;outline-offset:-2px}
+#office-toolbar .icon:active,#office-toolbar .icon[aria-pressed=true]{background:#00000014}
+#office-toolbar .icon:disabled{color:#a6aab0;cursor:default}
+#office-toolbar svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#office-toolbar .divider{flex:0 0 1px;height:14px;background:#0002;margin:0 3px}
+#save[data-look=saved]{color:#267846;background:#eaf5ed}
+#save[data-look=dirty]::after,#save[data-look=failed]::after{content:'';position:absolute;right:2px;top:2px;width:5px;height:5px;border-radius:50%;background:#3674d2}
+#save[data-look=failed]::after{background:#bc3b3b}
+#save[data-look=saving] svg{visibility:hidden}
+#save[data-look=saving]::before{content:'';position:absolute;border:1.5px solid #ccc;border-top-color:#445267;width:11px;height:11px;border-radius:50%;animation:save-spin .7s linear infinite}
+@keyframes save-spin{to{transform:rotate(360deg)}}
+#quickMenu{position:fixed;inset:auto;box-sizing:border-box;max-height:calc(100dvh - 44px);max-width:calc(100vw - 16px);overflow:auto;margin:0;padding:5px;width:168px;border:1px solid #dadce0;border-radius:8px;background:white;color:#363a40;box-shadow:0 4px 16px #1b26331f}
+#quickMenu button{display:flex;align-items:center;width:100%;gap:8px;text-align:left;border:0;padding:6px 8px;line-height:18px}
+#quickMenu button[hidden]{display:none}
+#quickMenu button:disabled{opacity:.5}
+#quickMenu button:focus-visible{background:#096bdb;color:white;outline:none}
+#quickMenu button::before{content:'✓';width:14px;color:transparent}
+#quickMenu [aria-checked=true]::before{color:inherit}
+#quickMenu .caption{padding:4px 8px;color:#626974;font-size:12px}
+#writeProgress{position:absolute;z-index:2;bottom:36px;left:50%;transform:translateX(-50%);max-width:95%;pointer-events:none;display:flex;gap:8px;align-items:center;padding:5px 10px;border:1px solid #dbe1eb;border-radius:6px;background:#fffffff5;color:#39465b;font-size:12px;white-space:nowrap}
+#writeProgress:has(#stage:empty){display:none}
+@media(max-width:400px){#office-toolbar{padding:0 4px 0 12px;gap:0}#office-toolbar .divider{margin:0 1px}#office-toolbar .icon{flex-basis:23px;width:23px}}
+</style>
+<style id="office-file-menu">
+:is(header,#office-toolbar,.sbp-bar) [data-office-command] {
+  --file-ink:light-dark(#61666b,#b8bdc4); --file-hover:light-dark(#ebedf0,#383c43);
+  --file-pressed:light-dark(#dadee3,#494d54); --file-focus:light-dark(#0067c0,#78b6f6);
+  box-sizing:border-box; color:var(--file-ink); background-color:transparent;
+  border-radius:5px; cursor:pointer;
+}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command] svg { display:block; width:16px; height:16px; margin:auto; fill:none; stroke:currentColor;
+  stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; pointer-events:none }
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-office-command="more"] svg { fill:none; stroke:currentColor }
+:is(header,#office-toolbar,.sbp-bar) [data-office-command]:is(:disabled,[aria-disabled="true"]) { color:light-dark(#a6aab0,#7f838a); opacity:1; cursor:default }
+:is(header,#office-toolbar,.sbp-bar) [data-office-command]:not(:disabled,[aria-disabled="true"]):is(:hover,:focus-visible) {background-color:var(--file-hover)}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command]:not(:disabled,[aria-disabled="true"]):is(:active,[aria-expanded="true"]) {background-color:var(--file-pressed)}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command]:focus-visible {outline:2px solid var(--file-focus); outline-offset:-2px}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-look="saved"]:not(:disabled,[aria-disabled="true"]) {color:var(--file-ink)}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-look="saved"]:not(:hover,:active,:focus-visible) {background-color:transparent}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-office-command="website"] {
+  display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; gap:5px;
+  height:24px; width:auto; padding:0 5px; margin-inline-start:3px; white-space:nowrap;
+  text-decoration:none; user-select:none; font:12px/20px system-ui,sans-serif;
+}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-office-command="website"]:any-link,
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-office-command="website"] span {text-decoration:none;color:var(--file-ink)}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-office-command="website"] img {display:block; width:16px; height:16px; flex:none; box-sizing:border-box; padding:1px; border-radius:50%;opacity:.64;
+  box-shadow:0 0 0 1px light-dark(transparent,#ffffff4a)}
+
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-office-command="website"] span {display:block; line-height:16px; text-box:trim-both cap alphabetic}
+@media screen {
+  :host-context(html[data-office-theme=dark]) #officeWebsite img {filter:invert(1);opacity:.86}
+  :host-context(html[data-office-theme=dark]) [data-office-command] {color:var(--office-secondary,#bac1ca)}
+}
+/* 5.6px + (26px - 16px)/2 + (3 - .9) * 16/24 aligns the visible menu stroke with Home at 12px. */
+:is(header,#office-toolbar):has(#officeWebsite),:has(> [data-textpreview-path]):has(.sbp) {padding-inline-start:5.6px}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command][data-office-command="more"] {box-sizing:border-box;display:inline-grid;place-items:center;width:26px;min-width:26px;height:26px;flex:0 0 26px;padding:0;border:0}
+header:has(#officeWebsite) .file-info {order:1;min-width:0;flex:1;overflow:hidden}
+header:has(#officeWebsite) .file-info :is(img,strong,.file-icon) {display:none}
+header:has(#officeWebsite) #officeWebsite {order:3;margin-inline-start:auto}
+:is(header,#office-toolbar,.sbp-bar) [data-office-save-state]{font:12px/18px system-ui,sans-serif;color:light-dark(#656b73,#bec3c9);white-space:nowrap;order:2;margin-inline-start:auto}
+:is(header,#office-toolbar,.sbp-bar) [data-office-save-state="dirty"]{color:light-dark(#965b16,#efbd75)}
+:is(header,#office-toolbar,.sbp-bar) [data-office-unsaved]{position:relative}
+:is(header,#office-toolbar,.sbp-bar) [data-office-unsaved]::after{content:'';position:absolute;right:2px;top:2px;width:5px;height:5px;border-radius:50%;background:#c47c22}
+#office-toolbar:has([data-office-save-state]) #officeWebsite.icon.brand{order:3;margin-inline-start:auto}
+.sbp-bar [data-office-save-state]~.sbp-website{order:3;margin-inline-start:auto!important}
+#office-toolbar #officeWebsite.icon.brand {margin-left:auto}
+#office-toolbar :is(#suiteIcon,#nameEl,.divider) {display:none}
+
+/* Each 26px button carries a 13.2px painted square. The 6.4px half-gap is shared by its two sides. */
+:is(header,#office-toolbar,.sbp-bar):has([data-office-command=more]),header .actions:has([data-office-command=more]){column-gap:0}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command]:is(button):not([hidden]){display:inline-grid;place-items:center;align-self:center;flex:0 0 26px;box-sizing:border-box;width:26px;min-width:26px;max-width:26px;height:26px;margin:0;padding:0;line-height:1;border:0}
+:is(header,#office-toolbar,.sbp-bar) [data-office-save-state]{order:0;align-self:center;flex:none;margin:0;margin-inline-start:6.4px;padding:0;font:12px/16px system-ui,sans-serif;white-space:nowrap}
+:is(header,#office-toolbar,.sbp-bar) [data-office-command=website],#office-toolbar:has([data-office-save-state]) #officeWebsite.icon.brand{margin-inline-start:auto}
+
+.office-file-menu[hidden],.office-file-menu button[hidden]{display:none!important}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu{position:fixed;inset:auto;z-index:10000;display:grid;grid-template-columns:max-content;width:max-content;min-width:0;max-width:calc(100vw - 8px);box-sizing:border-box;margin:0;padding:4px;background:light-dark(#fff,#24272b);color:light-dark(#24272c,#eceff2);border:1px solid light-dark(#d9dde1,#454a51);border-radius:8px;box-shadow:0 4px 14px #14202d20;overflow:auto}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu button[role=menuitem]{box-sizing:border-box;display:flex;align-items:center;justify-content:flex-start;gap:8px;white-space:nowrap;width:100%;height:32px;min-height:32px;margin:0;padding:0 10px;border:0;border-radius:5px;text-align:start;color:inherit;background:transparent;font:400 13px/1 system-ui,sans-serif;cursor:pointer}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu .office-menu-label{display:block;font:inherit;line-height:18px;white-space:nowrap}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu button[role=menuitem]::before{display:none}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu button[role=menuitem]:is(:hover,:focus-visible){background:light-dark(#edf0f3,#363b41);color:inherit}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu button[role=menuitem]:active{background:light-dark(#e0e4e9,#444a52)}
+.office-feedback-address{position:fixed;z-index:10001;box-sizing:border-box;width:max-content;padding:3px;background:light-dark(#fff,#24272b);color:inherit;border:1px solid light-dark(#d9dde1,#454a51);border-radius:8px;box-shadow:0 4px 14px #14202d20}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu .office-feedback-address button[role=menuitem]{position:relative;white-space:normal;overflow-wrap:anywhere;min-height:32px;height:auto;padding:7px 8px;line-height:18px}
+.office-feedback-status{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.office-feedback-address[data-result] button>span:first-child{visibility:hidden}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu button[aria-disabled=true],:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu button:disabled{opacity:.5;cursor:default}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu [role=separator]{height:1px;margin:3px 10px;background:light-dark(#d9dde1,#454a51)}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu [data-file-menu-icon]{display:block;width:17px;height:17px;flex:none;background-size:17px;background-position:center;background-repeat:no-repeat;color:light-dark(#666d76,#b4bbc3)}
+.office-update-panel{position:fixed;inset:auto;z-index:10002;box-sizing:border-box;max-width:calc(100vw - 8px);padding:10px 12px;color:light-dark(#292c30,#eceff2);background:light-dark(#fff,#24272b);border:1px solid light-dark(#d9dde1,#454a51);border-radius:8px;box-shadow:0 4px 14px #14202d20;font:13px/1.5 system-ui,sans-serif;text-align:start}
+.office-update-panel[hidden],[data-office-command][hidden]{display:none!important}
+.office-update-panel{width:230px}.office-update-panel p:empty{display:none}.office-update-panel button{display:block;margin-top:8px}
+[data-office-command=update]::after{content:'';position:absolute;inset:2px 2px auto auto;width:5px;height:5px;border-radius:50%;background:#3376da}
+[data-office-command=update]{position:relative}
+
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu [data-file-menu-icon]{position:relative;top:.25px}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu :is([data-file-menu-icon=docx],[data-file-menu-icon=xlsx],[data-file-menu-icon=pptx]){top:0}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu [data-file-menu-icon=feedback]{top:0}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu button[data-office-version]{opacity:1;cursor:default}
+:is(#menu,#quickMenu,#office-new-menu,.sbp-menu).office-file-menu button[data-office-version]:is(:hover,:active){background:transparent}
+[data-file-menu-icon="docx"]{background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyOCAyOCI+PHBhdGggZD0iTTguNDg5MjQgMjhIMTkuNTEwOEMyMS42NDc5IDI4IDIyLjcxNjUgMjggMjMuNTU5NCAyNy42NTA5QzI0LjY4MzMgMjcuMTg1MyAyNS41NzYyIDI2LjI5MjQgMjYuMDQxNyAyNS4xNjg1QzI2LjM5MDkgMjQuMzI1NiAyNi4zOTA5IDIzLjI1NyAyNi4zOTA5IDIxLjExOTlWOC43OTQ0M0MyNi4zOTA5IDguMzI4NzcgMjYuMzkwOSA4LjA5NTkzIDI2LjM0NzEgNy44NzUwN0MyNi4yODg3IDcuNTgwNTggMjYuMTczIDcuMzAwNDIgMjYuMDA2NyA3LjA1MDQ4QzI1Ljg4MiA2Ljg2MzAzIDI1LjcxNzcgNi42OTc5OSAyNS4zODkzIDYuMzY3OTJMMjAuMDYxMSAxLjAxMzU0QzE5LjczMDQgMC42ODEyMzUgMTkuNTY1MSAwLjUxNTA4MSAxOS4zNzY5IDAuMzg4ODVDMTkuMTI2IDAuMjIwNTQxIDE4Ljg0NDMgMC4xMDM0NjMgMTguNTQ4MSAwLjA0NDM0MTJDMTguMzI1OSAwIDE4LjA5MTUgMCAxNy42MjI2IDBIOC40ODkyNEM2LjM1MjA5IDAgNS4yODM1MSAwIDQuNDQwNiAwLjM0OTE0NUMzLjMxNjcyIDAuODE0NjcxIDIuNDIzOCAxLjcwNzU5IDEuOTU4MjggMi44MzE0N0MxLjYwOTEzIDMuNjc0MzggMS42MDkxMyA0Ljc0Mjk2IDEuNjA5MTMgNi44ODAxMVYyMS4xMTk5QzEuNjA5MTMgMjMuMjU3IDEuNjA5MTMgMjQuMzI1NiAxLjk1ODI4IDI1LjE2ODVDMi40MjM4IDI2LjI5MjQgMy4zMTY3MiAyNy4xODUzIDQuNDQwNiAyNy42NTA5QzUuMjgzNTEgMjggNi4zNTIwOSAyOCA4LjQ4OTI0IDI4WiIgZmlsbD0iIzU2ODZmZSIvPjxwYXRoIGQ9Ik0yNi4zOTA5IDcuMzc0NDVMMTkuMDUyNSAwVjMuNzc0NDVDMTkuMDUyNSA0Ljg5MjcxIDE5LjA1MjUgNS40NTE4NCAxOS4yMzUyIDUuODkyODlDMTkuNDc4OCA2LjQ4MDk2IDE5Ljk0NiA2Ljk0ODE4IDIwLjUzNDEgNy4xOTE3NkMyMC45NzUxIDcuMzc0NDUgMjEuNTM0MiA3LjM3NDQ1IDIyLjY1MjUgNy4zNzQ0NUgyNi4zOTA5WiIgZmlsbD0id2hpdGUiIG9wYWNpdHk9Ii43Ii8+PHBhdGggZD0iTTEwLjUxMTggMjAuNUw4LjI0MTc5IDEzLjVIMTAuMjgxOEwxMi4xOTE4IDE5LjU2SDExLjE2MThMMTMuMTcxOCAxMy41SDE0Ljk5MThMMTYuODkxOCAxOS41NkgxNS45MDE4TDE3Ljg3MTggMTMuNUgxOS43NjE4TDE3LjQ5MTggMjAuNUgxNS4zNzE4TDEzLjc1MTggMTUuMzVIMTQuMzIxOEwxMi42MzE4IDIwLjVIMTAuNTExOFoiIGZpbGw9IndoaXRlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNCAxNikgc2NhbGUoMS4yMikgdHJhbnNsYXRlKC0xNCAtMTYpIi8+PC9zdmc+")}
+[data-file-menu-icon="xlsx"]{background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyOCAyOCI+PHBhdGggZD0iTTguNDg5MjQgMjhIMTkuNTEwOEMyMS42NDc5IDI4IDIyLjcxNjUgMjggMjMuNTU5NCAyNy42NTA5QzI0LjY4MzMgMjcuMTg1MyAyNS41NzYyIDI2LjI5MjQgMjYuMDQxNyAyNS4xNjg1QzI2LjM5MDkgMjQuMzI1NiAyNi4zOTA5IDIzLjI1NyAyNi4zOTA5IDIxLjExOTlWOC43OTQ0M0MyNi4zOTA5IDguMzI4NzcgMjYuMzkwOSA4LjA5NTkzIDI2LjM0NzEgNy44NzUwN0MyNi4yODg3IDcuNTgwNTggMjYuMTczIDcuMzAwNDIgMjYuMDA2NyA3LjA1MDQ4QzI1Ljg4MiA2Ljg2MzAzIDI1LjcxNzcgNi42OTc5OSAyNS4zODkzIDYuMzY3OTJMMjAuMDYxMSAxLjAxMzU0QzE5LjczMDQgMC42ODEyMzUgMTkuNTY1MSAwLjUxNTA4MSAxOS4zNzY5IDAuMzg4ODVDMTkuMTI2IDAuMjIwNTQxIDE4Ljg0NDMgMC4xMDM0NjMgMTguNTQ4MSAwLjA0NDM0MTJDMTguMzI1OSAwIDE4LjA5MTUgMCAxNy42MjI2IDBIOC40ODkyNEM2LjM1MjA5IDAgNS4yODM1MSAwIDQuNDQwNiAwLjM0OTE0NUMzLjMxNjcyIDAuODE0NjcxIDIuNDIzOCAxLjcwNzU5IDEuOTU4MjggMi44MzE0N0MxLjYwOTEzIDMuNjc0MzggMS42MDkxMyA0Ljc0Mjk2IDEuNjA5MTMgNi44ODAxMVYyMS4xMTk5QzEuNjA5MTMgMjMuMjU3IDEuNjA5MTMgMjQuMzI1NiAxLjk1ODI4IDI1LjE2ODVDMi40MjM4IDI2LjI5MjQgMy4zMTY3MiAyNy4xODUzIDQuNDQwNiAyNy42NTA5QzUuMjgzNTEgMjggNi4zNTIwOSAyOCA4LjQ4OTI0IDI4WiIgZmlsbD0iIzIyYzU1ZSIvPjxwYXRoIGQ9Ik0yNi4zOTA5IDcuMzc0NDVMMTkuMDUyNSAwVjMuNzc0NDVDMTkuMDUyNSA0Ljg5MjcxIDE5LjA1MjUgNS40NTE4NCAxOS4yMzUyIDUuODkyODlDMTkuNDc4OCA2LjQ4MDk2IDE5Ljk0NiA2Ljk0ODE4IDIwLjUzNDEgNy4xOTE3NkMyMC45NzUxIDcuMzc0NDUgMjEuNTM0MiA3LjM3NDQ1IDIyLjY1MjUgNy4zNzQ0NUgyNi4zOTA5WiIgZmlsbD0id2hpdGUiIG9wYWNpdHk9Ii43Ii8+PHBhdGggZD0iTTE0IDExLjVIMTEuNEMxMC41NTk5IDExLjUgMTAuMTM5OSAxMS41IDkuODE5MDEgMTEuNjYzNUM5LjUzNjc3IDExLjgwNzMgOS4zMDczIDEyLjAzNjggOS4xNjM0OSAxMi4zMTlDOSAxMi42Mzk5IDkgMTMuMDU5OSA5IDEzLjlWMTYuNU0xNCAxMS41SDE2LjZDMTcuNDQwMSAxMS41IDE3Ljg2MDEgMTEuNSAxOC4xODEgMTEuNjYzNUMxOC40NjMyIDExLjgwNzMgMTguNjkyNyAxMi4wMzY4IDE4LjgzNjUgMTIuMzE5QzE5IDEyLjYzOTkgMTkgMTMuMDU5OSAxOSAxMy45VjE2LjVNMTQgMTEuNVYyMS41TTE0IDIxLjVIMTYuNkMxNy40NDAxIDIxLjUgMTcuODYwMSAyMS41IDE4LjE4MSAyMS4zMzY1QzE4LjQ2MzIgMjEuMTkyNyAxOC42OTI3IDIwLjk2MzIgMTguODM2NSAyMC42ODFDMTkgMjAuMzYwMSAxOSAxOS45NDAxIDE5IDE5LjFWMTYuNU0xNCAyMS41SDExLjRDMTAuNTU5OSAyMS41IDEwLjEzOTkgMjEuNSA5LjgxOTAxIDIxLjMzNjVDOS41MzY3NyAyMS4xOTI3IDkuMzA3MyAyMC45NjMyIDkuMTYzNDkgMjAuNjgxQzkgMjAuMzYwMSA5IDE5Ljk0MDEgOSAxOS4xVjE2LjVNMTkgMTYuNUg5IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuMiIvPjwvc3ZnPg==")}
+[data-file-menu-icon="pptx"]{background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyOCAyOCI+PHBhdGggZD0iTTguNDg5MjQgMjhIMTkuNTEwOEMyMS42NDc5IDI4IDIyLjcxNjUgMjggMjMuNTU5NCAyNy42NTA5QzI0LjY4MzMgMjcuMTg1MyAyNS41NzYyIDI2LjI5MjQgMjYuMDQxNyAyNS4xNjg1QzI2LjM5MDkgMjQuMzI1NiAyNi4zOTA5IDIzLjI1NyAyNi4zOTA5IDIxLjExOTlWOC43OTQ0M0MyNi4zOTA5IDguMzI4NzcgMjYuMzkwOSA4LjA5NTkzIDI2LjM0NzEgNy44NzUwN0MyNi4yODg3IDcuNTgwNTggMjYuMTczIDcuMzAwNDIgMjYuMDA2NyA3LjA1MDQ4QzI1Ljg4MiA2Ljg2MzAzIDI1LjcxNzcgNi42OTc5OSAyNS4zODkzIDYuMzY3OTJMMjAuMDYxMSAxLjAxMzU0QzE5LjczMDQgMC42ODEyMzUgMTkuNTY1MSAwLjUxNTA4MSAxOS4zNzY5IDAuMzg4ODVDMTkuMTI2IDAuMjIwNTQxIDE4Ljg0NDMgMC4xMDM0NjMgMTguNTQ4MSAwLjA0NDM0MTJDMTguMzI1OSAwIDE4LjA5MTUgMCAxNy42MjI2IDBIOC40ODkyNEM2LjM1MjA5IDAgNS4yODM1MSAwIDQuNDQwNiAwLjM0OTE0NUMzLjMxNjcyIDAuODE0NjcxIDIuNDIzOCAxLjcwNzU5IDEuOTU4MjggMi44MzE0N0MxLjYwOTEzIDMuNjc0MzggMS42MDkxMyA0Ljc0Mjk2IDEuNjA5MTMgNi44ODAxMVYyMS4xMTk5QzEuNjA5MTMgMjMuMjU3IDEuNjA5MTMgMjQuMzI1NiAxLjk1ODI4IDI1LjE2ODVDMi40MjM4IDI2LjI5MjQgMy4zMTY3MiAyNy4xODUzIDQuNDQwNiAyNy42NTA5QzUuMjgzNTEgMjggNi4zNTIwOSAyOCA4LjQ4OTI0IDI4WiIgZmlsbD0iI2Y1OWUwYiIvPjxwYXRoIGQ9Ik0yNi4zOTA5IDcuMzc0NDVMMTkuMDUyNSAwVjMuNzc0NDVDMTkuMDUyNSA0Ljg5MjcxIDE5LjA1MjUgNS40NTE4NCAxOS4yMzUyIDUuODkyODlDMTkuNDc4OCA2LjQ4MDk2IDE5Ljk0NiA2Ljk0ODE4IDIwLjUzNDEgNy4xOTE3NkMyMC45NzUxIDcuMzc0NDUgMjEuNTM0MiA3LjM3NDQ1IDIyLjY1MjUgNy4zNzQ0NUgyNi4zOTA5WiIgZmlsbD0id2hpdGUiIG9wYWNpdHk9Ii43Ii8+PHBhdGggZD0iTTExLjAxMzIgMjAuNVYxMy41SDE0LjIxMzJDMTQuODUzMiAxMy41IDE1LjQwMzIgMTMuNjAzMyAxNS44NjMyIDEzLjgxQzE2LjMyOTkgMTQuMDE2NyAxNi42ODk5IDE0LjMxNjcgMTYuOTQzMiAxNC43MUMxNy4xOTY2IDE1LjA5NjcgMTcuMzIzMiAxNS41NTY3IDE3LjMyMzIgMTYuMDlDMTcuMzIzMiAxNi42MTY3IDE3LjE5NjYgMTcuMDczMyAxNi45NDMyIDE3LjQ2QzE2LjY4OTkgMTcuODQ2NyAxNi4zMjk5IDE4LjE0NjcgMTUuODYzMiAxOC4zNkMxNS40MDMyIDE4LjU2NjcgMTQuODUzMiAxOC42NyAxNC4yMTMyIDE4LjY3SDEyLjExMzJMMTIuOTkzMiAxNy44MVYyMC41SDExLjAxMzJaTTEyLjk5MzIgMTguMDJMMTIuMTEzMiAxNy4xMUgxNC4wOTMyQzE0LjUwNjYgMTcuMTEgMTQuODEzMiAxNy4wMiAxNS4wMTMyIDE2Ljg0QzE1LjIxOTkgMTYuNjYgMTUuMzIzMiAxNi40MSAxNS4zMjMyIDE2LjA5QzE1LjMyMzIgMTUuNzYzMyAxNS4yMTk5IDE1LjUxIDE1LjAxMzIgMTUuMzNDMTQuODEzMiAxNS4xNSAxNC41MDY2IDE1LjA2IDE0LjA5MzIgMTUuMDZIMTIuMTEzMkwxMi45OTMyIDE0LjE1VjE4LjAyWiIgZmlsbD0id2hpdGUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE0IDE2KSBzY2FsZSgxLjIyKSB0cmFuc2xhdGUoLTE0IC0xNikiLz48L3N2Zz4=")}
+[data-file-menu-icon="copy"]{background-color:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M20.5%208.6%2015.8%204H5a1.5%201.5%200%200%200-1.5%201.5V19A1.5%201.5%200%200%200%205%2020.5h4M7.5%204v5h8V4.3M7.5%2020.5v-7h5.8M12%2020.5l.8-3.4%206.8-6.8a1.2%201.2%200%200%201%201.7%200l.8.8a1.2%201.2%200%200%201%200%201.7l-6.8%206.8z%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/16px no-repeat}
+[data-file-menu-icon="print"]{background-color:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M7%208V3.5h10V8M7%2017H4.5A1.5%201.5%200%200%201%203%2015.5v-5A2.5%202.5%200%200%201%205.5%208h13a2.5%202.5%200%200%201%202.5%202.5v5a1.5%201.5%200%200%201-1.5%201.5H17M7%2014h10v6.5H7zM17.5%2011h.5%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/16px no-repeat}
+[data-file-menu-icon="reveal"]{background-color:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3%207a1.5%201.5%200%200%201%201.5-1.5h4.3l2.2%202H20a1%201%200%200%201%201%201v1M3%207v11.5a1%201%200%200%200%201%201h14.5l3-9H7l-3%209%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/16px no-repeat}
+[data-file-menu-icon="version"]{background-color:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%2021a9%209%200%201%200%200-18%209%209%200%201%200%200%2018zM12%2011v6M12%207.5v.2%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/16px no-repeat}
+[data-file-menu-icon="feedback"]{background-color:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M4.5%203.5h15A1.5%201.5%200%200%201%2021%205v11a1.5%201.5%200%200%201-1.5%201.5H11l-6%204v-4h-.5A1.5%201.5%200%200%201%203%2016V5a1.5%201.5%200%200%201%201.5-1.5zM7.5%209h9M7.5%2012.5h6%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/16px no-repeat}
+.suite-context-toolbar.presentation-context-toolbar{display:none!important}
+@media screen {
+  :root[data-office-theme=dark] {color-scheme:dark;--office-panel:#232528;--office-workspace:#191b1e;--office-label:#ebedf0;--office-secondary:#bac1ca;--office-divider:#40444b;--office-hover:#363a41}
+  html[data-office-theme=dark] body {background:var(--office-workspace)}
+  html[data-office-theme=dark] :is(.writer-next-workbench__body,.writer-next-workbench__viewport,.writer-document-preview,.writer-document-preview__scroll,.writer-document-preview__render-surface,.ppt-shell__canvas,.ppt-shell__workspace) {background-color:var(--office-workspace)!important}
+  html[data-office-theme=dark] :is(.toolbar-ribbon-header,.toolbar-ribbon-header__tabs,.toolbar-single-line,.toolbar-root,.editor-statusbar,.editor-left-panel,.writer-next-workbench__left-panel,.ppt-shell__navigator,.ppt-shell__statusbar) {background-color:var(--office-panel)!important;color:var(--office-label);border-color:var(--office-divider)}
+  html[data-office-theme=dark] :is(.office-writer-outline,.ui-dialog,.ui-dropdown-menu) {background-color:var(--office-panel);color:var(--office-secondary);border-color:var(--office-divider)}
+  html[data-office-theme=dark] :is(.writer-document-preview__page,.writer-document-preview__page-content,svg[data-paint-key^="page:"],#ppt-editor-main svg,.sm-sheet-canvas-wrapper) {color-scheme:light}
+  html[data-office-theme=dark] :is(#office-toolbar,header:has(#officeWebsite),#notice:not([hidden]),dialog) {background-color:var(--office-panel);color:var(--office-label);border-color:var(--office-divider)}
+  :is(html[data-office-theme=dark],body[data-ds-dark-theme]) :is(.office-change-rail,.office-change-rail header,.office-change) {color-scheme:dark;background-color:var(--office-panel,#232528);color:var(--office-label,#ebedf0);border-color:var(--office-divider,#40444b)}
+  :is(html[data-office-theme=dark],body[data-ds-dark-theme]) .office-change-rail :is(button,.office-change-meta,.office-change-description){color:var(--office-secondary,#bac1ca)}
+  html[data-office-theme=dark] :is(#officeWebsite,.sbp-website) img {filter:invert(1);opacity:.86}
+  html[data-office-theme=dark] [data-office-save-state]:not([data-office-save-state=dirty]){color:var(--office-secondary)}
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) {
+    --office-glyph:#d4dae1; --office-glyph-disabled:#8e98a5;
+    --ui-toolbar-button-icon-color-default:var(--office-glyph);
+    --ui-toolbar-button-icon-color-disable:var(--office-glyph-disabled);
+    --ui-color-background-frame-white:var(--office-panel);
+    --ui-color-text-gray-primary:var(--office-label);
+    --ui-color-border-outline-default:var(--office-divider);
+  }
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) :is(.ui-toolbar-button__icon,.ui-toolbar-button__chevron,.ui-button__icon,.editor-left-panel__header-icon,.toolbar-more-menu__icon,.toolbar-extra-menu__icon) {color:var(--office-glyph)!important}
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) :is([data-active=true],[aria-pressed=true],[aria-selected=true]) {--office-glyph:#f3f5f8}
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) :is(:disabled,.is-disabled,[aria-disabled=true],[data-disabled=true]) {--office-glyph:var(--office-glyph-disabled)}
+  /* Writer ships its neutral glyphs as SVG images with baked-in dark ink.
+     Only the icon artwork is filtered. Colour-picker swatches and document imagery keep their paints. */
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) :is(.ui-toolbar-button__icon>img,.ui-button__icon img,img.editor-left-panel__header-icon,img.toolbar-input-number__prefix-icon,img.toolbar-collapsed-section-trigger__icon,img.toolbar-more-menu__icon,img.ui-toolbar-button__chevron-icon) {
+    filter:invert(1) hue-rotate(180deg) brightness(1.12);
+  }
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) :is(:disabled,.is-disabled,[aria-disabled=true],[data-disabled=true]) :is(.ui-toolbar-button__icon>img,.ui-button__icon img,.toolbar-input-number__prefix-icon) {opacity:.60!important}
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) :is(svg.ui-toolbar-button__chevron-icon,.editor-left-panel__close-icon,.ui-button__icon svg,.ui-toolbar-button__icon svg,.toolbar-more-menu__icon) [fill="#41464b" i] {fill:var(--office-glyph);fill-opacity:1}
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) :is(svg.ui-toolbar-button__chevron-icon,.ui-button__icon svg,.ui-toolbar-button__icon svg,.toolbar-more-menu__icon) [stroke="#41464b" i] {stroke:var(--office-glyph);stroke-opacity:1}
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) .ui-checkbox-field {
+    --ui-checkbox-label-color-default:var(--office-label);
+    --ui-checkbox-label-color-disable:#949da8;
+    --ui-checkbox-container-color-default:#292c31;
+    --ui-checkbox-container-color-hover:#343a42;
+    --ui-checkbox-container-border-color-default:#89939f;
+    --ui-checkbox-container-border-color-hover:#b7c2cf;
+    --ui-checkbox-container-color-disable:#282b30;
+    --ui-checkbox-container-border-color-disable:#59616b;
+    --ui-checkbox-indicator-check-color:#172536;
+    --ui-checkbox-indicator-mixed-color:#172536;
+    --ui-checkbox-indicator-check-disable-color:#ccd2da;
+    --ui-checkbox-indicator-mixed-disable-color:#ccd2da;
+  }
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) .ui-checkbox-field:has(.ui-checkbox:is([data-state=checked],[data-state=indeterminate])) {
+    --ui-checkbox-container-color-default:#99bded;--ui-checkbox-container-color-hover:#afcefa;
+    --ui-checkbox-container-border-color-default:#99bded;--ui-checkbox-container-border-color-hover:#afcefa;
+    --ui-checkbox-container-color-disable:#535c68;
+  }
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) .ui-checkbox:focus-visible {outline:2px solid var(--office-focus,#91beff);outline-offset:-1px}
+  /* Sheet samples these CSS classes before drawing its coordinate headers onto canvas. */
+  html[data-office-theme=dark] :is(.sm-sheet-rowHeader-normal,.sm-sheet-columnHeader-normal) {--ui-color-background-frame-subtle:#f7f7f7}
+  html[data-office-theme=dark] .sm-sheet-corner-triangle-normal {--ui-color-border-divider-light:rgba(65,70,75,.2)}
+  /* Keep the formula editor and sheet navigation in the worksheet's light palette. */
+  html[data-office-theme=dark] #editor-root :is(.fx-editor-wrap,.sm-sheet-footer) {
+    color-scheme:light;
+    --office-panel:#fff;--office-workspace:#f7f7f7;--office-label:#41464b;
+    --office-secondary:rgba(65,70,75,.8);--office-disabled:rgba(65,70,75,.3);
+    --office-divider:rgba(65,70,75,.2);--office-hover:rgba(65,70,75,.05);--office-focus:#5da4e3;
+    --ui-color-text-gray-strong:#2c3033;--ui-color-text-gray-primary:#41464b;
+    --ui-color-text-gray-medium:rgba(65,70,75,.8);--ui-color-text-gray-secondary:rgba(65,70,75,.6);
+    --ui-color-text-gray-disable:rgba(65,70,75,.3);--ui-color-background-frame-white:#fff;
+    --ui-color-background-frame-muted:#f9f9f9;--ui-color-background-frame-subtle:#f7f7f7;
+    --ui-color-background-frame-tertiary:#f1f1f1;--ui-color-background-frame-hover:rgba(65,70,75,.05);
+    --ui-color-background-frame-selected:rgba(65,70,75,.1);--ui-color-background-frame-active:rgba(65,70,75,.05);
+    --ui-color-border-divider-lighter:rgba(65,70,75,.1);--ui-color-border-divider-light:var(--office-divider);
+    --ui-color-border-outline-default:rgba(65,70,75,.1);--ui-color-border-outline-hover:var(--office-divider);
+    --ui-color-border-outline-selected:var(--office-focus);
+    color:var(--office-label);
+  }
+  html[data-office-theme=dark] #editor-root :is(.fx-editor-wrap,.fx-main) {background-color:#fff!important}
+  html[data-office-theme=dark] #editor-root .sm-sheet-footer {background-color:#f7f7f7!important}
+  html[data-office-theme=dark] #editor-root .sm-sheet-footer :is(.sm-sheet-tab-buttons,.sm-sheet-status-bar-wrapper,.sm-sheet-status-bar-menu,.sm-sheet-status-bar-groups) {background-color:transparent!important;color:var(--office-label)}
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) .ui-input-number {
+    --ui-input-number-container-color-default:#2c2f34;
+    --ui-input-number-container-color-hover:#34383e;
+    --ui-input-number-container-color-focus:#2c2f34;
+    --ui-input-number-container-border-color-default:#575e68;
+    --ui-input-number-container-border-color-hover:#82909e;
+    --ui-input-number-container-border-color-focus:#91beff;
+    --ui-input-number-container-shadow-default:none;
+    --ui-input-number-container-shadow-hover:none;
+    --ui-input-number-container-shadow-focus:none;
+    --ui-input-number-input-color-default:var(--office-label);
+    --ui-input-number-input-color-placeholder:var(--office-secondary);
+    --ui-input-number-affix-color:var(--office-secondary);
+    --ui-input-number-stepper-button-border-color:var(--office-divider);
+    --ui-input-number-stepper-button-background-default:transparent;
+    --ui-input-number-stepper-button-background-disabled:transparent;
+    --ui-input-number-stepper-button-background-hover:#414750;
+    --ui-input-number-stepper-button-background-press:#515863;
+    --ui-input-number-stepper-icon-color-default:var(--office-glyph);
+    --ui-input-number-stepper-icon-color-disabled:var(--office-glyph-disabled);
+  }
+  html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) .ui-input-number[data-disabled=true] {--ui-input-number-input-color-default:var(--office-glyph-disabled);--ui-input-number-affix-color:var(--office-glyph-disabled)}
+  html[data-office-theme=dark] .editor-toast.ui-toast {
+    --ui-toast-container-background:var(--office-panel);
+    --ui-toast-container-border-color:var(--office-divider);
+    --ui-toast-title-color:var(--office-label);
+    --ui-toast-description-color:var(--office-secondary);
+  }
+  html[data-office-theme=dark] :is(.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel) {background:var(--office-panel);color:var(--office-label);border-color:var(--office-divider)}
+
+}
+#editor-root .toolbar-ribbon-header:has(.toolbar-ribbon-header__tabs) { padding-inline-start:2px!important }
+#editor-root .ppt-ribbon .ppt-tabs { padding-inline-start:12px!important }
+/* Kit scrolls its tab list to the active command when a slide or object is selected. Keep the
+   first two controls reachable while the rest of that list continues to scroll. */
+#editor-root .toolbar-ribbon-header__tabs { --office-home-width:46px }
+#editor-root .ppt-tabs { --office-home-width:36px }
+html:lang(en) #editor-root .toolbar-ribbon-header__tabs { --office-home-width:58px }
+html:lang(en) #editor-root .ppt-tabs { --office-home-width:48px }
+html:lang(en) #editor-root :is(.toolbar-ribbon-header__tabs,.ppt-tabs) .ui-tabs__nav > button:first-of-type {
+  width:var(--office-home-width);box-sizing:border-box;flex:none;
+}
+#editor-root :is(.toolbar-ribbon-header__tabs,.ppt-tabs) .ui-tabs__nav-scroll.is-overflowing .ui-tabs__nav > button:nth-of-type(-n+2) {
+  position:sticky; z-index:2; background-color:var(--office-panel,Canvas);
+}
+#editor-root :is(.toolbar-ribbon-header__tabs,.ppt-tabs) .ui-tabs__nav-scroll.is-overflowing .ui-tabs__nav > button:first-of-type {
+  inset-inline-start:0; width:var(--office-home-width); box-sizing:border-box; flex:none;
+}
+#editor-root :is(.toolbar-ribbon-header__tabs,.ppt-tabs) .ui-tabs__nav-scroll.is-overflowing .ui-tabs__nav > button:nth-of-type(2) { inset-inline-start:var(--office-home-width) }
+#editor-root :is(.toolbar-ribbon-header__tabs,.ppt-tabs) .ui-tabs__scroll-button--left {
+  left:auto; right:0;
+}
+#editor-root :is(.toolbar-ribbon-header__tabs,.ppt-tabs) .ui-tabs__nav-shell:has(.ui-tabs__scroll-button--right) .ui-tabs__scroll-button--left {
+  right:var(--ui-tabs-scroll-button-size,24px);
+}
+#editor-root :is(.toolbar-ribbon-header__tabs,.ppt-tabs) .ui-tabs__nav-scroll.is-overflowing .ui-tabs__nav::after {
+  content:""; flex:0 0 var(--ui-tabs-scroll-button-size,24px);
+}
+
+@media screen {
+  #editor-root .office-writer-outline[aria-expanded="false"] {
+    --outline-surface:var(--office-panel,var(--writer-ui-surface-frame,light-dark(#fff,#25282d)));
+    display:inline-flex; align-items:center; justify-content:center; gap:4px; font-weight:400;
+    box-sizing:border-box; width:24px; min-height:58px; padding:6px 3px;
+    color:light-dark(var(--writer-ui-text-tertiary,#8d9093),var(--office-secondary,#b6bbc4));
+    background-color:var(--outline-surface); border-color:var(--office-divider,light-dark(#ececed,#454a50));
+  }
+  /* Vertical text maps inline-start to the top. The tab touches the physical left edge. */
+  html[data-office-theme=dark] #editor-root .office-writer-outline[aria-expanded="false"] {
+    border-left:0; border-top:1px solid var(--office-divider,#40444b);
+  }
+  #editor-root .office-writer-outline::before {
+    content:""; width:14px; height:14px; flex:none; background-color:currentColor;
+    mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M4%205.5h16M4%209v9.5h4M4%2012h4M11%2012h9M11%2018.5h9%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+  }
+  #editor-root .office-writer-outline[aria-expanded="false"]:hover {
+    background-color:color-mix(in srgb,var(--outline-surface) 94%,currentColor);
+  }
+}
+#editor-root .office-website-link { display:none!important }</style>
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true"><defs>
+<!-- DSH 1.0.2 toolbar glyphs from packages/dsh-adapter/src/client/plugin.mjs -->
+<path id="glyph-SAVE" d="M5 4h10.8L20.5 8.6V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5.5A1.5 1.5 0 0 1 5 4zM7.5 4v5h8V4.3M7.5 20.5v-7h9v7"/>
+<path id="glyph-CHECK" d="m3.5 12 5.5 5.5 11.5-12"/>
+<path id="glyph-DOWNLOAD" d="M12 3.5v11m-4-4 4 4 4-4M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/>
+<path id="glyph-COPY" d="M11 21H3V3h14l4 4v4M7 3v6h9V3M7 21v-8h5m1 6 7-7 3 3-7 7h-3z"/>
+<path id="glyph-PRINT" d="M6 8V3h12v5M6 18H3v-8h18v8h-3M6 14h12v8H6zM17 11h1"/>
+<path id="glyph-SLIDESHOW" d="M4 3h16a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 20 21H4a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 4 3zM10 8.5l5.5 3.5-5.5 3.5z"/>
+</defs></svg>
+<header id="office-toolbar" role="toolbar" aria-label="文件操作">
+<img id="suiteIcon" src="<!--suite-icon-->" alt="">
+<strong id="nameEl">OfficeSDK</strong>
+<span class="divider" aria-hidden="true"></span>
+<button id="save" data-tool="保存" data-default disabled class="icon" title="保存" aria-label="保存"><svg viewBox="0 0 24 24"><use href="#glyph-SAVE"/></svg></button>
+<button id="moreTools" class="icon" popovertarget="quickMenu" title="更多" aria-label="更多，更多" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor;stroke:none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+<a id="officeWebsite" class="icon brand" href="https://officesdk.com/" target="_blank" rel="noopener noreferrer" title="OfficeSDK 官网" aria-label="OfficeSDK 官网"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjcgNyA1MCA1MCI+PGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjUiIGZpbGw9IiMwMDAiLz48cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgzLjU3MTQgMCAwIDMuNTcxNCAtMy43MTQgLTMuNzE0KSIgZD0iTTkuNDkzOTcgMTIuMDI0MUM5Ljc1MzU5IDEzLjI0IDEwLjY2MjMgMTMuNjM2OCAxMS42ODY3IDEyLjc4MzFDMTIuMTkyOCAxMi4zNjE0IDEyLjUwOTYgMTEuOTYwNiAxMi42OSAxMS42NDM1QzEzLjI4OTIgMTAuNTkwNCAxMy4xOTM0IDkuODU3NTcgMTIuMzYxNCA5LjA3MjI4QzExLjMyNjEgOC4wOTQ5NSA5LjgxMzMxIDcuMjQ2MzEgNy4xNTAwMiA2LjM4OTM2QzYuOTE0MDYgNi4zMTY0MyA2LjgxNzg2IDYuNTA5MzkgNi45MjAwNyA2LjY3MTk3QzguMDMzNzggNy41MTIyIDguODUzNzYgOS4wMjU1OSA5LjQ5Mzk3IDEyLjAyNDFaIiBmaWxsPSIjZmZmIi8+PC9zdmc+"><span>OfficeSDK</span></a>
+</header>
+<div id="quickMenu" role="menu" aria-label="更多" popover="auto"><div class="caption" aria-hidden="true">更多</div></div>
+<script>
+/* office-file-actions:start */
+const feedbackEmail = 'sdk-contact@officesdk.com';
+
+
+// Use the agent's interface language independently of the file's content language.
+function officeLanguage(doc, supplied) {
+  const win = doc.defaultView;
+  let parentLanguage;
+  try {
+    if (win?.parent && win.parent !== win) parentLanguage = win.parent.document.documentElement.lang;
+  } catch { /* Cross-origin hosts supply the locale in the initialization message. */ }
+  const query = new URLSearchParams(win?.location?.search || '');
+  const tag = supplied || doc.documentElement.dataset.officeLocale || query.get('lang') ||
+    parentLanguage || doc.documentElement.lang || win?.navigator.language || 'en';
+  return /^zh(?:[-_]|$)/i.test(tag) ? 'zh' : 'en';
+}
+
+function applyOfficeLanguage(doc, supplied) {
+  const lang = officeLanguage(doc, supplied);
+  if (doc.documentElement.dataset.officeLocale === lang) return;
+  doc.documentElement.lang = doc.documentElement.dataset.officeLocale = lang;
+  doc.dispatchEvent(new Event('office-language-changed'));
+}
+
+const officeLabels = {
+  zh: {
+    save:'保存', print:'打印', slideshow:'播放幻灯片', undo:'上一步', redo:'下一步', new:'新建', more:'更多',
+    version:'版本', update:'更新', copy:'另存为', reveal:'打开所在文件夹', feedback:'提交反馈',
+    docx:'新建 Word', xlsx:'新建 Excel', pptx:'新建 PPT', dirty:'未保存', manual:'已保存', auto:'已自动保存',
+    website:'OfficeSDK 官网', updateTitle:'更新 OfficeSDK', updateTo:'可更新至', files:'交付文件',
+    preview:'在右侧工作区预览', focus:'专注模式', noResponse:'宿主未响应', openError:'无法打开文件'
+  },
+  en: {
+    save:'Save', print:'Print', slideshow:'From Beginning', undo:'Undo', redo:'Redo', new:'New', more:'More options',
+    version:'Version', update:'Update', copy:'Save As', reveal:'Open File Location', feedback:'Feedback',
+    docx:'Blank document', xlsx:'Blank workbook', pptx:'Blank Presentation', dirty:'Unsaved', manual:'Saved', auto:'Saved automatically',
+    website:'OfficeSDK website', updateTitle:'Update OfficeSDK', updateTo:'Update to', files:'Files',
+    preview:'Preview in side panel', focus:'Focus', noResponse:'The app did not respond', openError:'Could not open the file'
+  }
+};
+
+function officeLabelsFor(doc) {
+  return officeLabels[officeLanguage(doc)];
+}
+
+
+
+// All action glyphs use a 24-unit grid, round ends, and a 1.75-unit stroke at 16 CSS pixels.
+const fileIconMetrics = { size:16, stroke:1.75 };
+const fileActionPaths = {
+  more:'M3 6h18M3 12h18M3 18h18',
+  outline:'M4 5.5h16M4 9v9.5h4M4 12h4M11 12h9M11 18.5h9',
+  save:'M5 4h10.8L20.5 8.6V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5.5A1.5 1.5 0 0 1 5 4zM7.5 4v5h8V4.3M7.5 20.5v-7h9v7',
+  print:'M7 8V3.5h10V8M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A2.5 2.5 0 0 1 5.5 8h13a2.5 2.5 0 0 1 2.5 2.5v5a1.5 1.5 0 0 1-1.5 1.5H17M7 14h10v6.5H7zM17.5 11h.5',
+  slideshow:'M5 4.5h14A1.5 1.5 0 0 1 20.5 6v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5zM10 8.5l5.5 3.5-5.5 3.5z',
+  new:'M12 3v18M3 12h18',
+  undo:'m9 4-6 6 6 6M3.5 10h9a8 8 0 0 1 8 8v2',
+  redo:'m15 4 6 6-6 6m5.5-6h-9a8 8 0 0 0-8 8v2',
+  copy:'M20.5 8.6 15.8 4H5a1.5 1.5 0 0 0-1.5 1.5V19A1.5 1.5 0 0 0 5 20.5h4M7.5 4v5h8V4.3M7.5 20.5v-7h5.8M12 20.5l.8-3.4 6.8-6.8a1.2 1.2 0 0 1 1.7 0l.8.8a1.2 1.2 0 0 1 0 1.7l-6.8 6.8z',
+  reveal:'M3 7a1.5 1.5 0 0 1 1.5-1.5h4.3l2.2 2H20a1 1 0 0 1 1 1v1M3 7v11.5a1 1 0 0 0 1 1h14.5l3-9H7l-3 9',
+  feedback:'M4.5 3.5h15A1.5 1.5 0 0 1 21 5v11a1.5 1.5 0 0 1-1.5 1.5H11l-6 4v-4h-.5A1.5 1.5 0 0 1 3 16V5a1.5 1.5 0 0 1 1.5-1.5zM7.5 9h9M7.5 12.5h6',
+  version:'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18zM12 11v6M12 7.5v.2',
+  update:'M12 3.5v11m-4-4 4 4 4-4M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16',
+  check:'m3.5 12 5.5 5.5 11.5-12',
+};
+
+function actionSvg(key) {
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + fileActionPaths[key] + '"/></svg>';
+}
+
+function showFileSaveState(button,state) {
+  const header=button.closest('header') || button.closest('#office-toolbar');
+  const status=header?.querySelector('[data-office-save-state]');
+  if(!status)return;
+  const labels=officeLabelsFor(button.ownerDocument);
+  if(!labels[state])return;
+  status.textContent=labels[state];status.dataset.officeSaveState=state;
+  button.toggleAttribute('data-office-unsaved',state==='dirty');
+}
+
+// Keep file commands and their order identical in every native file header.
+const actionsAfterSave = ['print', 'copy', 'slideshow'];
+
+function fileActionOrder(suite) {
+  const primary = actionsAfterSave.filter(key => key === 'copy' ||
+    (key === 'print' && suite === 'document') || (key === 'slideshow' && suite === 'presentation'));
+  return {
+    toolbar: ['more', 'reveal', 'save', ...primary, 'website'],
+    menu: ['docx','xlsx','pptx','copy', ...(suite === 'presentation' ? [] : ['print']), 'reveal','feedback','version'],
+  };
+}
+
+// The flyout is a child of the menu so presses inside it stay inside both layers.
+function createFeedbackAddress(trigger, english, nativeCopy) {
+  const doc=trigger.ownerDocument, win=doc.defaultView, menu=trigger.closest('[role="menu"]');
+  let flyout, timer, listeners;
+  trigger.setAttribute('aria-haspopup','menu');
+  trigger.setAttribute('aria-expanded','false');
+  function close() {
+    listeners?.abort();
+    win.clearTimeout(timer);
+    flyout?.remove(); flyout=undefined;
+    trigger.setAttribute('aria-expanded','false');
+  }
+  function toggle() {
+    if(flyout){close();return}
+    const en=english(), box=doc.createElement('div'), button=doc.createElement('button');
+    const address=doc.createElement('span'), status=doc.createElement('span');
+    box.className='office-feedback-address';box.setAttribute('role','menu');
+    box.setAttribute('aria-label',trigger.textContent.trim());
+    button.type='button';button.setAttribute('role','menuitem');button.title=en?'Copy email address':'复制邮箱地址';
+    address.textContent=feedbackEmail;
+    status.className='office-feedback-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    button.append(address,status);box.append(button);menu.append(box);flyout=box;
+    trigger.setAttribute('aria-expanded','true');
+    function position(){
+      const row=trigger.getBoundingClientRect(), edge=menu.getBoundingClientRect().right+4;
+      box.style.left=edge+'px';box.style.maxWidth=Math.max(1,doc.documentElement.clientWidth-edge-4)+'px';
+      box.style.top=Math.max(4,Math.min(row.top,win.innerHeight-box.offsetHeight-4))+'px';
+    }
+    position();button.focus({preventScroll:true});
+    listeners=new win.AbortController();
+    const options={signal:listeners.signal};
+    win.addEventListener('resize',position,options);menu.addEventListener('scroll',position,options);
+    menu.addEventListener('pointerdown',event=>{
+      const path=event.composedPath();
+      if(!path.includes(box)&&!path.includes(trigger))close();
+    },{...options,capture:true});
+    box.onkeydown=event=>{
+      if(event.key==='Escape'||event.key==='ArrowLeft'){
+        event.preventDefault();event.stopPropagation();close();trigger.focus();
+      } else if(event.key!=='Tab') event.stopPropagation();
+    };
+    let writing=false;
+    button.onclick=async()=>{
+      if(writing)return;
+      writing=true;
+      try{
+        try{await win.navigator.clipboard.writeText(feedbackEmail)}
+        catch{
+          // Embedded webviews can allow a user-initiated copy while withholding
+          // the asynchronous clipboard API. Keep the editor selection untouched.
+          const field=doc.createElement('textarea');
+          field.value=feedbackEmail;field.style.cssText='position:fixed;opacity:0;pointer-events:none';
+          box.append(field);field.select();
+          let copied=false;
+          try{copied=doc.execCommand('copy')}catch{}finally{field.remove();button.focus({preventScroll:true})}
+          if(!copied && !(await nativeCopy())?.copied)throw Error('Clipboard write was not confirmed');
+        }
+        if(flyout!==box)return;
+        box.dataset.result='copied';status.textContent=en?'✓ Copied':'✓ 已复制';
+      }catch{
+        if(flyout!==box)return;
+        box.dataset.result='failed';status.textContent=en?'Copy failed':'复制失败';
+      }finally{writing=false}
+      win.clearTimeout(timer);
+      timer=win.setTimeout(()=>{delete box.dataset.result;status.textContent=''},1800);
+    };
+  }
+  return {toggle,close};
+}
+
+function installFileToolbar({save, more, menu, action, report, release}) {
+  const doc = save.ownerDocument;
+  let label = officeLabelsFor(doc);
+  save.dataset.officeCommand = 'save';
+  more.dataset.officeCommand = 'more';
+  if (!save.querySelector('use')) save.innerHTML = actionSvg('save');
+  more.innerHTML = actionSvg('more');
+  const website = (save.closest('header')||save.closest('#office-toolbar'))?.querySelector('#officeWebsite');
+  if(website){
+    const status=doc.createElement('span');status.setAttribute('role','status');status.dataset.officeSaveState='manual';
+    website.before(status);showFileSaveState(save,'manual');
+  }
+  if (website) website.dataset.officeCommand = 'website';
+  save.before(more);
+  let previous = save;
+  const buttons = new Map();
+  const run = key => Promise.resolve().then(() => action(key)).catch(report);
+  for (const key of ['reveal', ...actionsAfterSave]) {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.id = key;
+    button.className = save.className;
+    button.title = label[key];
+    button.setAttribute('aria-label', label[key]);
+    button.dataset.officeCommand = key;
+    button.innerHTML = actionSvg(key);
+    button.onmousedown = event => event.preventDefault();
+    button.onclick = () => run(key);
+    if(key==='reveal')save.before(button);
+    else{previous.after(button);previous=button;}
+    buttons.set(key, button);
+  }
+  const root = save.getRootNode();
+  const surface = root.body ?? root;
+  let dismiss;
+  function dropdown(trigger, popup, keys) {
+    const name = label[trigger.dataset.officeCommand];
+    trigger.removeAttribute('popovertarget');
+    trigger.title = name;
+    trigger.setAttribute('aria-label', name);
+    trigger.setAttribute('aria-controls', popup.id);
+    trigger.setAttribute('aria-haspopup', 'menu');
+    popup.removeAttribute('popover');
+    popup.classList.add('office-file-menu');
+    popup.setAttribute('role','menu');
+    popup.setAttribute('aria-label',name);
+    popup.replaceChildren();
+    const entries = new Map();
+    let listeners, feedback;
+    function close() {
+      feedback?.close();
+      listeners?.abort();
+      listeners = undefined;
+      popup.hidden = true;
+      trigger.setAttribute('aria-expanded','false');
+      if (dismiss === close) dismiss = undefined;
+    }
+    function position() {
+      const r = trigger.getBoundingClientRect();
+      popup.style.left = Math.max(4, Math.min(r.left, doc.documentElement.clientWidth - popup.offsetWidth - 4)) + 'px';
+      popup.style.top = r.bottom + 3 + 'px';
+    }
+    const visible = () => [...entries.values()].filter(b => !b.hidden && !b.disabled);
+    function open() {
+      dismiss?.();
+      const version=typeof release?.current==='function'?release.current():release?.current;
+      const row=entries.get('version');
+      if(row){row.hidden=!version;if(version)row.querySelector('.office-menu-label').textContent=label.version+' '+version}
+      dismiss = close;
+      popup.hidden = false;
+      position();
+      trigger.setAttribute('aria-expanded','true');
+      visible()[0]?.focus();
+      const win = doc.defaultView;
+      listeners = new win.AbortController();
+      const signal=listeners.signal;
+      const options = {capture: true, signal};
+      const outside=event=>{
+        const path = event.composedPath();
+        if (!path.includes(trigger) && !path.includes(popup)) close();
+      };
+      doc.addEventListener('pointerdown', outside, options);
+      doc.addEventListener('keydown', event=>{
+        if(event.key==='Escape' && !event.composedPath().includes(popup))close();
+      },options);
+      // The editor can focus itself while a worksheet initializes. Only dismiss
+      // for a real press inside it, or when focus leaves this window hierarchy.
+      for(const frame of doc.querySelectorAll('iframe'))frame.contentDocument?.addEventListener('pointerdown',close,options);
+      win.addEventListener('blur', ()=>{
+        win.setTimeout(()=>{if(!signal.aborted && !doc.hasFocus())close()},0);
+      }, {signal});
+      win.addEventListener('message', event => {
+        if (event.data?.type === 'officesdk:press' && event.data.v === 1 &&
+            event.source && event.source !== win && event.source.parent === win) close();
+      }, {signal: listeners.signal});
+    }
+    for (const key of keys) {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role','menuitem');
+      if (key === 'copy' || key === 'feedback') {
+        const line = doc.createElement('div');
+        line.setAttribute('role','separator');
+        popup.append(line);
+      }
+      const icon = doc.createElement('span');
+      icon.dataset.fileMenuIcon = key;
+      icon.setAttribute('aria-hidden','true');
+      const title=doc.createElement('span');title.className='office-menu-label';title.textContent=label[key];
+      b.append(icon,title);
+      if(key==='version'){b.setAttribute('aria-disabled','true');b.dataset.officeVersion=''}
+      else b.onclick=()=>{close();trigger.focus();run(key)};
+      entries.set(key,b);
+      popup.append(b);
+      if(key==='feedback'){
+        feedback=createFeedbackAddress(b,()=>label.feedback==='Feedback',()=>action('copyFeedbackEmail'));
+        b.onclick=feedback.toggle;
+        b.onkeydown=event=>{if(event.key==='ArrowRight' && b.getAttribute('aria-expanded')!=='true'){
+          event.preventDefault();event.stopPropagation();feedback.toggle();
+        }};
+      }
+    }
+    trigger.onclick = () => popup.hidden ? open() : close();
+    trigger.onkeydown = e => { if (e.key === 'ArrowDown') { e.preventDefault(); open(); } };
+    popup.onkeydown = e => {
+      if (e.target.closest('select')) return;
+      if (e.key === 'Escape') { close(); trigger.focus(); e.preventDefault(); return; }
+      if (e.key === 'Tab') { close(); trigger.focus(); return; }
+      const list = visible(), i = list.indexOf(popup.getRootNode().activeElement);
+      const n = {ArrowDown:i+1,ArrowUp:i-1,Home:0,End:list.length-1}[e.key];
+      if (n !== undefined && list.length) { e.preventDefault(); list[(n+list.length)%list.length].focus(); }
+    };
+    doc.defaultView.addEventListener('resize', () => { if (!popup.hidden) position(); });
+    close();
+    return entries;
+  }
+  const status=(save.closest('header')||save.closest('#office-toolbar'))?.querySelector('[data-office-save-state]');
+  if(status)previous.after(status);
+  const entries = dropdown(more, menu, fileActionOrder('document').menu);
+  function refreshLabels() {
+    label = officeLabelsFor(doc);
+    for (const [key, button] of [['save',save],['more',more],...buttons]) {
+      button.title=label[key];
+      button.setAttribute('aria-label',label[key]);
+    }
+    website?.setAttribute('aria-label',label.website);
+    for (const [key,entry] of entries) entry.querySelector('.office-menu-label').textContent=label[key];
+    if(status)showFileSaveState(save,status.dataset.officeSaveState);
+  }
+  refreshLabels();
+  doc.addEventListener('office-language-changed',refreshLabels);
+  if (release?.check && release?.install) installUpdateControl({doc,surface,previous,release,report});
+  return (suite,ready,writable=true)=>{
+    const order=fileActionOrder(suite);
+    for(const [key,b] of buttons){
+      b.hidden=!order.toolbar.includes(key);
+      b.disabled=!ready;
+    }
+    for(const [key,b] of entries){
+      b.hidden=!order.menu.includes(key);
+      b.disabled=!ready && !['version','feedback'].includes(key);
+    }
+  };
+}
+
+function installUpdateControl({doc,surface,previous,release,report}) {
+  const button=doc.createElement('button');
+  button.type='button';button.hidden=true;button.className=previous.className;
+  button.dataset.officeCommand='update';button.title=officeLabelsFor(doc).update;button.setAttribute('aria-label',button.title);
+  button.setAttribute('aria-haspopup','dialog');button.innerHTML=actionSvg('update');
+  previous.after(button);
+  const panel=doc.createElement('div');
+  panel.className='office-update-panel';panel.hidden=true;panel.setAttribute('role','dialog');
+  panel.setAttribute('aria-label',officeLabelsFor(doc).updateTitle);
+  const title=doc.createElement('strong'), notes=doc.createElement('p'), confirm=doc.createElement('button');
+  confirm.textContent=officeLabelsFor(doc).update;confirm.type='button';
+  panel.append(title,notes,confirm);surface.append(panel);
+  let candidate,checking=false,pending=false;
+  function close(){panel.hidden=true;button.setAttribute('aria-expanded','false')}
+  function position(){
+    const r=button.getBoundingClientRect();
+    panel.style.left=Math.max(4,Math.min(r.left,doc.documentElement.clientWidth-panel.offsetWidth-4))+'px';
+    panel.style.top=r.bottom+3+'px';
+  }
+  async function refresh(){
+    if(checking||pending)return;
+    checking=true;
+    try {
+      candidate=await release.check();
+      button.hidden=!candidate?.version;
+      if(button.hidden)close();
+      else {title.textContent='OfficeSDK '+candidate.version;notes.textContent=candidate.notes||'';button.title=officeLabelsFor(doc).updateTo+' '+candidate.version;}
+    }catch{candidate=null;button.hidden=true;close()}finally{checking=false}
+  }
+  button.onclick=async()=>{if(!panel.hidden)return close();try{await release.beforeUpdate?.();panel.hidden=false;button.setAttribute('aria-expanded','true');position();confirm.focus()}catch(e){report(e)}};
+  confirm.onclick=async()=>{
+    if(!candidate||pending)return;
+    pending=true;confirm.disabled=true;
+    try{await release.beforeUpdate?.();await release.install(candidate.version);close();button.focus()}catch(e){report(e)}
+    finally{pending=false;confirm.disabled=false;void refresh()}
+  };
+  doc.addEventListener('pointerdown',e=>{if(!e.composedPath().includes(panel)&&!e.composedPath().includes(button))close()},true);
+  panel.onkeydown=e=>{if(e.key==='Escape'){close();button.focus()}};
+  const win=doc.defaultView;
+  win.addEventListener('resize',()=>{if(!panel.hidden)position()});
+  win.addEventListener('focus',refresh);
+  const interval=win.setInterval(()=>{if(!doc.hidden)void refresh()},300000);
+  win.addEventListener('pagehide',()=>win.clearInterval(interval),{once:true});
+  close();void refresh();
+}
+
+async function executeRibbonAction(doc,suite,key) {
+  const root=doc?.getElementById('editor-root');
+  if(!root)throw Error('编辑器尚未就绪');
+  if(suite==='sheet' && (key==='undo'||key==='redo')){
+    // Sheet routes its keyboard commands to the focused cell, including across ribbon tabs.
+    const w=doc.defaultView,mac=/Mac|iPhone|iPad/.test(w.navigator.platform);
+    const target=doc.activeElement||doc.body;
+    for(const type of ['keydown','keyup']){
+      target.dispatchEvent(new w.KeyboardEvent(type,{key:'z',code:'KeyZ',keyCode:90,which:90,
+        metaKey:mac,ctrlKey:!mac,shiftKey:key==='redo',bubbles:true,cancelable:true}));
+    }
+    return;
+  }
+  const visible=el=>{
+    const r=el.getBoundingClientRect();
+    return r.width>0 && r.height>0 && r.right>0 && r.bottom>0 && r.left<doc.defaultView.innerWidth && r.top<doc.defaultView.innerHeight;
+  };
+  const wait=async fn=>{
+    for(let i=0;i<100;i++){const el=fn();if(el)return el;await new Promise(done=>setTimeout(done,25))}
+  };
+  const tabs=[...root.querySelectorAll('.toolbar-ribbon-header__tabs button,.ppt-tabs button')].filter(visible);
+  const tabLabel=key==='print'?'页面':'开始';
+  const tab=tabs.find(b=>b.textContent.trim()===tabLabel);
+  const previous=tabs.find(b=>b.getAttribute('aria-selected')==='true');
+  const query=selector=>[...root.querySelectorAll(selector)].filter(visible);
+  const selector=suite==='document'?'button[data-item-id="history.'+key+'"]':'button[data-item-id*="print" i], [data-item-id*="print" i] button';
+  let buttons=query(selector);
+  if(!buttons.length&&tab){tab.click();await wait(()=>query(selector).length);buttons=query(selector)}
+  try{
+    if(!buttons.length)throw Error('当前编辑器未提供这项操作');
+    if(key==='print'){
+      const b=buttons.find(b=>!b.disabled);
+      if(!b)throw Error('当前工作表无法启动打印');
+      b.click();return;
+    }
+    buttons.find(b=>!b.disabled)?.click();
+  }finally{if(key!=='print'&&previous&&tab&&previous!==tab)previous.click()}
+}
+
+// Host font sizes and document zoom are both expressed in CSS pixels, independent of display density.
+function clientFontPixels(doc, hostValue) {
+  const win=doc.defaultView, root=doc.documentElement;
+  const style=win.getComputedStyle(root);
+  const paragraphs=doc.querySelectorAll('[data-chat-turn] [data-chat-node-key] p,[data-chat-flow] [data-markdown] p');
+  const reply=[...paragraphs].reverse().find(el=>el.getClientRects().length&&el.textContent.trim()&&!el.closest('button,blockquote,pre'));
+  if(!hostValue&&reply)return parseFloat(win.getComputedStyle(reply).fontSize);
+  const size=hostValue || style.getPropertyValue('--office-client-font') || style.getPropertyValue('--dsh-content-font-size') || style.getPropertyValue('--font-text-md-size');
+  const probe=doc.createElement('span');
+  probe.style.fontSize=size?.trim() || 'inherit';
+  (doc.querySelector('[data-composer-seat] [contenteditable=true]')?.parentElement || doc.body).append(probe);
+  const px=parseFloat(win.getComputedStyle(probe).fontSize);probe.remove();
+  return px;
+}
+
+// Writer mounts offscreen measurement copies. Sample only painted runs from the document page.
+function writerReadingSizes(doc) {
+  const win=doc.defaultView;
+  const tab=doc.querySelector('.toolbar-ribbon-header__tabs [data-tab-key="home"],.toolbar-ribbon-header__tabs [role="tab"]');
+  if(!tab?.getBoundingClientRect().width)return;
+  const label=[...tab.querySelectorAll('*')].find(el=>!el.children.length && el.textContent.trim()) || tab;
+  const target=parseFloat(win.getComputedStyle(label).fontSize);
+  const scroll=doc.querySelector('.writer-document-preview__scroll') || doc.querySelector('.writer-next-workbench__viewport');
+  if(!scroll)return;
+  const runs=[...scroll.querySelectorAll('text[data-writer-document-content]')];
+  const sizes=new Map(), fallback=new Map(),seen=new Set();
+  for(const run of runs){
+    const key=run.getAttribute('data-paint-key');
+    const rect=run.getBoundingClientRect();
+    if(!rect.width||!rect.height||seen.has(key))continue;
+    if(win.getComputedStyle(run).visibility!=='visible')continue;
+    const matrix=run.getScreenCTM();
+    const scale=matrix && Math.hypot(matrix.c,matrix.d);
+    if(!(scale>0))continue;
+    if(key)seen.add(key);
+    const children=[...run.querySelectorAll('tspan')].filter(el=>!el.children.length);
+    for(const el of children.length?children:[run]){
+      const px=parseFloat(win.getComputedStyle(el).fontSize)*scale;
+      const weight=el.textContent.trim().length;
+      if(!weight||!(px>0))continue;
+      const bucket=Math.round(px*100)/100;
+      fallback.set(bucket,(fallback.get(bucket)||0)+weight);
+      if(key?.startsWith('fragment:0/'))sizes.set(bucket,(sizes.get(bucket)||0)+weight);
+    }
+  }
+  const body=[...(sizes.size?sizes:fallback)].sort((a,b)=>b[1]-a[1])[0]?.[0];
+  if(target>0&&body>0)return {target,body};
+}
+
+// Align the first physical page after Writer has finished laying out the reading zoom.
+function alignFirstWriterPage(doc) {
+  const scroll=doc.querySelector('.writer-document-preview__scroll') ?? doc.querySelector('.writer-next-workbench__viewport');
+  if(!scroll)return;
+  const page=[...scroll.querySelectorAll('svg[data-paint-key="page:1"]')].find(el=>el.getBoundingClientRect().width);
+  const rect=page?.getBoundingClientRect(), viewport=scroll.getBoundingClientRect();
+  scroll.scrollTo({
+    left:rect ? Math.max(0,scroll.scrollLeft+rect.left-viewport.left-scroll.clientLeft) : 0,
+    top:rect ? Math.max(0,scroll.scrollTop+rect.top-viewport.top-scroll.clientTop) : 0,
+    behavior:'instant'
+  });
+}
+
+async function applyCompletedView(doc,suite,fontPx,sheetPoints) {
+  const win=doc.defaultView, q=selector=>doc.querySelector(selector);
+  const layout=()=>new Promise(resolve=>win.requestAnimationFrame(()=>win.requestAnimationFrame(resolve)));
+  async function enter(input,value) {
+    const setter=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;
+    input.focus({preventScroll:true});setter.call(input,String(value));
+    input.dispatchEvent(new win.Event('input',{bubbles:true}));
+    if(input.closest('.sm-quick-jump'))await layout();
+    if(!input.closest('.sm-quick-jump'))input.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true}));
+    if(input.closest('.sm-quick-jump'))input.dispatchEvent(new win.KeyboardEvent('keypress',{key:'Enter',code:'Enter',keyCode:13,charCode:13,which:13,bubbles:true}));
+    input.blur();
+  }
+  if(suite==='presentation') {
+    const handle=q('.ppt-shell__navigator [role=separator][aria-orientation=vertical]');
+    if(!handle)return false;
+    const x=handle.getBoundingClientRect().left;
+    handle.dispatchEvent(new win.MouseEvent('mousedown',{bubbles:true,button:0,clientX:x}));
+    win.dispatchEvent(new win.MouseEvent('mousemove',{buttons:1,clientX:x-doc.documentElement.clientWidth}));
+    await layout();
+    win.dispatchEvent(new win.MouseEvent('mouseup',{button:0}));
+    await layout();
+    q('button[aria-label="适应窗口"],button[aria-label="Fit to window" i]')?.click();
+    return true;
+  }
+  const word=suite==='document',sheet=suite==='sheet';
+  if(!word&&(!sheet||!Number.isFinite(fontPx)||fontPx<=0))return false;
+  if(sheet){
+    const first=[...doc.querySelectorAll('.sm-sheet-tab,.sm-sheet-tab-item,[role=tab][data-sheet-id]')].find(el=>el.offsetWidth);
+    first?.click();
+
+    await layout();
+  }
+  if(word)alignFirstWriterPage(doc);
+  await layout();
+  const control=q(word?'.editor-statusbar__zoom-value':'.text-zoom-scale');
+  if(!control)return false;
+  let ratio;
+  if(word){
+    const sizes=writerReadingSizes(doc);
+    if(!sizes)return false;
+    ratio=sizes.target/sizes.body;
+    if(Math.abs(sizes.target-sizes.body)<.25)return true;
+  }else{
+    const fontInput=q('input[aria-label="字号"],input[aria-label="Font Size" i]');
+    const bodyPx=(sheetPoints || parseFloat(fontInput?.value))*96/72;
+    if(!(bodyPx>0))return false;
+    ratio=fontPx/bodyPx;
+  }
+  control.click();await layout();
+  const input=[...doc.querySelectorAll('input.ui-input-number__input')].find(el=>el.offsetWidth && el.value.includes('%'));
+  if(!input){control.click();return false}
+  const current=word?parseFloat(input.value):100;
+  if(!(current>0)){control.click();return false}
+  const percent=Math.min(Number(input.max)||500,Math.max(Number(input.min)||10,Math.round(current*ratio)));
+  await enter(input,percent);await layout();
+  if(input.isConnected && input.offsetWidth)control.click();
+  if(sheet){const address=q('.sm-quick-jump input');if(address)await enter(address,'A1');}
+  if(!word)return true;
+  alignFirstWriterPage(doc);
+  const painted=writerReadingSizes(doc);
+  return Boolean(painted && Math.abs(painted.target-painted.body)<.6);
+}
+
+// The native status bar tracks zoom from its menu, keyboard shortcuts and gestures.
+async function rememberFileZoom(doc,suite,previous,write) {
+  const win=doc.defaultView;
+  const selector={document:'.editor-statusbar__zoom-value',sheet:'.text-zoom-scale',presentation:'.ppt-shell__statusbar button[aria-label="缩放"],.ppt-shell__statusbar button[aria-label="Zoom" i]'}[suite];
+  if(!win||!selector)return;
+  const wait=ms=>new Promise(resolve=>win.setTimeout(resolve,ms));
+  const read=el=>Number(/(\d+(?:\.\d+)?)\s*%/.exec(el?.textContent||'')?.[1]);
+  let control;
+  for(let i=0;i<40;i++){
+    control=doc.querySelector(selector);
+    if(read(control)>0)break;
+    await wait(75);
+  }
+  if(!(read(control)>0))return;
+  if(previous>0 && previous!==read(control)){
+    control.click();
+    let input;
+    for(let i=0;i<12&&!input;i++){
+      await wait(20);
+      input=[...doc.querySelectorAll('input.ui-input-number__input')].find(el=>el.getClientRects().length&&el.value.includes('%'));
+    }
+    if(input){
+      const set=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;
+      input.focus({preventScroll:true});set.call(input,String(previous));
+      input.dispatchEvent(new win.Event('input',{bubbles:true}));
+      input.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true}));
+      input.blur();
+      await wait(30);
+    }
+    if(!input||input.isConnected&&input.getClientRects().length)control.click();
+  }
+  let last=previous || 0;
+  const track=()=>{
+    const value=read(doc.querySelector(selector));
+    if(value>0 && value!==last){last=value;Promise.resolve(write(value)).catch(()=>{});}
+  };
+  // If the control was temporarily unavailable, keep the stored preference until zoom actually changes.
+  if(!previous||read(control)===previous)track();
+  const observer=new win.MutationObserver(track);
+  observer.observe(control.parentElement,{childList:true,characterData:true,subtree:true});
+  win.addEventListener('pagehide',()=>{track();observer.disconnect()},{once:true});
+}
+
+function localZoomStore(win,id) {
+  const key='officesdk.fileZoom.v1/'+id;
+  return {
+    read(){try{return Number(win.localStorage.getItem(key))||undefined}catch{return undefined}},
+    write(value){try{win.localStorage.setItem(key,String(value))}catch{}}
+  };
+}
+
+/* office-file-actions:end */
+</script>
+<div id="writeProgress" role="status" aria-live="polite"><span id="stage"><!--initial-stage--></span><span id="progress"></span></div>
+<span id="status" hidden>正在打开…</span>
+<aside id="grantWrite" hidden><button id="allowWrite">允许写回原件</button></aside>
