@@ -4,7 +4,7 @@
  * bundle, SDK resources, host fonts and page, served by kit-host's HTTP handler; the parent page plays the
  * DSH tab. Each suite starts from a fresh (cold) Kit work root.
  *
- *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|all] [--resources packages/dsh-adapter/resources]
+ *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|all] [--resources packages/dsh-adapter/resources]
  *        [--large-docx <file>] [--large-xlsx <file>] [--shots <dir>] [--headed]
  */
 import { createServer } from 'node:http';
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { columnLetters, parseRange } from '../../packages/core/src/agent/xlsx.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { values } = parseArgs({ options: { suite: { type: 'string', default: 'all' }, resources: { type: 'string', default: path.join(repo, 'packages/dsh-adapter/resources') },
@@ -788,6 +789,84 @@ async function presentationRibbonSuite(browser) {
   } finally { await env.dispose(); }
 }
 
+// Hit-test the painted frame with the Sheet's own mouse handling. A second call to
+// getBounding() would only compare the adapter with itself and miss coordinate drift.
+async function sheetGeometrySuite(browser) {
+  const suite = 'sheet-geometry';
+  const env = await environment(browser, suite);
+  try {
+    copyFileSync(path.join(repo, 'packages/dsh-adapter/templates/blank.xlsx'), path.join(env.workspace, 'geometry.xlsx'));
+    const { failed } = await env.open('geometry.xlsx');
+    if (failed) throw new Error(failed.message);
+    const frame = env.frame();
+    const hitCell = async (x, y) => {
+      await env.page.mouse.click(x, y);
+      return frame.evaluate(() => [...document.querySelectorAll('input')].find(node => node.offsetParent && /^[A-Z]+[0-9]+$/.test(node.value))?.value);
+    };
+    const scale = frame.locator('.text-zoom-scale');
+    for (const clicks of [0, -2, 4]) {
+      for (let n = 0; n < Math.abs(clicks); n++) {
+        const before = await scale.innerText();
+        await frame.locator(clicks < 0 ? '.btn-zoomout' : '.btn-zoomin').click();
+        await frame.waitForFunction(value => document.querySelector('.text-zoom-scale')?.innerText !== value, before);
+      }
+      const zoom = parseInt(await scale.innerText(), 10);
+      const command = await env.agent('documentUi', {beginCreation: 'C4:F8'});
+      if (!command.ok) throw new Error(command.message);
+      const marquee = frame.locator('[data-shimo-agent=frame]:visible').first();
+      await marquee.locator('path[stroke-linecap=round]').waitFor({state:'visible'});
+      const {x, y, width, height} = await marquee.boundingBox();
+      const corners = [[3, 3, 'C4'], [width-3, height-3, 'F8'], [-3, 3, 'B4'], [width+3, height-3, 'G8'], [3, -3, 'C3'], [width-3, height+3, 'F9']];
+      const hits = [];
+      for (const [dx, dy] of corners) {
+        hits.push(await hitCell(x + dx, y + dy));
+      }
+      check(suite, 'C4:F8 boundaries match the native grid at ' + zoom + '%', corners.every((point, i) => hits[i] === point[2]), {x, y, width, height, hits});
+      await env.agent('documentUi', {endGeneration:true});
+    }
+    const layout = await env.agent('apply', {ops: [
+      {op:'insertColumns', column:'A', count:26}, {op:'insertRows', row:1, count:50},
+      {op:'freezeRows', count:2},
+    ]});
+    if (!layout.ok) throw new Error(layout.message);
+    const oldCell = await hitCell(370, 300);
+    const nameBox = frame.locator('input:visible');
+    for (const input of await nameBox.all()) {
+      if ((await input.inputValue()) === oldCell) { await input.click(); break; }
+    }
+    await env.page.keyboard.press('Meta+A');
+    await env.page.keyboard.type('Z50');
+    await env.page.keyboard.press('Enter');
+    await frame.waitForTimeout(300);
+    const start = await hitCell(370, 300);
+    const {row, column} = parseRange(start);
+    check(suite, 'native Sheet viewport scrolled', row > parseRange(oldCell).row, {oldCell, start});
+    const endColumn = columnLetters(column + 3);
+    const address = (offset, end = false) => (end ? endColumn : columnLetters(column)) + (row + 1 + offset);
+    const adjusted = await env.agent('apply', {ops:[{op:'setColumnWidth', columns:columnLetters(column+1), width:125}]});
+    if (!adjusted.ok) throw new Error(adjusted.message);
+    await env.agent('documentUi', {beginCreation:start + ':' + address(8,true)});
+    const rows = Array.from({length:9}, (_, i) => [i, i+1, i+2, i+3]);
+    const writing = env.agent('apply', {ops:[{op:'setValues',range:start,values:rows}]});
+    const boxes = await frame.waitForFunction(() => {
+      const rects = [...document.querySelectorAll('[data-shimo-agent=frame]')].filter(el => el.getClientRects().length && el.style.display !== 'none').map(el => {
+        const {left, top, right, bottom} = el.getBoundingClientRect();
+        return {left, top, right, bottom};
+      });
+      return rects.length === 3 && rects.every(r => r.right-r.left > 30 && r.bottom-r.top > 10) ? rects.sort((a,b) => a.top-b.top) : false;
+    }, null, {timeout:8000});
+    const positions = await boxes.jsonValue();
+    const applied = await writing;
+    if (!applied.ok) throw new Error(applied.message);
+    const hits = [];
+    for (const {left, top, right, bottom} of positions) {
+      hits.push(await hitCell(left+3, top+3), await hitCell(right-3, bottom-3));
+    }
+    check(suite, 'three write frames follow scrolled cells with frozen rows and custom column width',
+      isDeepStrictEqual(hits, [address(0),address(2,true),address(3),address(5,true),address(6),address(8,true)]), hits);
+  } finally { await env.dispose(); }
+}
+
 async function newFileSuite(browser) {
   for (const suite of ['word-creation','sheet-creation']) {
     const word = suite === 'word-creation';
@@ -943,7 +1022,7 @@ async function liveReportingSuite(browser) {
 
 const browser = await chromium.launch({ headless: !values.headed });
 try {
-  for (const [name, run] of [['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite]]) {
+  for (const [name, run] of [['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite]]) {
     if (values.suite !== 'all' && values.suite !== name) continue;
     try { await run(browser); } catch (error) { check(name, `the ${name} run finished`, false, error.message); }
   }
