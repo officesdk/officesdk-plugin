@@ -204,49 +204,20 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
           JS
 
-
-  publish-installer:
+  queue-installer:
     needs: github-release
     if: needs.github-release.outputs.multi == 'true' && !inputs.dry_run && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
-      contents: read
-      id-token: write
-    env:
-      VERSION: ${{ inputs.version }}
+      actions: write
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Fetch the released installer and verify its checksum
+      - name: Dispatch the universal installer through its npm trusted publisher
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
         run: |
-          gh release download "v$VERSION" --repo "$GH_REPO" --pattern SHA256SUMS --pattern "officesdk-officesdk-plugin-$VERSION.tgz"
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          import {createHash} from 'node:crypto';
-          const file='officesdk-officesdk-plugin-'+process.env.VERSION+'.tgz';
-          const hex=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-          if(!fs.readFileSync('SHA256SUMS','utf8').split('\n').includes(hex+'  '+file))throw Error('Release installer checksum mismatch');
-          JS
-      - name: Publish the released bytes to npm
-        run: |
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          import {createHash} from 'node:crypto';
-          import {execFileSync} from 'node:child_process';
-          const version=process.env.VERSION, file='officesdk-officesdk-plugin-'+version+'.tgz';
-          const registry='https://registry.npmjs.org';
-          const published=await fetch(registry+'/@officesdk%2fofficesdk-plugin/'+encodeURIComponent(version));
-          if(published.ok){
-            const hash='sha512-'+createHash('sha512').update(fs.readFileSync(file)).digest('base64');
-            if((await published.json()).dist.integrity!==hash)throw Error('npm already has different bytes for this version');
-          }else if(published.status===404){
-            const tag=version.includes('-')?version.split('-')[1].split('.')[0]:'latest';
-            execFileSync('npm',['publish','./'+file,'--registry',registry,'--tag',tag,'--ignore-scripts','--provenance','--access','public'],{stdio:'inherit'});
-          }else throw Error('Could not verify the npm version: '+published.status);
-          JS
+          tag=latest
+          if [[ "$VERSION" == *-* ]]; then prerelease="${VERSION#*-}"; tag="${prerelease%%.*}"; fi
+          gh workflow run npm-publish.yml --repo "$GH_REPO" --ref main -f mode=publish-installer -f "version=$VERSION" -f "tag=$tag" -f dry_run=false
