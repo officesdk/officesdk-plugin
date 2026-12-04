@@ -41,7 +41,7 @@ OfficeSDK for AI Agent (Plugin) lets you edit Word documents, Excel spreadsheets
 
 ### Editor features
 
-In version 1.0.3, the three editors offer **233 top-level ribbon controls**.
+In version 1.0.4, the three editors offer **233 top-level ribbon controls**.
 
 - **Word · 81 features.** Format paragraphs, insert footnotes, and review tracked changes.
 - **Excel · 64 features.** Set up data validation, use PivotTables, and freeze the header row so it stays visible as you scroll.

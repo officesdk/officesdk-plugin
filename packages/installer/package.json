@@ -1,6 +1,6 @@
 {
   "name": "@officesdk/officesdk-plugin",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Install OfficeSDK for the current AI agent",
   "type": "module",
   "bin": {

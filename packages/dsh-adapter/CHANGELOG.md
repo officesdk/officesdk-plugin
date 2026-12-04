@@ -4,6 +4,18 @@
 
 新版本按[发布前确认更新说明](../../docs/NPM.md#发布前确认更新说明)执行。每个明确功能单列一条，纯修复或维护版采用约定的一句说明。发布前确认版本号、渠道和完整中英文文案，将确认稿放在该版本的「### 更新要点」和「### Highlights」中，两种语言逐条对应。运行 `node scripts/whats-new.mjs` 同步随包说明。
 
+## 1.0.4 — 2026-12-04
+
+### 更新要点
+
+- 修复在 DeepSeek Harness 中创建 Excel 表格时，缩放后 AI 选区偏离目标单元格的问题。
+- 在 npm 包的安装说明中加入可直接发送给 Agent 的命令 `npx --yes @officesdk/officesdk-plugin@latest`。
+
+### Highlights
+
+- Fixed an issue in DeepSeek Harness where the AI selection outline could miss its target cells when creating a workbook at a different zoom level.
+- Added the command `npx --yes @officesdk/officesdk-plugin@latest` to the npm package README so you can paste it directly into your agent’s chat.
+
 ## 1.0.3 — 2026-12-03
 
 ### 更新要点
