@@ -10,12 +10,8 @@ const clients = {
   hermes: ['Hermes Agent', 'hermes'],
   minimax: ['MiniMax Code', 'minimax-code'],
   zcode: ['ZCode'],
-  cursor: ['Cursor', 'cursor-agent']
-};
-
-// Recognize these clients before falling back to inherited terminal hints.
-const deferredClients = {
-  kimi: ['Kimi Work', 'kimi-daimon'],
+  cursor: ['Cursor', 'cursor-agent'],
+  kimi: ['Kimi', 'Kimi Work', 'kimi-daimon'],
   qwen: ['QwenWorkCN', 'Qwen Work', '千问办公'],
   doubao: ['DoubaoWork', 'Doubao Work', '豆包工作']
 };
@@ -25,11 +21,6 @@ export const hosts = Object.keys(clients);
 function clientId(value) {
   if (!value) return undefined;
   const name = value.trim().toLowerCase();
-  for (const [id, aliases] of Object.entries(deferredClients)) {
-    if ([id, ...aliases].some(alias => alias.toLowerCase() === name)) {
-      throw Error('This OfficeSDK version does not support ' + value);
-    }
-  }
   return hosts.find(id => id === name || clients[id].some(alias => alias.toLowerCase() === name));
 }
 
@@ -42,7 +33,7 @@ export function chooseHost(explicit, env, parents) {
   }
   for (const executable of parents) {
     const bundle = executable.match(/(?:^|\/)([^/]+)\.app\/Contents\//i);
-    const found = clientId(path.basename(executable).replace(/\.exe$/i, '')) || clientId(bundle?.[1]);
+    const found = clientId(bundle?.[1]) || clientId(path.basename(executable).replace(/\.exe$/i, ''));
     if (found) return found;
   }
   const signals = new Set();

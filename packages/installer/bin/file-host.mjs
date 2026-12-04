@@ -1,10 +1,37 @@
-import fs from 'node:fs/promises';
-import {createHash} from 'node:crypto';
-import {Readable} from 'node:stream';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import fs from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {Readable} from 'node:stream';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+
+const run=promisify(execFile);
+async function enableHermesTools(profile, version) {
+  const paths=[path.join(os.homedir(),'Applications'),'/Applications'].map(dir=>
+    path.join(dir,'Hermes Agent.app/Contents/Resources/agent-payload/bin/hermes'));
+  let cli='hermes';
+  for(const file of paths) {
+    if(await fs.access(file,fs.constants.X_OK).then(()=>true,()=>false)){cli=file;break;}
+  }
+  const options={env:{...process.env,HERMES_HOME:profile},timeout:25000};
+  const status=async()=>{
+    const {stdout}=await run(cli,['plugins','list','--user','--json'],options);
+    return JSON.parse(stdout).find(row=>row.name==='officesdk');
+  };
+  const before=await status();
+  if(!before || before.version!==version)throw Error('Hermes could not register OfficeSDK '+version);
+  if(before.status==='enabled')return;
+  await run(cli,['plugins','enable','officesdk','--no-allow-tool-override'],options);
+  try {
+    if((await status())?.status!=='enabled')throw Error('Hermes did not enable the OfficeSDK tools.');
+  } catch(error) {
+    await run(cli,['plugins','disable','officesdk'],options);
+    throw error;
+  }
+}
 async function readSettings(file) {
   try { return JSON.parse(await fs.readFile(file,'utf8')); }
   catch(error) { if(error.code==='ENOENT')return {}; throw error; }
@@ -50,6 +77,10 @@ export async function prepareEngine() {
 }
 export async function installFileHost({host, route, version, assetDir, project}) {
   const {target,data}=hostLocations(host);
+  if(host==='workbuddy'){
+    const {checkChatInstall}=await import('./workbuddy.mjs');
+    if(await checkChatInstall(target,version))return;
+  }
   const bytes=await assetBytes(route,version,assetDir);
   const {extractTar}=await import('../runtime/tar.mjs');
   const {acquireLease}=await import('../runtime/lease.mjs');
@@ -64,7 +95,9 @@ export async function installFileHost({host, route, version, assetDir, project})
       if(!previous.isDirectory())throw Error('The target is not an OfficeSDK directory: '+target);
       if((await readSettings(path.join(target,integration?'plugins/officesdk':'',route.manifest))).name!==route.name)throw Error('The target belongs to another plugin: '+target);
     }
-    scratch=await fs.mkdtemp(path.join(parent,'.officesdk-install-'));
+    // Hermes discovers nested plugin manifests, including copies kept for rollback.
+    const scratchParent = host === 'hermes' ? data : parent;
+    scratch=await fs.mkdtemp(path.join(scratchParent,'.officesdk-install-'));
     staging=path.join(scratch,'new');
     await extractTar(Readable.from([bytes]),staging,{gzip:true,strip:'package'});
     const identity=await readSettings(path.join(staging,route.manifest));
@@ -93,6 +126,7 @@ export async function installFileHost({host, route, version, assetDir, project})
       await fs.rename(staging,target);activated=true;
       await fs.rename(config,settingsFile);settingsCommitted=true;
       if(manager)await manager.activate(version);
+      if(host==='hermes')await enableHermesTools(path.dirname(data),version);
     } catch(error) {
       if(activated){
         try { await fs.rename(target,staging); }
@@ -113,6 +147,10 @@ export async function installFileHost({host, route, version, assetDir, project})
       throw error;
     } finally {await fs.rm(configTmp,{recursive:true,force:true});}
     if(manager){console.log('Installed and enabled OfficeSDK '+version+' in '+host+'.');return;}
+    if(host==='hermes'){
+      console.log('OfficeSDK '+version+' tools are enabled in Hermes. In Settings → Plugins, turn on the OfficeSDK desktop plugin, then open a new chat. If the panel is missing, run Reload desktop plugins from the command palette.');
+      return;
+    }
     console.log('Installed OfficeSDK '+version+' for '+host+'. Restart the client and enable OfficeSDK in its plugin manager.');
   } finally {
     try { if(scratch&&!keepBackup)await fs.rm(scratch,{recursive:true,force:true}); } finally { await lock.release(); }

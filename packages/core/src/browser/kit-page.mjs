@@ -1,6 +1,6 @@
 import { officeRibbonTerms } from './ribbon-terms.mjs';
 import {startWriterWithoutRulers} from './writer-start.mjs';
-import {rememberFileZoom} from '../../../workspace/file-zoom.mjs';
+import {rememberFileZoom,withZoomMenu} from '../../../workspace/file-zoom.mjs';
 import {applyCompletedView} from '../../../workspace/completed-view.mjs';
 import { executeRibbonAction } from '../../../workspace/ribbon-actions.mjs';
 import { createFrameChannel, quietModals, serveAgent } from './frame.mjs';
@@ -51,14 +51,14 @@ export async function fitWholeWriterPage(document, { timeoutMs = 5000, wait = ms
   for (let waited = 0; waited <= timeoutMs; waited += 100) {
     const zoom = document.querySelector('.editor-statusbar__zoom-value');
     if (zoom) {
-      zoom.click();
-      for (let tries = 0; tries < 20; tries++) {
-        const item = document.querySelector('[data-menu-binding-token="root:fit-whole-page"]');
-        if (item) { item.click(); return true; }
-        await wait(50);
-      }
-      zoom.click();
-      break;
+      return withZoomMenu(document, zoom, async () => {
+        for (let tries = 0; tries < 20; tries++) {
+          const item = document.querySelector('[data-menu-binding-token="root:fit-whole-page"]');
+          if (item) { item.click(); return true; }
+          await wait(50);
+        }
+        return false;
+      });
     }
     await wait(100);
   }

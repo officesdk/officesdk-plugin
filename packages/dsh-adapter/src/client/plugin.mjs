@@ -251,10 +251,7 @@ export function install(ctx, React, environment = {}) {
     const [busy, setBusy] = useState(false);
     const [drafts, setDrafts] = useState();
     const [hintClosed, setHintClosed] = useState(false);
-    // The shared check's answer, unless this header is installing (or installed) an update itself.
-    const [installing, setUpdate] = useState();
-    const checked = useSyncExternalStore(updates.subscribe, updates.snapshot);
-    const update = installing ? { ...checked, ...installing } : checked;
+    const update = useSyncExternalStore(updates.subscribe, updates.snapshot);
     // One user-opened popover per header: 'more' or 'update'. Dialogs the tab raises itself may sit beside it.
     const [open, setOpen] = useState(null);
     const [stop, setStop] = useState('undo');
@@ -284,19 +281,8 @@ export function install(ctx, React, environment = {}) {
     const installUpdate = async version => {
       try{await Promise.all([...controllers.values()].map(c=>c.saveOnLeave()));}catch(e){controller.set({notice:e.message});return;}
       if (anyUnsaved(controllers)) return setOpen('update');
-      setUpdate({ updating: true });
-      // Afterwards every tab asks the branch again: the installed copy (or a newer release) shows in all of them; this
-      // header keeps only what it saw itself (the result, or why the install failed).
-      // Ready only when a newer copy was really installed (it reloads now or after a restart); otherwise nothing is pending.
-      try {
-        const result = await controller.call('updatePlugin', { version });
-        const took = result?.restartRequired === true || Boolean(result?.reloading);
-        // Nothing newer installed: drop this header's own state, so the shared check decides again.
-        setUpdate(took ? { available: false, installed: result.installed, restartRequired: result?.restartRequired === true } : undefined);
-      }
-      // The Host also counts tabs in other windows: then this one's own check passed, so say why here.
-      catch (error) { setUpdate({ failed: error?.code === 'officesdk/unsaved-changes' ? t?.('updateUnsaved') : error.message }); }
-      void updates.check(true);
+      await updates.install(version, () => controller.call('updatePlugin', { version }),
+        error => error?.code === 'officesdk/unsaved-changes' ? t?.('updateUnsaved') : error.message);
     };
     const entry = updateEntry(update);
     const pBusy = toolbarBusy(busy, state);
@@ -452,8 +438,8 @@ export function install(ctx, React, environment = {}) {
         state.notice ? status('sbp-error', state.notice) : null,
         state.fallback ? status('sbp-warn', t?.(state.fallback === 'unsaved' ? 'fallbackUnsaved' : 'fallbackPreview')) : null,
         modes?.edit && state.modeBlocked && state.dirty ? status('sbp-warn', t?.('modeBlocked')) : null,
-        update?.installed ? status('sbp-ok', t?.('updateInstalled')?.replace('{version}', update.installed), t?.('updateInstalledTitle')) : null,
-        update?.failed ? status('sbp-error', t?.('updateFailed'), update.failed) : null,
+        entry === 'ready' ? status('sbp-ok', t?.('updateInstalled')?.replace('{version}', update.installed), t?.('updateInstalledTitle')) : null,
+        entry === 'available' && update.failed ? status('sbp-error', t?.('updateFailed'), update.failed) : null,
         // Save As replaces downloading a copy; Core tabs (no Save As) keep the download.
         caps.export && !edits.saveAs ? h('button', { type: 'button', className: 'sbp-btn', disabled: busy, onClick: () => run(() => controller.exportDownload()) }, t?.('export')) : null,
         // Kit keeps unsaved edits in its own record; drafts belong to the Core documents.

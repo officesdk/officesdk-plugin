@@ -1506,3 +1506,54 @@ test('the first agent joins the PPT tab while the initial open RPC is outstandin
   await joining;
   h.tab.abort();
 });
+
+test('an interrupted update reply and a confirmed installation produce only one result across tabs', async () => {
+  const target = '1.0.5';
+  let state = { current: '1.0.4', latest: target, canUpdate: true, available: true };
+  const watch = createUpdateWatch({ fetch: async () => state });
+  await watch.check();
+  const frames = [];
+  const unsubscribe = watch.subscribe(() => frames.push(watch.snapshot()));
+  try {
+    let calls = 0;
+    const run = async () => {
+      calls++;
+      state = { ...state, installed: target, available: false };
+      throw Error('RPC disconnected during reload');
+    };
+    const first = watch.install(target, run, error => error.message);
+    assert.equal(watch.install(target, run, error => error.message), first);
+    await first;
+    assert.equal(calls, 1);
+    assert.equal(updateEntry(watch.snapshot()), 'ready');
+    assert.ok(frames.every(frame => !(frame.failed && frame.installed)));
+    assert.ok(frames.every(frame => !frame.failed), 'no false failure even for one render');
+    state = { current: target, latest: target, available: false, canUpdate: true };
+    await watch.check(true);
+    assert.equal(updateEntry(watch.snapshot()), 'hidden');
+  } finally { unsubscribe(); }
+});
+
+test('a real update failure permits retry and later disk confirmation clears the old message', async () => {
+  const target = '1.0.5';
+  let state = { current: '1.0.4', latest: target, canUpdate: true, available: true };
+  const watch = createUpdateWatch({ fetch: async () => state });
+  await watch.check();
+  const fail = () => { throw Error('install refused'); };
+  await watch.install(target, fail, error => error.message);
+  assert.equal(watch.snapshot().failed, 'install refused');
+  assert.equal(watch.snapshot().installed, undefined);
+  const retry = watch.install(target, async () => ({ installed: target, restartRequired: true }), error => error.message);
+  assert.equal(updateEntry(watch.snapshot()), 'updating');
+  assert.equal(watch.snapshot().failed, undefined);
+  await retry;
+  assert.equal(updateEntry(watch.snapshot()), 'ready');
+  assert.equal(watch.snapshot().failed, undefined);
+  const second = createUpdateWatch({ fetch: async () => state });
+  await second.check();
+  await second.install(target, fail, error => error.message);
+  state = { ...state, installed: target, available: false };
+  await second.check(true);
+  assert.equal(second.snapshot().failed, undefined);
+  assert.equal(updateEntry(second.snapshot()), 'ready');
+});

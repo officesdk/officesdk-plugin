@@ -150,7 +150,8 @@ function paneFor(id,claim){
        const target=event.data.id,reply=event.ports[0];
        enqueue(async()=>{try{
          if(active!==id||!files.has(target))throw Error('Unknown file');
-         await select(target,true);reply?.postMessage({ok:true});
+         if(target!==active){await savePane(active);await routes.openFile(target,files.get(target),id)}
+         reply?.postMessage({ok:true});
        }catch(e){reply?.postMessage({error:e.message});throw e}finally{reply?.close()}});return;
      }
      if(event.data?.type==='open-created'){

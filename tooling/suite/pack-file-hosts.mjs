@@ -101,6 +101,9 @@ try {
     const bytes=await fs.readFile(archive);
     routes[host]={kind:'file-host',asset,sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length,manifest,name:(await read(path.join(dest,manifest))).name,platforms:['darwin-arm64']};
   }
+  // Personal plugins share the same verified editor archive and add their host's native manifest at installation.
+  for(const host of ['kimi','qwen','doubao'])
+    routes[host]={...routes.hermes,kind:'personal-import'};
   routes.zcode=await buildZCode({repo,scratch,layer,output,version,build,browser});
   routes.codex=await buildCodex({repo,scratch,layer,output,version,build,shipNotices});
   routes.workbuddy=await buildWorkBuddy({repo,scratch,layer,output,version,build,browser,shipNotices});

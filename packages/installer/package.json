@@ -1,6 +1,6 @@
 {
   "name": "@officesdk/officesdk-plugin",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Install OfficeSDK for the current AI agent",
   "type": "module",
   "bin": {
@@ -16,7 +16,9 @@
     "bin/workbuddy.mjs",
     "bin/zcode.mjs",
     "routes.json",
-    "LICENSE"
+    "LICENSE",
+    "bin/personal.mjs",
+    "bin/personal-hosts.mjs"
   ],
   "license": "MIT",
   "engines": {

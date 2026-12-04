@@ -70,10 +70,18 @@ async function invoke(root,name,args) {
   for(let retry=0;;retry++)try{return await request()}catch(e){
     if(!['ENOENT','ECONNREFUSED'].includes(e.code))throw e;
     if(!retry){
-      const cli='/Applications/Cursor.app/Contents/Resources/app/bin/cursor';
+      const grok=process.env.OFFICESDK_IDE_HOST==='grok';
+      const app=grok?'Grok Build.app':'Cursor.app',bin=grok?'grok-build':'cursor';
+      const relative=path.join(app,'Contents/Resources/app/bin',bin);
+      let cli;
+      for(const dir of [path.join(os.homedir(),'Applications'),'/Applications']) {
+        const candidate=path.join(dir,relative);
+        if(await fs.access(candidate,require('node:fs').constants.X_OK).then(()=>true,()=>false)){cli=candidate;break;}
+      }
+      if(!cli)throw Error('Open this trusted project in '+app.replace(/\.app$/,'')+' with OfficeSDK enabled.');
       await new Promise((ok,fail)=>execFile(cli,['--classic',root],{timeout:20000},e=>e?fail(e):ok()));
     }
-    if(retry>=24)throw Error('Open this trusted project in the Cursor IDE with OfficeSDK enabled, then retry.');
+    if(retry>=24)throw Error('Open this trusted project in the IDE with OfficeSDK enabled, then retry.');
     await delay(500);
   }
 }
