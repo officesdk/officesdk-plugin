@@ -372,7 +372,7 @@ export function changelogSection(text, version) {
  * the npm version page, give the install command, name the asset's integrity, say what the tag marks, and carry the
  * package's own CHANGELOG section for the version.
  */
-export async function releaseNotes({ version, tgz, registry = NPMJS, fetchImpl = fetch }) {
+export async function releaseNotes({ version, tgz, registry = NPMJS, fetchImpl = fetch, multiHost = false }) {
   if (!publishableVersion(version)) throw new Error(`${JSON.stringify(version ?? '')} is not X.Y.Z or X.Y.Z-alpha|beta|rc|test.N`);
   registry = slash(registry);
   if (!existsSync(tgz)) throw new Error(`${tgz} does not exist (npm pack ${PACKAGE_NAME}@${version} writes it)`);
@@ -394,6 +394,21 @@ export async function releaseNotes({ version, tgz, registry = NPMJS, fetchImpl =
       changes = changelogSection(await fs.readFile(path.join(work, 'package/CHANGELOG.md'), 'utf8'), version);
     } catch { changes = undefined; } finally { await fs.rm(work, { recursive: true, force: true }); }
   }
+  if (multiHost) {
+    return [
+      changes || '',
+      '### Install',
+      '',
+      'Run this command in your agent on an Apple Silicon Mac.',
+      '',
+      '```sh',
+      `npx --yes @officesdk/officesdk-plugin@${version}`,
+      '```',
+      '',
+      'The host packages and SHA256SUMS are attached below.',
+      '',
+    ].join('\n');
+  }
   const page = `https://www.npmjs.com/package/${PACKAGE_NAME}/v/${version}`;
   return [
     ...changes ? ['## Changes', '', changes, ''] : [],
@@ -414,7 +429,7 @@ export async function releaseNotes({ version, tgz, registry = NPMJS, fetchImpl =
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const { values } = parseArgs({ args: rest, options: { package: { type: 'string' }, version: { type: 'string' }, tag: { type: 'string' }, registry: { type: 'string' }, out: { type: 'string' }, to: { type: 'string' }, rollback: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const { values } = parseArgs({ args: rest, options: { package: { type: 'string' }, version: { type: 'string' }, tag: { type: 'string' }, registry: { type: 'string' }, out: { type: 'string' }, to: { type: 'string' }, rollback: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'multi-host': { type: 'boolean' } } });
   // An empty --registry or NPM_REGISTRY means npmjs.
   const registry = slash(values.registry || process.env.NPM_REGISTRY || NPMJS);
   switch (command) {
@@ -440,7 +455,7 @@ async function main() {
     }
     case 'release-notes': {
       if (!values.version || !values.package) throw new Error('release-notes needs --version <version> and --package <tgz>');
-      return process.stdout.write(await releaseNotes({ version: values.version, tgz: values.package, registry }));
+      return process.stdout.write(await releaseNotes({ version: values.version, tgz: values.package, registry, multiHost: values['multi-host'] }));
     }
     default: throw new Error(`unknown command ${command} (publish, rollback, dist-tag, release-notes)`);
   }

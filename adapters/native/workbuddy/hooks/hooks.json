@@ -1,0 +1,16 @@
+{
+  "description": "为日常办公文件请求提供默认编辑器选择",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 \"${CODEBUDDY_PLUGIN_ROOT}/hooks/office-context.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

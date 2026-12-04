@@ -1,0 +1,192 @@
+<!doctype html>
+<html data-office-surface="editor">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OfficeSDK</title>
+    <style>
+      /* app-theme */
+      html[data-office-surface="delivery"],
+      html[data-office-surface="delivery"] body { height:auto; background:transparent; }
+      html[data-office-surface="delivery"] :is(#office-chrome,#editor-root),
+      html[data-office-surface="delivery"] #office-notice[hidden],
+      #office-chrome[hidden] { display:none!important; }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      [data-office-surface="editor"] [data-office-delivery] { display:none!important }
+      #office-chrome {
+        flex: none;
+        z-index: 5;
+      }
+      #editor-root {
+        position: relative;
+        min-height: 0;
+        flex: 1;
+        isolation: isolate;
+      }
+      #office-notice {
+        margin: 12px;
+        font: 14px system-ui;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="office-chrome">
+      <template shadowrootmode="open"
+        ><style>
+          :host {
+            display: block;
+            color: var(--office-text);
+            background: var(--office-surface);
+            font: 13px system-ui;
+          }
+          dialog,
+          input {
+            color: var(--office-text);
+            background: var(--office-surface);
+          }
+          :focus-visible {
+            outline: 2px solid var(--office-focus);
+          }
+          * {
+            box-sizing: border-box;
+          }
+          [hidden] {
+            display: none !important;
+          }
+          body {
+            margin: 0;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            color: var(--office-text);
+            font:
+              13px -apple-system,
+              system-ui,
+              sans-serif;
+          }
+          header {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            padding: 0 12px;
+            height: 38px;
+            flex: none;
+            border-bottom: 1px solid var(--office-border);
+          }
+          header img {
+            width: 18px;
+            height: 18px;
+          }
+          strong {
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            overflow: hidden;
+            min-width: 0;
+            font-weight: 500;
+            margin: 0 3px;
+          }
+          button {
+            background: var(--office-surface);
+            color: inherit;
+            border: 0;
+            font: inherit;
+            cursor: pointer;
+          }
+          header > img, header button { flex: none; }
+          .file-info { display:flex; flex:1; align-items:center; min-width:0; gap:3px; }
+          .file-info > img { flex:none; }
+          header button {
+            width: 28px;
+            height: 28px;
+            border-radius: 4px;
+          }
+          header button:hover,
+          button:focus-visible {
+            background: var(--office-hover);
+          }
+          button:disabled {
+            opacity: 0.45;
+            cursor: default;
+          }
+          svg {
+            width: 17px;
+            height: 17px;
+            fill: none;
+            stroke: currentColor;
+            stroke-linejoin: round;
+            stroke-linecap: round;
+            stroke-width: 1.6;
+            vertical-align: middle;
+          }
+          #menu {
+            position: absolute;
+            top: 36px;
+            z-index: 3;
+            background: var(--office-surface);
+            padding: 8px;
+            border: 1px solid var(--office-border);
+            border-radius: 5px;
+            box-shadow: 0 3px 12px #0002;
+          }
+          #menu label {
+            display: block;
+            padding: 4px;
+          }
+          iframe {
+            border: 0;
+            flex: 1;
+            width: 100%;
+            min-height: 0;
+          }
+          output {
+            overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:35%; flex:none;
+            color: var(--office-muted);
+            font-size: 12px;
+          }
+          aside {
+            padding: 8px 12px;
+            background: var(--office-hover);
+            color: var(--office-text);
+          }
+          dialog {
+            border: 1px solid var(--office-border);
+            border-radius: 6px;
+          }
+          dialog input {
+            padding: 5px;
+          }
+          /* file-website-style */
+        </style>
+        <header>
+          <div class="file-info"><img id="icon" alt="" /><strong></strong><output role="status">正在打开…</output></div>
+          <button id="save" aria-label="保存" title="保存">
+            <svg viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8M13 5v2" /></svg>
+          </button>
+          <button id="more" title="更多" aria-label="更多" aria-expanded="false">•••</button
+          >
+          <!-- file-website -->
+        </header>
+        <div id="menu" hidden role="group" aria-label="更多"></div>
+        <aside hidden role="alert"></aside>
+        <dialog>
+          <form method="dialog">
+            <label>副本文件名 <input required /></label><button value="cancel" formnovalidate>取消</button
+            ><button value="save">保存</button>
+          </form>
+        </dialog>
+      </template>
+    </div>
+    <p id="office-notice" role="status" hidden>正在打开 OfficeSDK…</p>
+    <div id="editor-root"></div>
+    <!-- app-script -->
+  </body>
+</html>

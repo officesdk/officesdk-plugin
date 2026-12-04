@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [{
+      "hooks": [{
+        "type": "command",
+        "command": "node \"${PLUGIN_ROOT}/hooks/office-intent.cjs\"",
+        "timeout": 5
+      }]
+    }]
+  }
+}

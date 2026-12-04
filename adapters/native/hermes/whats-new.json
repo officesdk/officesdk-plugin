@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "latestReleased": "0.1.4",
+  "entries": [
+    {
+      "version": "0.1.4",
+      "highlights": [
+        "按办公意图创建 Word，支持本机图片。",
+        "新建演示文稿前选择页数和风格。",
+        "通过会话文件卡打开原件。"
+      ],
+      "highlightsEn": [
+        "Create documents by intent and insert local images.",
+        "Choose the slide count and style before creating a deck.",
+        "Reopen an original from its conversation card."
+      ]
+    },
+    {
+      "version": "0.1.3",
+      "highlights": [
+        "新建 Word 可一次写入完整正文，并从首次落盘的 DOCX 核验段落。",
+        "编辑器暂未打开时单独显示交付状态，稍后可在会话面板打开同一原件。"
+      ],
+      "highlightsEn": []
+    },
+    {
+      "version": "0.1.2",
+      "highlights": [
+        "Excel 支持在本机插入并保存浮动图片与单元格图片。",
+        "Word 支持导出 PDF。"
+      ],
+      "highlightsEn": [
+        "Insert and save floating pictures and pictures anchored to cells in Excel files.",
+        "Export a Word document as a PDF."
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "highlights": [
+        "在 Hermes 对话旁打开 Word、Excel 与 PowerPoint，使用当前文档的编辑工具。"
+      ],
+      "highlightsEn": [
+        "Open Word, Excel and PowerPoint beside the Hermes conversation."
+      ]
+    }
+  ]
+}

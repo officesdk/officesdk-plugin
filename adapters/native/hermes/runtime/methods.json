@@ -1,0 +1,124 @@
+{
+  "open": [
+    "path",
+    "revision",
+    "mode"
+  ],
+  "engineStatus": [],
+  "skillsStatus": [],
+  "skillSetEnabled": [
+    "name",
+    "enabled"
+  ],
+  "skillPrefetch": [
+    "name"
+  ],
+  "skillClearCache": [
+    "name"
+  ],
+  "skillsCheckUpdates": [],
+  "release": [
+    "id",
+    "autosave"
+  ],
+  "renew": [
+    "id"
+  ],
+  "access": [
+    "id"
+  ],
+  "rebind": [
+    "id",
+    "revision",
+    "diverged"
+  ],
+  "save": [
+    "id",
+    "editRevision",
+    "approved",
+    "overwrite"
+  ],
+  "exportTo": [
+    "id",
+    "editRevision",
+    "target"
+  ],
+  "probe": [
+    "path",
+    "kind"
+  ],
+  "browse": [
+    "path"
+  ],
+  "resolveDiskChange": [
+    "id",
+    "useDisk"
+  ],
+  "listDrafts": [],
+  "discardDraft": [
+    "draftId"
+  ],
+  "exportDraft": [
+    "draftId",
+    "target"
+  ],
+  "agentNext": [
+    "confirmDelivery"
+  ],
+  "agentAlive": [
+    "requestId",
+    "deliveryToken"
+  ],
+  "agentReply": [
+    "requestId",
+    "ok",
+    "result",
+    "code",
+    "message"
+  ],
+  "agentStop": [
+    "path"
+  ],
+  "updateStatus": [
+    "refresh"
+  ],
+  "updatePlugin": [
+    "version"
+  ],
+  "listStyles": [],
+  "rememberStyle": [
+    "style"
+  ],
+  "selectTemplate": [
+    "kind",
+    "id"
+  ],
+  "templatePick": [],
+  "styleSuggestion": [],
+  "dismissStyleSuggestion": [
+    "id"
+  ],
+  "whatsNew": [],
+  "whatsNewSeen": [
+    "version"
+  ],
+  "selectionCreate": [
+    "path",
+    "selectionRequest",
+    "selectionLanguage"
+  ],
+  "selectionUpdate": [
+    "id",
+    "selectionState"
+  ],
+  "selectionParallel": [
+    "id"
+  ],
+  "fileMenuAction": [
+    "id",
+    "action"
+  ],
+  "revealDelivery": [
+    "path"
+  ]
+}

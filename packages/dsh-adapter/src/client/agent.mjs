@@ -79,6 +79,12 @@ export class AgentBridge {
   async serve(sessionId, command) {
     if (command.kind === 'cancel') { this.running.get(command.target)?.abort(); return; }
     // One-way: the Host saved this file for the AI, so the tab must not treat the new revision as foreign.
+    if(command.kind==='generation-finished'){
+      const address=await this.documentAddress(sessionId,command.path,command);
+      const c=this.controllers.byAddress.get(address);
+      if(c)await c.finishCreation(command.points);
+      return;
+    }
     if (command.kind === 'saved') {
       const address = await this.documentAddress(sessionId, command.path, command);
       const controller = this.controllers.byAddress.get(address);
@@ -194,9 +200,16 @@ export class AgentBridge {
       return {opened:true};
     }
     const { controller, format } = await this.document(sessionId, command.path, signal, command);
+    if (command.kind === 'read' && (command.creationArea || command.initialBlank || command.slideCount)) {
+      controller.awaitingCreationEnd = true;
+    }
     // selection_rewrite: the user's own request, so no approval card; the page checks the selection still holds.
     if (command.kind === 'read' && command.creationArea && !command.initialBlank && (format === 'docx' || format === 'xlsx')) {
-      await controller.agent('documentUi', {beginCreation:command.creationArea}, signal);
+      if (command.initialContentReady) {
+        await controller.finishCreation(undefined, signal);
+      } else {
+        await controller.agent('documentUi', {beginCreation:command.creationArea}, signal);
+      }
     }
     if (command.kind === 'rewrite') {
       const { selection, text, values } = command;

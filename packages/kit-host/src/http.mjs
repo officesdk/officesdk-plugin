@@ -65,7 +65,7 @@ async function readBody(req, cap) {
   return Buffer.concat(chunks);
 }
 
-export function createKitHttpHandler({ documents, admit, allowedOrigin, staticRoots, meta = view => view, prefix = '/shimo', reviews }) {
+export function createKitHttpHandler({ documents, admit, allowedOrigin, staticRoots, meta = view => view, prefix = '/shimo', reviews, zoom }) {
   const base = `${prefix}/kit/`;
   const sameOrigin = req => {
     const origin = req.headers.origin;
@@ -126,6 +126,11 @@ export function createKitHttpHandler({ documents, admit, allowedOrigin, staticRo
       if (route === 'meta' && !writing) {
         const view=documents.view(viewId,peer), info=meta(view);
         return json(res,200,reviews && view.writer ? {...info,reviewHistory:true} : info),true;
+      }
+      if(route==='zoom' && zoom && method==='POST'){
+        const view=documents.view(viewId,peer);
+        const {value}=JSON.parse((await readBody(req,128)).toString('utf8'));
+        zoom(view,value);return json(res,200,{}),true;
       }
       if (route==='reviews' && reviews && (method==='GET' || method==='POST')) {
         const view=documents.view(viewId,peer);

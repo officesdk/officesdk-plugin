@@ -1,0 +1,75 @@
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const clients = {
+  dsh: ['DeepSeek Harness', 'dsh'],
+  workbuddy: ['WorkBuddy'],
+  codex: ['Codex'],
+  antigravity: ['Antigravity', 'agy'],
+  grok: ['Grok Build', 'grok-build'],
+  hermes: ['Hermes Agent', 'hermes'],
+  minimax: ['MiniMax Code', 'minimax-code'],
+  zcode: ['ZCode'],
+  cursor: ['Cursor', 'cursor-agent']
+};
+
+// Recognize these clients before falling back to inherited terminal hints.
+const deferredClients = {
+  kimi: ['Kimi Work', 'kimi-daimon'],
+  qwen: ['QwenWorkCN', 'Qwen Work', '千问办公'],
+  doubao: ['DoubaoWork', 'Doubao Work', '豆包工作']
+};
+
+export const hosts = Object.keys(clients);
+
+function clientId(value) {
+  if (!value) return undefined;
+  const name = value.trim().toLowerCase();
+  for (const [id, aliases] of Object.entries(deferredClients)) {
+    if ([id, ...aliases].some(alias => alias.toLowerCase() === name)) {
+      throw Error('This OfficeSDK version does not support ' + value);
+    }
+  }
+  return hosts.find(id => id === name || clients[id].some(alias => alias.toLowerCase() === name));
+}
+
+export function chooseHost(explicit, env, parents) {
+  const specified = explicit || env.OFFICESDK_HOST;
+  if (specified) {
+    const found = clientId(specified);
+    if (!found) throw Error('Unknown host: ' + specified + '. Choose one of ' + hosts.join(', '));
+    return found;
+  }
+  for (const executable of parents) {
+    const bundle = executable.match(/(?:^|\/)([^/]+)\.app\/Contents\//i);
+    const found = clientId(path.basename(executable).replace(/\.exe$/i, '')) || clientId(bundle?.[1]);
+    if (found) return found;
+  }
+  const signals = new Set();
+  if (env.CODEX_THREAD_ID) signals.add('codex');
+  if (env.CURSOR_AGENT === '1') signals.add('cursor');
+  const terminal = clientId(env.TERM_PROGRAM);
+  if (terminal) signals.add(terminal);
+  if (signals.size === 1) return [...signals][0];
+  throw Error('Select the current client using --host <name>. Available: ' + hosts.join(', '));
+}
+
+export function parentExecutables() {
+  const result = [];
+  if (process.platform === 'win32') return result;
+  let pid = process.ppid;
+  for (let depth = 0; pid > 1 && depth < 18; depth++) {
+    let row;
+    try {
+      row = execFileSync('ps', ['-p', String(pid), '-o', 'ppid=', '-o', 'comm='],
+        { encoding:'utf8', timeout:1500, stdio:['ignore', 'pipe', 'ignore'] }).trim();
+    } catch { break; }
+    const match = row.match(/^(\d+)\s+(.+)$/);
+    if (!match) break;
+    result.push(match[2]);
+    const parent = Number(match[1]);
+    if (parent === pid) break;
+    pid = parent;
+  }
+  return result;
+}

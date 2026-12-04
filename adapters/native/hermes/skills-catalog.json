@@ -1,0 +1,229 @@
+{
+  "v": 1,
+  "layer": "full",
+  "remoteCatalog": false,
+  "updated": null,
+  "skills": {
+    "shimo-pptx": [
+      {
+        "version": "0.0.15",
+        "channel": "test",
+        "minPluginVersion": "0.0.0",
+        "description": "新建 PPT 时在右侧的 OfficeSDK 编辑器里实时生成。先用 presentation_plan 推荐页数与样式包，等用户选定两项后，使用 presentation_create、presentation_edit、presentation_save 逐页完成。 配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。",
+        "whenToUse": "用户要求新建演示文稿、按材料制作 PPT 或将已有演示改版另存时加载。用户指定的布局和素材优先；编辑现有文件使用 presentation_read 和 presentation_edit。 图文任务由本技能处理，只有用户点名某个外部生图服务时才调用该服务。",
+        "source": {
+          "commit": "e8981ac9494b865e37e2fe8dae42be48d505159f",
+          "path": "packages/dsh-adapter/skills/shimo-pptx",
+          "tag": "skill/shimo-pptx/v0.0.15"
+        },
+        "stylePacks": [
+          "default",
+          "slide-000",
+          "slide-002",
+          "slide-008"
+        ],
+        "files": {
+          "SKILL.md": {
+            "sha512": "sha512-7seTgsZvUJT6o59PApDynPk5e7AJtlsgcCmru6/HCNjpsh6mgr3E3ump6Re+vCa0ZyL1sM8tMkOepL/UnzpMxA=="
+          },
+          "references/style.md": {
+            "sha512": "sha512-E7tsVunDeijhZSo2yUL76rOli/hf1h3cZRc8FF27970CWZfgI44jHZuv8PTm3A//C8Xa6+O+L+dOfqDyC6DG8A=="
+          },
+          "scripts/brand_deck.py": {
+            "sha512": "sha512-wM8brZ5t5F2XMNNLSfu/GO1k3XqQP3JyDNEFQ+H2BuqVfzUGzVrBWhWkpz2ojD/ohU5IPeMLK/KtSnZC5StB9w=="
+          },
+          "scripts/build_template.py": {
+            "sha512": "sha512-FmlDn/fvGxwpmcoGdvZ2Z9ZG7JQRejxEAtN/y8jdxGrfkhs+uf/mm1DYbje3ZZtAV8l5tHwM36wAo4UDsTZwmA=="
+          },
+          "scripts/fill_reporting_deck.py": {
+            "sha512": "sha512-6vyGrWJSg8FNoHfNAuj0QoKrdHAiWEGIyxZfPWIhORtbn5KynQPBdXDYEwhRIwLYKiX1ngcy5dI85elJIwT/vQ=="
+          },
+          "scripts/find_images.py": {
+            "sha512": "sha512-lZVyqoMAA4+jpjjD/yBfvfMoTdRVZn5rdHXY/VR1J3Dh3+7S+AS2Pd+AVJEGVWh4ioHABpns+BcFf90lh6QRyg=="
+          },
+          "scripts/prepare_existing_deck.py": {
+            "sha512": "sha512-2fe8g53gR75W5I/9dm5qdWaP3+94UDanf9o6ePVo+mSGRojCF12VPgYrREEx/YZ5X2YE3Uh8t5nzVzeEYychkg=="
+          },
+          "scripts/theme_art.py": {
+            "sha512": "sha512-j53eNcQmAjG14ELx1vl8N0lrfAcvOjRswxURvrY9d/K+wABzl3Z9aTmGJK1caMcBqeaAnGxYNZnDSKG2oTwblQ=="
+          },
+          "styles/default/example.json": {
+            "sha512": "sha512-ma+EdcKuuPMwPtEp9iZQGOlIBISHPh26Z/aIYKMxu1EDrb7yFD/UWD8RSTa65q3x/E3C0TDIQzvF0vlzSuH8Xw=="
+          },
+          "styles/default/layouts.json": {
+            "sha512": "sha512-znCGcUY4EL+XhEe3+6vLKaIo2P8ljCH1o9408JY5Nca4jlCOwRn2ufUAPStktZFKNoRV1CX/vc1NJkHtQwmoIw=="
+          },
+          "styles/default/layouts.md": {
+            "sha512": "sha512-O94ljZmo9aELXTCwlwkOLHkiuMXhq/qs3M4LxptQC99KrHqGhrE8JHEYdmefLPNTl73vZS4nvzv6OEHmuCH0nw=="
+          },
+          "styles/default/preview-3.png": {
+            "sha512": "sha512-f4xZvoVFgvPOSVtMJwrKKuJRX2B8qq+WGlf7vvOn2R1c/iKiK8+elpHbES23niZJtGry1ksCJ1eq287JBdevNg=="
+          },
+          "styles/default/preview-4.png": {
+            "sha512": "sha512-KJOJZRVQkPhfZZh74V79F4CjwW7SLE1z9UWjqEcC3Jo+CCT57CXVuG+E2P6kb+pP7kuHlThprVM8nMH0w/ihKg=="
+          },
+          "styles/default/preview-8.png": {
+            "sha512": "sha512-1RXI5sJ5P3c3KMdqngY3FxemryEqcq4HxxICyvskkHbnqq4tgu4ubUTWn3WVb5tXpoUn6SyFPzz9sDGfk5/q6Q=="
+          },
+          "styles/default/style.json": {
+            "sha512": "sha512-3CLN/PrCEzxygFRIW67WHWrwYfkiD1J/krxceDpYUfxVVIgCGmK4OXPYwBJM62LeGcrd/Gu2DFGDpC8N3fozRQ=="
+          },
+          "styles/default/template.pptx": {
+            "sha512": "sha512-EKQnDtj8h4JEp34nAqNxAjj9JYPnTuEqaAcIQYFwZvYtci1bkmoVJ6hD9gR3Pv2EgImCSEaKs119Zm3c/ZYkQg=="
+          },
+          "styles/default/thumb.png": {
+            "sha512": "sha512-tIN0oO/Tp/PVcfyQnBqaX4N//Vq8debU66eEy0hN+dXG8MD3QpN1SANn5J1Wmw0VLk7Ru+wc54OXivwrWtw52w=="
+          },
+          "styles/slide-000/example.json": {
+            "sha512": "sha512-DzzfwSl/HNZCc16/HiUxwntkb98jQNCqf1Ui8UIMdhRdie5tjdYmFj6j7ZEBJpZO9+1gDHUur26R+cCofufcCg=="
+          },
+          "styles/slide-000/layouts.json": {
+            "sha512": "sha512-O422G7pTWgF7CRNtCmKoutwBowGT5ar5DOTMcB/XRfl0WrB1hTMfOvBkUhrhfFB55uczJQrIH7iYNxdqivEU5g=="
+          },
+          "styles/slide-000/layouts.md": {
+            "sha512": "sha512-IbpkfUeS8Sxy4AFdw/oUtzOg4Qff9tqoaS7Z3BBbYwXS+X+J+jQS8zhTtAkNYR+wmtQSVEHUyfJFFc7zYBPMkg=="
+          },
+          "styles/slide-000/style.json": {
+            "sha512": "sha512-PhBvop/jYhwAOGcL4R8LirxqFaxErCp4Q3HahP1oxNRNkcmnop8dbabZxGbz+5GnBlXRvuGobUQIkoDrO6oAaQ=="
+          },
+          "styles/slide-000/template.pptx": {
+            "sha512": "sha512-FWNbpSE5h/rk4pUFzBkB7TIr0M/4C5TBIvHHi/rj6enefab3+UNpqVXu/hCAatBPmsJ8vN64xgbgNJ8hEFL2Mg=="
+          },
+          "styles/slide-000/text-slots.json": {
+            "sha512": "sha512-IB4Qzq55v/a/SgXcMiX0IhauCJdU04i1CXIyWLQaK5mt+piSoSNtwe41sLop7rwNE8+5BWuET2dKaYmcKHNTFA=="
+          },
+          "styles/slide-000/thumb.png": {
+            "sha512": "sha512-qE9vo/0EZe4QAvqWgKxzXyTFoa6HRU3GoEySMJAjrU07ybtUCP6zPswnxxo3enfYo4T0lSA89ed3VrjYrCUKVg=="
+          },
+          "styles/slide-002/example.json": {
+            "sha512": "sha512-tMQQhEpteXFGrrJv95VY6khp8GJDzfVovJCRiJM+sCdBMC9hSA++GVUGa39UzDAjKKMpOLut/xyt1fMjQyVRSA=="
+          },
+          "styles/slide-002/flexible.pptx": {
+            "sha512": "sha512-YCtAwMbwL8JzMrGlvwtIbFJFIY0j0nBtM5Zct28aU9LnNGgq9It9/WIYauBzrHhybhai0dK1D2zU5DkjTlJMEw=="
+          },
+          "styles/slide-002/layouts.json": {
+            "sha512": "sha512-FHX8Fy4Pf8n3ivkAl3389OSO/FIncrJRrgS0DHsOJgXXLUzpel/TJYt1jNz8G24pLBorl75+D/UR3EBgmDVb9Q=="
+          },
+          "styles/slide-002/layouts.md": {
+            "sha512": "sha512-gEBXc4tbxqITQngjsWNYoCeyIleL7p+LaQT/m/3R3AzEnzS0EJl3Fs5upiwAMInYcmFlBWumPvEszRJKi4I9kA=="
+          },
+          "styles/slide-002/style.json": {
+            "sha512": "sha512-MGBwkZTRDx+CIBvYR+W/GMCl4gRaMSN4+ubHBJcQMaWV8877NS6JTgNmd97FIw+v/DpQrnMKSpUTSFrYVZtQMQ=="
+          },
+          "styles/slide-002/template.pptx": {
+            "sha512": "sha512-wcKHJSW8ArQnDkh0b83gpieCvs538Dy+4sXH7A60b4+lE2NOFRhDQwwe8kupRbz5lBXWAqQ5zhME0zsPFS4SIA=="
+          },
+          "styles/slide-002/text-slots.json": {
+            "sha512": "sha512-SUhNFDXLqp578WApDtVR8xI6YtxyyfiW+tO7D6t6pXactzQeKv/HfP8BTqCVIXlZZ/9y6ApI1oHOTYKV2qqyZg=="
+          },
+          "styles/slide-002/thumb.png": {
+            "sha512": "sha512-zWNSugcwXRqJlsXKni9Ygzj7m+rHf63TSDXsFwr7v+aVm7Ydv/AJaxjFK98g4vQ8j3iSdT3ICxz5dCJVA97quQ=="
+          },
+          "styles/slide-008/example.json": {
+            "sha512": "sha512-dWvQgGpC1zj2RqxXq46ek9fz5rhEo+C7FBKD6wymzNK9ykvlCAIvgKRxad/dSntX3hTJfwyFDqRHwdWlVIz0NA=="
+          },
+          "styles/slide-008/flexible.pptx": {
+            "sha512": "sha512-f3lVaZRB4LS8TNW8yuEf1yKfd9O61qh+/4hFnIRaFBM5v3di3o/kMLGL2Ohh1ZozfgEZYOtSpo73AARs4bOoaQ=="
+          },
+          "styles/slide-008/layouts.json": {
+            "sha512": "sha512-FHX8Fy4Pf8n3ivkAl3389OSO/FIncrJRrgS0DHsOJgXXLUzpel/TJYt1jNz8G24pLBorl75+D/UR3EBgmDVb9Q=="
+          },
+          "styles/slide-008/layouts.md": {
+            "sha512": "sha512-j7Uul7BM0d/0TrG+uFW3yTCo/krczl20yrJPSKKvffLBBhJMaEMXtAotRAcauT5tllhNNrZyA1DxNcTfn4NJEg=="
+          },
+          "styles/slide-008/style.json": {
+            "sha512": "sha512-i6/YzH35ld1ASiC+qakfvTK+Azwa4kxF6uu2037WWa8PZ+hISLoomofYya8uhqJCgSFHnWOJIhSrnSNdV9d2lA=="
+          },
+          "styles/slide-008/template.pptx": {
+            "sha512": "sha512-44jwLOO5uwhJbPMWjErkC0yF+JWWZ6vtsOoq77gqwK09WclYCYlzmcFiNsi8rxUcqSJlAVEgtCH7NOrXxp5kAA=="
+          },
+          "styles/slide-008/text-slots.json": {
+            "sha512": "sha512-ojZ8YMAacXT28NUyYY/MVrXhrEoHVvcmKvxBbctPG3nly4aQBCd6KQeY/eG6nf9MqVtvPa2cYQZd4RQaxKTC7w=="
+          },
+          "styles/slide-008/thumb.png": {
+            "sha512": "sha512-hqGocnvkp1PTJ2oVRlkxBlVnqwYdLFqAB6WMpm0IyeIKkwG19sblHNsHVc47jl3BMznQo2RTk/i24+4yNiKO3A=="
+          }
+        },
+        "bundled": "public"
+      }
+    ],
+    "shimo-docx": [
+      {
+        "version": "0.0.10",
+        "channel": "test",
+        "minPluginVersion": "0.0.0",
+        "description": "新建 Word 时默认在右侧 OfficeSDK 编辑器里实时写，红头公文和页码也一样。按目标用途从已安装模板中匹配会议纪要、工作周报、产品需求、项目计划、项目建议书、正式信函、公文或空白文档，遵循用户指定的模板。 配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。",
+        "whenToUse": "用户要写新的 Word 文档（文章、介绍、报告、方案、公文等），且没有指定其他模板或格式时加载；要改右侧已打开的 Word 文档时也用实时方式。编辑已有 Word 时只用实时方式改正文，不要套本 skill 的版式；用户给了单位模板或明确要别的格式时不要用。 图文任务由本技能处理，只有用户点名某个外部生图服务时才调用该服务。",
+        "source": {
+          "commit": "e8981ac9494b865e37e2fe8dae42be48d505159f",
+          "path": "packages/dsh-adapter/skills/shimo-docx",
+          "tag": "skill/shimo-docx/v0.0.10"
+        },
+        "templates": [
+          "blank",
+          "formal-letter",
+          "gongwen",
+          "meeting-minutes",
+          "product-requirements",
+          "project-plan",
+          "project-proposal",
+          "weekly-report"
+        ],
+        "files": {
+          "SKILL.md": {
+            "sha512": "sha512-FswJl0tW5QBDfuBl3o0whJffh/1FfhFjnL2/vmtylvrlTU9sy1DdxCk5TXrZK7A/owsRIgb2Xv7zRFKkCI06cw=="
+          },
+          "assets/style.json": {
+            "sha512": "sha512-1S2yUMbaqambOtUr9zTAq1HGUbsBq5EDUiIKGfNFHTN82wQbJan2+OR0Lp9CndqgbAocA3mLwiA2l931hn6NvA=="
+          },
+          "examples/plain-report.json": {
+            "sha512": "sha512-t0pwFoe/Gazt0EPxQBC0zvbECzOh35exx2ejkoIKnu/ZBa1Ix0htlsrGbJ+ng2oLZl2E7GgbhMXkt6h3I/PdDg=="
+          },
+          "references/format.md": {
+            "sha512": "sha512-kF0QmDmUYnTHEfp82EUCyuR5SOzWBj4HTaDhSKmsHIlBhKvgi8ymDoLdMdOB9Y7bUbCjtEhZodylnqrQpsn48A=="
+          },
+          "references/input.md": {
+            "sha512": "sha512-7oCgp+yIeR4cddQQv3cdfnIw/unpAJo2+OKpFDYhZOZtWHn3nH1OMSM23mOFH5a5C01l9SjOmPAiUkIT6DOtHw=="
+          },
+          "scripts/build_live_templates.py": {
+            "sha512": "sha512-yx0Ju+1Ansz/oxbyhjT4rBw8CP9N9kjEn076knlvjnp+t32u6NokMaygVBlHUuGkyODQ+SIX3Vta4c3TdpyD6A=="
+          },
+          "scripts/gongwen_docx.py": {
+            "sha512": "sha512-NlrtSBsYmoCcCRrz0XiMFQ5t35obOTUTL4uhp7ldixWIyKMBQxLDj7IRRujIxihWFInHNi4KDgzyuS8DZfTprA=="
+          },
+          "scripts/prepare_live_template.py": {
+            "sha512": "sha512-HL0tr3M505NGO0OsEDNdK3BOB/FUs4Qt+qAnz5vTVXg2JSB9XMLuXdrhhhXT+zMzqeWlGG8YRn9AESwGlKRIRg=="
+          },
+          "scripts/project_plan.py": {
+            "sha512": "sha512-BpsQUHtw0JE7xgf1INg95nawxR9dvKfXKLnF/ndtlidobwxE1Fsgmo5J/bw6CxxIZ0+oOlu4G/FyrGvIARNNFQ=="
+          },
+          "templates/blank.docx": {
+            "sha512": "sha512-cV8p+OWfSYJv/5A7PVLX0Sntrw6a/0xCN1SEB7YVmoiiRiJ7YllVJog4McXENFNFonc8Se/in98NOjGuQjXeTQ=="
+          },
+          "templates/formal-letter.docx": {
+            "sha512": "sha512-y1LFuN1Pd3YXDNUaQjRKXgH1okUweAa8gJz7LCHevqd6sUCjzcL8HOrFtBXstAs7Tlq0CAWA8FH7zzF/eaKeiA=="
+          },
+          "templates/gongwen.docx": {
+            "sha512": "sha512-jQbRJ5d7Bz0acI7t9Ij/0myY3Gy+jtVbMkzrxyluRR7hp9Mf8TocxNosqokfYT4LlJbfQ8QC1PCducewV4CHjA=="
+          },
+          "templates/meeting-minutes.docx": {
+            "sha512": "sha512-rrfemDnCdoHokfOa2CFOY89PX+62WWt1ttBGdFJPEzoAkEgbiJy23skVRWP78hB2K2dwhV0EcaomZNB/mV0TNg=="
+          },
+          "templates/product-requirements.docx": {
+            "sha512": "sha512-04lBJycDJ9rLKkLXBzF0yx8/su3xMlLIRObEWrXVsmJhOfQ/EAMsMCQwT0H6xi2/4q4Xryc4J5YBrYV3mH/FaQ=="
+          },
+          "templates/project-plan.docx": {
+            "sha512": "sha512-5JeKXYVEe8CBQ5gCGoFB5FIiIgP3S3L8PsTVbQevxQGA9E0PWaqBqTH626YVRtcZUz83rot90nKChq/qVy4i8Q=="
+          },
+          "templates/project-proposal.docx": {
+            "sha512": "sha512-6/GgGtu1OBpc3pawjXyknJbpcCwMdaZ45DusBFVWN4N05R4dSwUsk0JFcXFQsRz9itDQ533mD82Ed4FB0PCWmw=="
+          },
+          "templates/weekly-report.docx": {
+            "sha512": "sha512-5AOqCDXhVSV0qIvk5/9yFOSq78Co+8Biq3FBsM8pggsW5FfzAaLPS8T8MvllUBdXm32l3tXlqOFFgAHz4Yk8Tg=="
+          }
+        },
+        "bundled": "public"
+      }
+    ]
+  }
+}

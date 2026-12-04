@@ -2,12 +2,26 @@
 export function createEditorFrame(container, { printable, title }) {
   const doc = container.ownerDocument;
   const frame = doc.createElement('iframe');
+  frame.className = 'office-editor-frame';
   frame.title = title;
   frame.allowFullscreen = true;
   frame.referrerPolicy = 'no-referrer';
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin' + (printable ? ' allow-modals' : ''));
   frame.style.cssText = 'display:block;border:0;width:100%;height:100%';
   container.appendChild(frame);
+  const host = doc.defaultView;
+  const systemTheme = host.matchMedia('(prefers-color-scheme: dark)');
+  const syncTheme = () => {
+    if (!frame.hasAttribute('src')) return;
+    const scheme = host.getComputedStyle(frame).getPropertyValue('--office-scheme').trim() || (systemTheme.matches ? 'dark' : 'light');
+    const target = new URL(frame.src, doc.baseURI).origin;
+    frame.contentWindow?.postMessage({ type: 'officesdk:workspace-theme', scheme }, target);
+  };
+  const themeChanges = new MutationObserver(syncTheme);
+  themeChanges.observe(doc.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
+  themeChanges.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-ds-theme-source'] });
+  frame.addEventListener('load', syncTheme);
+  systemTheme.addEventListener('change', syncTheme);
   let parking;
   let lastSize = container.getBoundingClientRect();
   const sizes = new ResizeObserver(entries => {
@@ -44,6 +58,13 @@ export function createEditorFrame(container, { printable, title }) {
       parking?.remove();
       parking = undefined;
     },
-    dispose() { sizes.disconnect(); frame.remove(); parking?.remove(); },
+    dispose() {
+      sizes.disconnect();
+      themeChanges.disconnect();
+      frame.removeEventListener('load', syncTheme);
+      systemTheme.removeEventListener('change', syncTheme);
+      frame.remove();
+      parking?.remove();
+    },
   };
 }

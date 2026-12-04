@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "officesdk",
+  "version": "1.0.2-local.5",
+  "description": "在 Codex 中实时创建、修改和保存本地办公原件。",
+  "author": {
+    "name": "OfficeSDK"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "OfficeSDK",
+        "shortDescription": "本地编辑 Word、Excel 和 PPT",
+        "category": "Productivity",
+        "logo": "./icon.svg",
+        "capabilities": [
+          "Interactive"
+        ]
+      }
+    }
+  }
+}

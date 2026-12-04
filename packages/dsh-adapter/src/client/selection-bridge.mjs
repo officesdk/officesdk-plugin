@@ -1,3 +1,4 @@
+import {hostInteractions} from '../../../workspace/host-interactions.mjs';
 import { runningOf } from './style-flows.mjs';
 import { documentQuoteSummary } from './document-context.mjs';
 
@@ -14,7 +15,9 @@ export const SELECTION_COMPOSER_ID = 'officesdk-selection-composer';
 
 /** Whether the conversation can take the request as a message now, and why not. */
 export function composerState(entry) {
-  if (!entry || typeof entry.actions?.setDraft !== 'function' || typeof entry.actions?.submit !== 'function') return { canSend: false, reason: 'no-composer' };
+  const draft = entry?.actions?.setDraft;
+  const route = hostInteractions({draftSelection:draft,sendSelection:typeof draft==='function' && entry.actions.submit});
+  if (!entry || route.selection()!=='sendSelection') return { canSend: false, reason: 'no-composer' };
   if (entry.running === true) return { canSend: false, reason: 'running' };
   if ((typeof entry.draft === 'string' && entry.draft.trim()) || entry.attachments > 0) return { canSend: false, reason: 'draft' };
   return { canSend: true };

@@ -176,11 +176,11 @@ test('Remote parameter names stay the Typert lookup contract', () => {
   assert.deepEqual(params('agentReply'), ['workspaceFileScope', 'requestId', 'ok', 'result', 'code', 'message', 'signal']);
   assert.deepEqual(params('updateStatus'), ['workspaceFileScope', 'refresh', 'signal']);
   assert.deepEqual(params('probe'), ['workspaceFileScope', 'path', 'kind', 'signal']);
-  assert.deepEqual(params('browse'), ['workspaceFileScope', 'path', 'signal']);
+  assert.equal(ShimoPreview.prototype.browse, undefined);
   assert.deepEqual(params('listStyles'), ['workspaceFileScope', 'signal']);
-  assert.deepEqual(params('rememberStyle'), ['workspaceFileScope', 'style', 'signal']);
-  assert.deepEqual(params('selectTemplate'), ['workspaceFileScope', 'kind', 'id', 'signal']);
-  assert.deepEqual(params('templatePick'), ['workspaceFileScope', 'signal']);
+  assert.equal(ShimoPreview.prototype.rememberStyle, undefined);
+  assert.equal(ShimoPreview.prototype.selectTemplate, undefined);
+  assert.equal(ShimoPreview.prototype.templatePick, undefined);
   assert.deepEqual(params('styleSuggestion'), ['workspaceFileScope', 'signal']);
   assert.deepEqual(params('dismissStyleSuggestion'), ['workspaceFileScope', 'id', 'signal']);
   assert.deepEqual(params('whatsNew'), ['workspaceFileScope', 'signal']);

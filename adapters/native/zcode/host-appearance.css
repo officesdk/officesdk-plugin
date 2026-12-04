@@ -1,0 +1,31 @@
+/* The host file picker and the editor chrome share a theme. The Office canvas keeps its document colors. */
+@media screen {
+  :root[data-office-theme=dark] :is(#bar,#picker,#quick-menu,#confirm,#notice,#reviews) {
+    background: var(--office-panel);
+    color: var(--office-label);
+    border-color: var(--office-divider);
+  }
+  :root[data-office-theme=dark] :is(#detail,#quick-menu .caption) { color: var(--office-secondary); }
+  :root[data-office-theme=dark] :is(#picker,#confirm,#reviews) :is(input,select,button):not(#approve) {
+    background-color: var(--office-panel);
+    color: var(--office-label);
+    border-color: var(--office-divider);
+  }
+  :root[data-office-theme=dark] #bar :is(button,a):hover,
+  :root[data-office-theme=dark] :is(#picker,#confirm,#reviews) button:not(#approve):hover {
+    background: var(--office-hover);
+  }
+  :root[data-office-theme=dark] .ui-tabs__scroll-button {
+    --ui-tabs-scroll-button-background: var(--office-panel);
+    --ui-tabs-scroll-button-shadow-left: 2px 0 4px #0003;
+    --ui-tabs-scroll-button-shadow-right: -2px 0 4px #0003;
+    color: var(--office-secondary);
+  }
+  :root[data-office-theme=dark] :is(.editor-h-ruler,.editor-v-ruler,.ruler-corner) {
+    --writer-ruler-surface-color: var(--office-panel);
+    --writer-ruler-margin-bg-color: var(--office-hover);
+    --writer-ruler-tick-color: var(--office-secondary);
+    --writer-ruler-label-color: var(--office-label);
+    --writer-ruler-scale-border-color: var(--office-divider);
+  }
+}

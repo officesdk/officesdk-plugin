@@ -1,0 +1,70 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {assetBytes,prepareEngine} from './file-host.mjs';
+const run=promisify(execFile);
+async function optional(file) {try{return await fs.readFile(file,'utf8');}catch(e){if(e.code==='ENOENT')return;throw e;}}
+async function put(file, bytes) {
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  const tmp=await fs.mkdtemp(path.join(path.dirname(file),'.officesdk-write-'));
+  try {const staged=path.join(tmp,'new');await fs.writeFile(staged,bytes,{mode:0o600});await fs.rename(staged,file);}
+  finally{await fs.rm(tmp,{recursive:true,force:true});}
+}
+async function registerProject(project, folder) {
+  const configFile=path.join(project,'.cursor','mcp.json'), rulesFile=path.join(project,'.cursor/rules/officesdk.mdc');
+  const skillFile=path.join(os.homedir(),'.cursor/skills/officesdk/SKILL.md');
+  const shim=path.join(os.homedir(),'.officesdk/cursor/project-mcp.cjs');
+  const config=JSON.parse(await optional(configFile)??'{}');
+  const servers=config.mcpServers??={};
+  if(!servers||typeof servers!=='object'||Array.isArray(servers))throw Error('Invalid Cursor mcpServers configuration');
+  const previous=servers['OfficeSDK Project'];
+  if(previous && !previous.args?.includes('--cursor-project'))throw Error('The OfficeSDK Project name is already in use in this project');
+  const rule=await fs.readFile(path.join(folder,'cursor/office-tasks.mdc'),'utf8');
+  const skill=await fs.readFile(path.join(folder,'cursor/skills/officesdk/SKILL.md'),'utf8');
+  for(const [file,bytes] of [[rulesFile,rule],[skillFile,skill]]){
+    const current=await optional(file);
+    if(current && current!==bytes && !current.includes('OfficeSDK'))throw Error('An unrelated file already exists at '+file);
+  }
+  await put(shim,'require('+JSON.stringify(path.join(folder,'mcp.cjs'))+');\n');
+  await put(rulesFile,rule);await put(skillFile,skill);
+  servers['OfficeSDK Project']={command:process.execPath,args:[shim,'--cursor-project',project]};
+  await put(configFile,JSON.stringify(config,null,2)+'\n');
+}
+export async function installExtension({host,route,version,values}) {
+  const project=await fs.realpath(values.project||process.cwd());
+  if(host==='cursor' && (project===os.homedir()||project===path.parse(project).root||!(await fs.stat(project)).isDirectory()))throw Error('Choose the target Cursor workspace using --project <directory>');
+  const name=host==='cursor'?'cursor':'grok-build';
+  let command=name;
+  const appName=host==='cursor'?'Cursor.app':'Grok Build.app';
+  for(const applications of [path.join(os.homedir(),'Applications'),'/Applications']) {
+    const bundled=path.join(applications,appName,'Contents/Resources/app/bin',name);
+    if(await fs.access(bundled,fs.constants.X_OK).then(()=>true,()=>false)) {
+      command=bundled;
+      break;
+    }
+  }
+  const root=path.resolve(values['extensions-dir']||path.join(os.homedir(),'.cursor/extensions'));
+  const args=['--extensions-dir',root];
+  if(values['user-data-dir'])args.push('--user-data-dir',path.resolve(values['user-data-dir']));
+  const bytes=await assetBytes(route,version,values['asset-dir']);
+  let tmp;
+  const {acquireLease}=await import('../runtime/lease.mjs');
+  const lock=await acquireLease(path.join(os.homedir(),'.officesdk','ide-install.lock'));
+  try {
+    tmp=await fs.mkdtemp(path.join(os.tmpdir(),'officesdk-vsix-'));
+    await prepareEngine();
+    const file=path.join(tmp,route.asset);
+    await fs.writeFile(file,bytes);
+    await run(command,[...args,'--install-extension',file,'--force'],{timeout:120000});
+    const entries=JSON.parse(await fs.readFile(path.join(root,'extensions.json'),'utf8'));
+    const entry=entries.find(row=>row.identifier?.id===route.name && row.version===version);
+    if(!entry?.relativeLocation || path.basename(entry.relativeLocation)!==entry.relativeLocation)throw Error('The client did not register OfficeSDK '+version);
+    const folder=path.join(root,entry.relativeLocation);
+    const manifest=JSON.parse(await fs.readFile(path.join(folder,'package.json'),'utf8'));
+    if(manifest.publisher+'.'+manifest.name!==route.name || manifest.version!==version)throw Error('Installed extension identity mismatch');
+    if(host==='cursor')await registerProject(project,folder);
+    console.log('Installed OfficeSDK '+version+' for '+host+'. Reopen the workspace to activate the extension.');
+  } finally { try{if(tmp)await fs.rm(tmp,{recursive:true,force:true});}finally{await lock.release();} }
+}

@@ -1,0 +1,97 @@
+/* DSH supplies the resolved preference. Scope screen chrome separately from the rendered Office file. */
+@media screen {
+  :root[data-office-theme=dark] {
+    --office-panel: #232528;
+    --office-workspace: #191b1e;
+    --office-hover: #36393f;
+    --office-label: #ebedf0;
+    --office-secondary: #b9c0ca;
+    --office-divider: #464b54;
+    --office-disabled: #87909b;
+    --office-focus: #91beff;
+    --office-placeholder-fill: #353b44;
+    --office-placeholder-ink: #8798ac;
+    --office-action: #ebedf0;
+    --office-action-label: #202226;
+    --office-dim: #929aa4;
+    background: var(--office-workspace);
+  }
+
+  /* Some suites redeclare the shared tokens on their root rather than html. */
+  :root[data-office-theme=dark] :is(body, #editor-root, .writer-next-workbench-instance, .presentation-sdk-shell, .sm-sheet-wrapper, .ui-dialog-layer),
+  :root[data-office-theme=dark] {
+    --ui-color-text-gray-strong: var(--office-label);
+    --ui-color-text-gray-primary: var(--office-label);
+    --ui-color-text-gray-medium: var(--office-secondary);
+    --ui-color-text-gray-secondary: var(--office-secondary);
+    --ui-color-text-gray-disable: var(--office-disabled);
+    --ui-color-background-frame-white: var(--office-panel);
+    --ui-color-background-frame-muted: var(--office-panel);
+    --ui-color-background-frame-subtle: var(--office-workspace);
+    --ui-color-background-frame-tertiary: var(--office-hover);
+    --ui-color-background-frame-hover: #ffffff14;
+    --ui-color-background-frame-selected: #ffffff21;
+    --ui-color-background-frame-active: #ffffff21;
+    --ui-color-border-divider-lighter: var(--office-divider);
+    --ui-color-border-divider-light: var(--office-divider);
+    --ui-color-border-outline-default: var(--office-divider);
+    --ui-color-border-outline-hover: #79818c;
+    --ui-color-border-outline-selected: var(--office-focus);
+    --ui-color-background-pagelayer-kit: var(--office-workspace);
+    --writer-ui-text-secondary: var(--office-secondary);
+    --writer-ui-workspace-background: var(--office-workspace);
+    --writer-ui-border-strong: var(--office-secondary);
+  }
+
+  :root[data-office-theme=dark] :is(.toolbar-ribbon-header, .toolbar-root, .toolbar-single-line, .ppt-tabs, .editor-statusbar, .ppt-shell__statusbar, .editor-left-panel, .ui-dialog, .ui-menu, [role=menu], [role=listbox]) {
+    color-scheme: dark;
+    color: var(--office-label);
+    background-color: var(--office-panel);
+    border-color: var(--office-divider);
+  }
+  :root[data-office-theme=dark] :is(.ui-tabs, .ui-tabs__nav-shell, .ui-tabs__nav-scroll, .ui-tabs__nav, .ui-menu, [role=menu], [role=dialog]) {
+    --ui-tabs-container-color: var(--office-panel);
+    --ui-tabs-container-border-color: var(--office-divider);
+    --ui-tabs-item-label-color-default: var(--office-secondary);
+    --ui-tabs-item-label-color-active: var(--office-label);
+    --ui-tabs-item-indicator-color-active: var(--office-focus);
+    --ui-menu-container-color: var(--office-panel);
+    --ui-menu-container-border-color: var(--office-divider);
+    --ui-menu-item-label-color-default: var(--office-label);
+    --ui-menu-item-label-color-disable: var(--office-disabled);
+    --ui-menu-item-icon-color-default: var(--office-secondary);
+    --ui-menu-item-container-color-hover: var(--office-hover);
+  }
+  :root[data-office-theme=dark] :is(.ui-tabs__nav, .ui-tabs__nav-scroll, .ui-tabs__nav-shell, .toolbar-ribbon-header__tabs) {
+    background-color: var(--office-panel);
+  }
+  :root[data-office-theme=dark] :is(.ui-tabs__tab, .ui-tabs__tab-label, .ui-toolbar-button, .ui-toolbar-button__label, .editor-statusbar__controls, .office-website-link) {
+    color: var(--office-secondary);
+  }
+  :root[data-office-theme=dark] :is(.ui-tabs__tab.is-active, .ui-tabs__tab.is-active .ui-tabs__tab-label, .office-website-link:hover) { color: var(--office-label); }
+  :root[data-office-theme=dark] :is(.writer-document-preview, .ppt-shell__canvas, .ppt-shell__sidebar) { background-color: var(--office-workspace); }
+  :root[data-office-theme=dark] :is(.office-website-link img, .office-change-meta img) { filter: contrast(0) brightness(1.84); }
+
+  :root[data-office-theme=dark] :is(.toolbar-root, .ui-dialog, .ui-menu, .ui-select, .ui-input-select, .ui-input) {
+    --ui-color-icon-gray-primary: var(--office-label);
+    --ui-color-icon-gray-secondary: var(--office-secondary);
+    --ui-dialog-container-background: var(--office-panel);
+    --ui-dialog-title-color: var(--office-label);
+    --ui-dialog-subtitle-color: var(--office-secondary);
+    --ui-select-trigger-background-default: var(--office-panel);
+    --ui-select-trigger-background-hover: var(--office-hover);
+    --ui-select-trigger-color: var(--office-label);
+  }
+  :root[data-office-theme=dark] .toolbar-root :is(.ui-toolbar-button__icon, .ui-toolbar-button__chevron, .ui-toolbar-button__label, .ui-select__icon, .ui-input-select__icon, .ui-select__label, .ui-input__field) { color: var(--office-label); }
+  :root[data-office-theme=dark] .toolbar-root :is(.is-disabled, [aria-disabled=true]) :is(.ui-toolbar-button__icon, .ui-toolbar-button__chevron, .ui-toolbar-button__label) { color: var(--office-disabled); }
+  :root[data-office-theme=dark] .toolbar-root :is(.ui-select__trigger, .ui-input, .ui-input-select__trigger) { background-color: var(--office-panel); color: var(--office-label); border-color: var(--office-divider); }
+
+  :root[data-office-theme=dark] :is(.office-chip, .office-review, .office-review button, .office-region-error, .office-candidate) {
+    border-color: var(--office-divider);
+    background: var(--office-panel);
+    color: var(--office-label);
+  }
+  :root[data-office-theme=dark] .office-region { color-scheme: dark; }
+  :root[data-office-theme=dark] .office-slide-generation [data-placeholder] { background: var(--office-panel); }
+  :root[data-office-theme=dark] .office-slide-generation i { background: #555e69; }
+}

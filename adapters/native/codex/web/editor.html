@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    OfficeSDK
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    body {
+      margin: 0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      color: #20242b;
+      font:
+        13px -apple-system,
+        system-ui,
+        sans-serif;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 0 12px;
+      height: 38px;
+      flex: none;
+      border-bottom: 1px solid #ddd;
+    }
+    header img {
+      width: 18px;
+      height: 18px;
+    }
+    strong {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      max-width: 45%;
+      font-weight: 500;
+      margin: 0 9px 0 3px;
+    }
+    button {
+      background: white;
+      color: inherit;
+      border: 0;
+      font: inherit;
+      cursor: pointer;
+    }
+    header button {
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+    }
+    header button:hover,
+    button:focus-visible {
+      background: #edf1f6;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      stroke-width: 1.6;
+      vertical-align: middle;
+    }
+    #menu {
+      position: absolute;
+      top: 36px;
+      z-index: 3;
+      background: white;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      box-shadow: 0 3px 12px #0002;
+    }
+    #menu label {
+      display: block;
+      padding: 4px;
+    }
+    iframe {
+      border: 0;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+    }
+    output {
+      margin-left: auto;
+      color: #606773;
+      font-size: 12px;
+    }
+    aside {
+      padding: 8px 12px;
+      background: #fff2d5;
+    }
+    dialog {
+      border: 1px solid #ddd;
+      border-radius: 6px;
+    }
+    dialog input {
+      padding: 5px;
+    }
+  </style>
+  <header>
+    <img id="icon" alt="" /><strong></strong>
+    <button id="save" aria-label="保存" title="保存">
+      <svg viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8M13 5v2" /></svg>
+    </button>
+    <button id="more" title="更多" aria-label="更多" aria-expanded="false">•••</button
+    ><output role="status">正在打开…</output>
+  </header>
+  <div id="menu" hidden role="group" aria-label="更多"></div>
+  <aside hidden role="alert"></aside>
+  <iframe
+    title="OfficeSDK 原生编辑区"
+    allowfullscreen
+    allow="clipboard-write 'self'"
+    sandbox="allow-same-origin allow-scripts allow-modals allow-presentation"
+  ></iframe>
+  <dialog>
+    <form method="dialog">
+      <label>副本文件名 <input required /></label><button value="cancel" formnovalidate>取消</button
+      ><button value="save">保存</button>
+    </form>
+  </dialog>
+  <script type="module" src="./editor.js"></script>
+</html>

@@ -1,7 +1,24 @@
 {
   "v": 1,
-  "latestReleased": "1.0.2",
+  "latestReleased": "1.0.3",
   "entries": [
+    {
+      "version": "1.0.3",
+      "highlights": [
+        "中英文界面跟随客户端语言切换，菜单、按钮和操作提示使用同一种语言。",
+        "编辑器和聊天文件卡跟随客户端的浅色或深色主题，文档、表格和幻灯片保留原有配色。",
+        "改进文件打开、切换和保存体验，选中文字、单元格或幻灯片元素即可继续使用 AI 编辑。",
+        "扩展多款 Agent 客户端的适配，根据宿主能力选择文件页签、聊天卡片和专注模式的呈现方式。",
+        "统一工具栏、下拉菜单和文件卡片的图标、间距与对齐，让常用操作更容易找到。"
+      ],
+      "highlightsEn": [
+        "Menus, buttons, and prompts now follow your client’s language, with support for Chinese and English.",
+        "The editor and chat cards follow your client’s light or dark theme while preserving the colors in your files.",
+        "Opening, switching, and saving files is smoother. Select text, cells, or a slide element to edit it with AI.",
+        "OfficeSDK now adapts file tabs, chat cards, and focus mode to the features each supported agent provides.",
+        "Toolbars, menus, and file cards now use consistent icons, spacing, and alignment so common actions are easier to find."
+      ]
+    },
     {
       "version": "1.0.2",
       "highlights": [

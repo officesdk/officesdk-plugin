@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OfficeSDK</title>
+  <style>
+    :root { color-scheme:light dark }
+    * { box-sizing:border-box }
+    [hidden] { display:none !important }
+    html, body { margin:0; height:100%; background:light-dark(#fff,#1d1e22); color:light-dark(#262a30,#ebecef); font:13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif }
+    body { display:flex; flex-direction:column }
+    button, input, select { font:inherit }
+    button { cursor:pointer }
+    button:focus-visible, input:focus-visible { outline:2px solid #386ac2; outline-offset:-2px }
+    header {
+      position:relative; display:flex; align-items:center; gap:8px;
+      height:40px; flex:none; padding:0 8px; border-bottom:1px solid light-dark(#e3e5e8,#393a40);
+    }
+    .file-info { display:flex; align-items:center; gap:5px; flex:1; min-width:0 }
+    .file-icon { flex:none; width:26px; height:26px; background:center / contain no-repeat }
+    #title, #notice { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    #title { min-width:0; font-size:13px; line-height:20px; font-weight:550 }
+    #notice { flex:0 1 auto; max-width:35%; margin-inline-start:5px; font-size:12px; color:light-dark(#626973,#b3b5bf) }
+    #notice:empty { display:none }
+    .actions { display:flex; align-items:center; gap:2px; flex:none }
+    .actions button {
+      display:grid; place-items:center; width:28px; height:28px; padding:0;
+      border:0; border-radius:4px; background:transparent; color:light-dark(#42474e,#dedfe6);
+    }
+    .actions button:hover:enabled, .actions button[aria-pressed="true"],
+    .actions button[aria-expanded="true"] { background:light-dark(#edf0f3,#383a40) }
+    .actions button:disabled { opacity:.42; cursor:default }
+    .actions svg { display:block; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
+    #more svg { fill:currentColor; stroke:none }
+    #menu {
+      position:absolute; top:calc(100% + 2px); inset-inline-end:8px; z-index:2;
+      min-width:146px; padding:4px; background:light-dark(#fff,#1d1e22); border:1px solid light-dark(#dfe2e6,#45464d); border-radius:6px;
+      box-shadow:0 3px 12px #1c26301c;
+    }
+    #menu label { display:flex; align-items:center; gap:8px; min-height:28px; padding:0 8px; cursor:pointer; border-radius:3px }
+    #menu label:hover { background:light-dark(#f0f2f4,#34353b) }
+    #menu input { margin:0 }
+    #problem:not(:empty) { padding:6px 12px; background:light-dark(#fff5f2,#40292a); color:light-dark(#8a3326,#ffb6ab); overflow-wrap:anywhere }
+    #plan { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:14px }
+    #plan input { width:56px }
+    #plan button { border:0; border-radius:4px; padding:5px 8px; background:transparent }
+    #plan button:hover { background:light-dark(#eef1f4,#383a40) }
+    iframe { display:block; border:0; flex:1; width:100%; min-height:0 }
+  </style>
+</head>
+<body>
+  <header hidden>
+    <div class="file-info">
+      <span class="file-icon" aria-hidden="true"></span>
+      <strong id="title"></strong>
+      <span id="notice" role="status"></span>
+    </div>
+    <div class="actions" role="group" aria-label="快捷工具栏">
+      <button id="save" title="保存" aria-label="保存" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8M13 5v2"/></svg>
+      </button>
+      <button id="more" title="更多" aria-label="更多" aria-expanded="false" aria-controls="menu">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="13" cy="8" r="1.2"/></svg>
+      </button>
+    </div>
+    <div id="menu" role="group" aria-label="更多" hidden></div>
+  </header>
+  <div id="problem" role="alert"></div>
+  <form id="plan" hidden>
+    <label>演示页数 <input id="count" type="number" min="1" max="30" required></label>
+    <label>风格 <select id="style"><option value="default">通用演示</option><option value="slide-000">空白演示</option><option value="slide-002">团队汇报</option><option value="slide-008">培训分享</option></select></label>
+    <button>确认并创建</button>
+  </form>
+  <iframe id="editor" title="OfficeSDK" allow="fullscreen" hidden></iframe>
+  <script src="shell.js"></script>
+</body>
+</html>

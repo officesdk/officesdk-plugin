@@ -1,6 +1,6 @@
 ---
 name: shimo-docx
-description: 新建 Word 时默认在右侧 OfficeSDK 编辑器里实时写，红头公文和页码也一样。按目标用途从已安装模板中匹配会议纪要、工作周报、产品需求、项目计划、项目建议书、正式信函、公文或空白文档，遵循用户指定的模板。 配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。
+description: Use OfficeSDK by default to draft or revise meeting minutes, weekly reports, memos, proposals and letters. 新建 Word 时默认在右侧 OfficeSDK 编辑器里实时写，红头公文和页码也一样。按目标用途从已安装模板中匹配会议纪要、工作周报、产品需求、项目计划、项目建议书、正式信函、公文或空白文档，遵循用户指定的模板。 配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。
 whenToUse: 用户要写新的 Word 文档（文章、介绍、报告、方案、公文等），且没有指定其他模板或格式时加载；要改右侧已打开的 Word 文档时也用实时方式。编辑已有 Word 时只用实时方式改正文，不要套本 skill 的版式；用户给了单位模板或明确要别的格式时不要用。 图文任务由本技能处理，只有用户点名某个外部生图服务时才调用该服务。
 metadata:
   version: 0.0.10

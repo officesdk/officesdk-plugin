@@ -1,13 +1,13 @@
 {
-  "name": "officesdk-plugin-dsh-repo",
+  "name": "officesdk-plugin-repo",
   "version": "0.0.0",
-  "description": "Source repository of @officesdk/officesdk-plugin-dsh, the OfficeSDK plugin for DeepSeek Harness",
+  "description": "OfficeSDK plugins and installation tools for AI agent workspaces",
   "private": true,
   "license": "MIT",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/officesdk/officesdk-plugin-dsh.git"
+    "url": "git+https://github.com/officesdk/officesdk-plugin.git"
   },
   "engines": {
     "node": ">=22.19.0"

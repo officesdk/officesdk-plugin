@@ -66,7 +66,7 @@ on:
         description: Version (publish — the version packages/dsh-adapter/package.json is set to; dist-tag — one on npm)
         type: string
         required: true
-        default: '1.0.2'
+        default: '1.0.3'
       tag:
         description: npm dist-tag (publish — the version's stage; dist-tag — the tag to point at the version, e.g. latest)
         type: choice
@@ -176,6 +176,11 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `tgz=${tgz}\nbytes=${bytes.length}\nsha256=${sha256}\n`);
           console.log(`${tgz}: ${bytes.length} bytes, sha256 ${sha256}`);
           JS
+
+      - name: Build and check native installation packages
+        env:
+          TGZ: ${{ steps.pack.outputs.tgz }}
+        run: node tooling/suite/assemble-release.mjs "$TGZ" "$RUNNER_TEMP/native-release"
 
       - name: Clean-install check
         env:

@@ -31,7 +31,7 @@ on:
         description: Version (already published to npm)
         type: string
         required: true
-        default: '1.0.2'
+        default: '1.0.3'
       dry_run:
         description: Dry run (fetch and check the package, write the notes; no tag, no release)
         type: boolean
@@ -52,7 +52,9 @@ defaults:
 jobs:
   github-release:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
+    outputs:
+      multi: ${{ steps.scope.outputs.multi }}
     permissions:
       contents: write # the tag v<version> and its release; nothing else
     env:
@@ -81,6 +83,18 @@ jobs:
           console.log(`v${version}${dryRun === 'true' ? ', dry run' : ''}`);
           JS
 
+      - name: Select the release format
+        id: scope
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const requested=process.env.VERSION.split('-')[0].split('.').map(Number);
+          const multi=requested[0]>1 || (requested[0]===1 && (requested[1]>0 || requested[2]>=3));
+          const manifest=JSON.parse(fs.readFileSync('packages/installer/package.json'));
+          if(multi && manifest.version!==process.env.VERSION)throw Error('Run from the matching release source');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'multi='+multi+'\n');
+          JS
+
       - name: Fetch the package npm has for the version
         id: package
         run: |
@@ -91,22 +105,40 @@ jobs:
           if [ ! -f "$tgz" ]; then echo "::error::npm pack did not write $tgz"; exit 1; fi
           echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
 
-      - name: Write the release notes (the package is checked against the registry's integrity)
+      - name: Assemble and verify all native packages
+        if: steps.scope.outputs.multi == 'true'
         env:
           TGZ: ${{ steps.package.outputs.tgz }}
         run: |
-          node scripts/npm-release.mjs release-notes --version "$VERSION" --package "$TGZ" > "$RUNNER_TEMP/release/notes.md"
+          npm ci --prefix tooling --ignore-scripts --no-audit
+          node tooling/kit/vendor.mjs fetch
+          node tooling/suite/assemble-release.mjs "$TGZ" "$RUNNER_TEMP/release"
+
+      - name: Write the release notes (the package is checked against the registry's integrity)
+        env:
+          TGZ: ${{ steps.package.outputs.tgz }}
+          MULTI: ${{ steps.scope.outputs.multi }}
+        run: |
+          args=(release-notes --version "$VERSION" --package "$TGZ")
+          if [ "$MULTI" = true ]; then args+=(--multi-host); fi
+          node scripts/npm-release.mjs "${args[@]}" > "$RUNNER_TEMP/release/notes.md"
           cat "$RUNNER_TEMP/release/notes.md"
 
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          MULTI: ${{ steps.scope.outputs.multi }}
           TGZ: ${{ steps.package.outputs.tgz }}
         run: |
           mkdir -p artifacts
           tag="v$VERSION"
           asset="$(basename "$TGZ")"
+          attachments=("$TGZ")
+          if [ "$MULTI" = true ]; then
+            attachments=("$RUNNER_TEMP/release/SHA256SUMS")
+            while read -r checksum file; do attachments+=("$RUNNER_TEMP/release/$file"); done < "$RUNNER_TEMP/release/SHA256SUMS"
+          fi
           record() { node -e 'process.stdout.write(JSON.stringify(Object.fromEntries(process.argv.slice(1).map(kv => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]))) + "\n")' "$@" > artifacts/github-release.json; cat artifacts/github-release.json; }
           # Only "not found" means there is none: any other gh failure (network, permissions) stops the job.
           if info="$(gh release view "$tag" --json url,isDraft,assets --jq '[.url, (.isDraft | tostring), ([.assets[].name] | join(","))] | join(" ")' 2>"$RUNNER_TEMP/gh-release.err")"; then
@@ -116,6 +148,12 @@ jobs:
               *",$asset,"*) ;;
               *) echo "::error::the release $tag ($url) has no $asset: attach it (gh release upload $tag <the npm package>) or delete the release, then run again"; exit 1 ;;
             esac
+            if [ "$MULTI" = true ]; then
+              temp_dir="$(mktemp -d)"
+              gh release download "$tag" --dir "$temp_dir"
+              cmp "$RUNNER_TEMP/release/SHA256SUMS" "$temp_dir/SHA256SUMS"
+              (cd "$temp_dir" && sha256sum --check SHA256SUMS)
+            fi
             echo "::warning::the release $tag already exists ($url) with $asset: it is left as it is"
             record result=exists tag="$tag" url="$url" asset="$asset"
             exit 0
@@ -129,6 +167,7 @@ jobs:
             # An annotated tag points at a tag object: name the commit it tags.
             if [ "$type" = "tag" ]; then target="$(gh api "repos/$GH_REPO/git/tags/$target" --jq .object.sha)"; fi
             echo "::notice::the tag $tag already exists (on $target): the release uses it"
+            if [ "$MULTI" = true ] && [ "$target" != "$GITHUB_SHA" ]; then echo "::error::tag points to different source"; exit 1; fi
             flags+=(--verify-tag)
           elif grep -qi 'not found' "$RUNNER_TEMP/gh-tag.err"; then
             target="$GITHUB_SHA"
@@ -142,7 +181,7 @@ jobs:
             exit 0
           fi
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "::error::a release is made from main only, not $GITHUB_REF"; exit 1; fi
-          url="$(gh release create "$tag" "$TGZ" "${flags[@]}")"
+          url="$(gh release create "$tag" "${attachments[@]}" "${flags[@]}")"
           record result=created tag="$tag" target="$target" asset="$asset" url="$url"
 
       - name: Summary
@@ -163,4 +202,51 @@ jobs:
             lines.push(headline, '', '```json', JSON.stringify(result, null, 2), '```');
           }
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
+          JS
+
+
+  publish-installer:
+    needs: github-release
+    if: needs.github-release.outputs.multi == 'true' && !inputs.dry_run && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the released installer and verify its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download "v$VERSION" --repo "$GH_REPO" --pattern SHA256SUMS --pattern "officesdk-officesdk-plugin-$VERSION.tgz"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const file='officesdk-officesdk-plugin-'+process.env.VERSION+'.tgz';
+          const hex=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+          if(!fs.readFileSync('SHA256SUMS','utf8').split('\n').includes(hex+'  '+file))throw Error('Release installer checksum mismatch');
+          JS
+      - name: Publish the released bytes to npm
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
+          const version=process.env.VERSION, file='officesdk-officesdk-plugin-'+version+'.tgz';
+          const registry='https://registry.npmjs.org';
+          const published=await fetch(registry+'/@officesdk%2fofficesdk-plugin/'+encodeURIComponent(version));
+          if(published.ok){
+            const hash='sha512-'+createHash('sha512').update(fs.readFileSync(file)).digest('base64');
+            if((await published.json()).dist.integrity!==hash)throw Error('npm already has different bytes for this version');
+          }else if(published.status===404){
+            const tag=version.includes('-')?version.split('-')[1].split('.')[0]:'latest';
+            execFileSync('npm',['publish','./'+file,'--registry',registry,'--tag',tag,'--ignore-scripts','--provenance','--access','public'],{stdio:'inherit'});
+          }else throw Error('Could not verify the npm version: '+published.status);
           JS

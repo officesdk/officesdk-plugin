@@ -1,0 +1,3 @@
+{
+  "dsh": { "kind": "dsh-npm", "package": "@officesdk/officesdk-plugin-dsh" }
+}

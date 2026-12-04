@@ -1,0 +1,40 @@
+:root {
+  --office-surface: #fff;
+  --office-canvas: #f4f5f6;
+  --office-hover: #edf1f6;
+  --office-text: #20242b;
+  --office-muted: #59616d;
+  --office-border: #d8dce2;
+  --office-focus: #336ac2;
+}
+:root[data-office-theme='light'] {color-scheme:light}
+:root[data-office-theme='dark'] {
+  color-scheme:dark;
+  --office-surface: #26282c;
+  --office-canvas: #1b1d20;
+  --office-hover: #393d44;
+  --office-text: #f0f1f3;
+  --office-muted: #b6bbc4;
+  --office-border: #4b4f57;
+  --office-focus: #94b9ff;
+}
+@media screen {
+  #office-notice,
+  #office-chrome {
+    color: var(--office-text);
+    background: var(--office-surface);
+  }
+  body {
+    background: var(--office-canvas);
+  }
+  html[data-office-theme='dark'] {
+    --office-panel: var(--office-surface);
+    --office-workspace: var(--office-canvas);
+    --office-label: var(--office-text);
+    --office-secondary: var(--office-muted);
+    --office-divider: var(--office-border);
+  }
+  html[data-office-theme='dark'] .office-website-link {
+    color: var(--office-muted);
+  }
+}
