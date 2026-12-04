@@ -1,3 +1,31 @@
+// The host and embedded editor may both restore zoom. Serialize against the same DOM document.
+export function withZoomMenu(doc, control, run) {
+  const win = doc.defaultView;
+  const key = Symbol.for('officesdk.zoomMenuQueue');
+  const execute = async () => {
+    const marker = () => doc.querySelector('.writer-statusbar__zoom-dropdown [role="menu"],[data-menu-binding-token="root:fit-whole-page"]') ||
+      [...(doc.querySelectorAll?.('input.ui-input-number__input') || [])].find(el => el.getClientRects().length && el.value.includes('%'));
+    // An already-open menu belongs to the user.
+    if (marker()) return false;
+    const style = doc.createElement?.('style');
+    if (style) {
+      style.textContent = '.writer-statusbar__zoom-dropdown,.ui-dropdown__chrome:has([data-menu-binding-token="root:fit-whole-page"]){opacity:0!important;pointer-events:none!important}';
+      doc.head.append(style);
+    }
+    try {
+      control.click();
+      return await run();
+    } finally {
+      // A preset or Enter can already have closed the menu. A second toggle would reopen it.
+      if (win && marker()) doc.body.dispatchEvent(new win.PointerEvent('pointerdown',{bubbles:true}));
+      style?.remove();
+    }
+  };
+  const next = (doc[key] || Promise.resolve()).then(execute);
+  doc[key] = next.catch(() => {});
+  return next;
+}
+
 // The native status bar tracks zoom from its menu, keyboard shortcuts and gestures.
 export async function rememberFileZoom(doc,suite,previous,write) {
   const win=doc.defaultView;
@@ -13,21 +41,21 @@ export async function rememberFileZoom(doc,suite,previous,write) {
   }
   if(!(read(control)>0))return;
   if(previous>0 && previous!==read(control)){
-    control.click();
-    let input;
-    for(let i=0;i<12&&!input;i++){
-      await wait(20);
-      input=[...doc.querySelectorAll('input.ui-input-number__input')].find(el=>el.getClientRects().length&&el.value.includes('%'));
-    }
-    if(input){
-      const set=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;
-      input.focus({preventScroll:true});set.call(input,String(previous));
-      input.dispatchEvent(new win.Event('input',{bubbles:true}));
-      input.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true}));
-      input.blur();
-      await wait(30);
-    }
-    if(!input||input.isConnected&&input.getClientRects().length)control.click();
+    await withZoomMenu(doc,control,async()=>{
+      let input;
+      for(let i=0;i<12&&!input;i++){
+        await wait(20);
+        input=[...doc.querySelectorAll('input.ui-input-number__input')].find(el=>el.getClientRects().length&&el.value.includes('%'));
+      }
+      if(input){
+        const set=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;
+        input.focus({preventScroll:true});set.call(input,String(previous));
+        input.dispatchEvent(new win.Event('input',{bubbles:true}));
+        input.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true}));
+        input.blur();
+        await wait(30);
+      }
+    });
   }
   let last=previous || 0;
   const track=()=>{

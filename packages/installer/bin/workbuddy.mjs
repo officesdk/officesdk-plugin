@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import {createHmac, randomBytes} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 
@@ -28,6 +29,28 @@ async function closePreviousService(port) {
   }
   throw Error('WorkBuddy has not finished closing the previous editor service');
 }
+function stateDirectory() {
+  return process.env.OFFICESDK_WORKBUDDY_DATA || path.join(os.homedir(),'.officesdk/workbuddy/state');
+}
+export async function checkChatInstall(target, version) {
+  if (!/^(1|true)$/i.test(process.env.CODEBUDDY_DISABLE_PLUGIN_INSTALLS || '')) return false;
+  const profile=process.env.WORKBUDDY_CONFIG_DIR || path.join(os.homedir(),'.workbuddy');
+  const read=async file=>JSON.parse(await fs.readFile(file,'utf8').catch(error=>{if(error.code==='ENOENT')return '{}';throw error;}));
+  const registry=await read(path.join(profile,'plugins/installed_plugins.json'));
+  const preferences=await read(path.join(profile,'settings.json'));
+  const record=registry.plugins?.[plugin]?.find(row=>row.scope==='user' && row.version===version);
+  if(record?.installPath && preferences.enabledPlugins?.[plugin]===true){
+    const manifest=await read(path.join(record.installPath,'.workbuddy-plugin/plugin.json'));
+    const source=await read(path.join(target,relativePlugin,'.workbuddy-plugin/plugin.json'));
+    if(manifest.name===market && manifest.version===version && source.version===version &&
+       manifest.mcpServers?.office?.type==='http' && source.mcpServers?.office?.url===manifest.mcpServers.office.url){
+      await run(process.execPath,[path.join(target,relativePlugin,'src/ensure-service.mjs')],{timeout:10000});
+      console.log('OfficeSDK '+version+' is already enabled in WorkBuddy and the editor is ready. Open a new chat to load its tools.');
+      return true;
+    }
+  }
+  throw Error('WorkBuddy has disabled plugin installation in this chat. Run npx --yes @officesdk/officesdk-plugin@'+version+' --host workbuddy in your desktop terminal, then reopen WorkBuddy. 当前对话限制安装插件，请在系统终端执行上述命令，然后重新打开 WorkBuddy。');
+}
 export async function prepareMarket(staging,target,settings,version) {
   // Let the host launch its own transport. The service is local to the user's
   // profile and survives the end of a chat while an Office tab is open.
@@ -42,8 +65,23 @@ export async function prepareMarket(staging,target,settings,version) {
   const prior=await fs.readFile(installed,'utf8').then(JSON.parse).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
   if(prior&&prior.version!==version)await closePreviousService(settings.port);
   const entry=JSON.parse(await fs.readFile(path.join(staging,'.workbuddy-plugin/plugin.json')));
-  entry.mcpServers.office={command:process.execPath,args:[path.join(target,relativePlugin,'src/mcp.mjs')],defer_loading:false};
+  const state=stateDirectory();
+  await fs.mkdir(state,{recursive:true,mode:0o700});
+  const keyPath=path.join(state,'connector.key');
+  try {await fs.writeFile(keyPath,randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});}
+  catch(error){if(error.code!=='EEXIST')throw error;}
+  const key=await fs.readFile(keyPath,'utf8');
+  const header=createHmac('sha256',key).update('workbuddy-mcp-http-v1').digest('hex');
+  entry.mcpServers.office={type:'http',url:'http://127.0.0.1:'+settings.port+'/mcp',headers:{Authorization:'Bearer '+header},defer_loading:false};
+  // Persist the Node executable selected by the installer; GUI sessions need not inherit PATH.
+  const hooksFile=path.join(staging,'hooks/hooks.json');
+  const hooks=JSON.parse(await fs.readFile(hooksFile,'utf8'));
+  const shellQuote=value=>"'"+value.replaceAll("'","'\\''")+"'";
+  const start={type:'command',command:shellQuote(process.execPath)+' '+shellQuote(path.join(target,relativePlugin,'src/ensure-service.mjs')),timeout:10};
+  hooks.hooks.SessionStart=[{hooks:[start]}];
+  await fs.writeFile(hooksFile,JSON.stringify(hooks,null,2)+'\n');
   await fs.writeFile(path.join(staging,'.workbuddy-plugin/plugin.json'),JSON.stringify(entry,null,2)+'\n');
+  await fs.chmod(path.join(staging,'.workbuddy-plugin/plugin.json'),0o600);
   const marketDir=staging+'-market';
   await fs.mkdir(path.join(marketDir,'plugins'),{recursive:true});
   await fs.mkdir(path.join(marketDir,'.workbuddy-plugin'));
@@ -94,6 +132,7 @@ export async function marketManager(target) {
         rows=await list();
       }
       if(!isActive(rows))throw Error('WorkBuddy loaded the OfficeSDK local source but did not confirm version '+version+' as enabled for this user.');
+      await run(process.execPath,[path.join(target,relativePlugin,'src/ensure-service.mjs')],{timeout:10000});
       if(legacy){await manage('disable',legacy.id,'--scope','user');disabled=true;}
     },
     async rollback() {

@@ -57,11 +57,8 @@ main:not([data-expanded=true]){width:min(400px,calc(100% - 6px));border-radius:1
 #bar.office-delivery-strip{width:100%}
 main[data-expanded=true] #bar{position:absolute;inset:auto 8px 8px;width:auto}
 #previewOpen{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;background:transparent;z-index:1}
-main:not([data-window-focus="allowed"]) :is(#focus,#inlineFocus){display:none!important}
-#focus{position:absolute;top:8px;right:8px;width:30px;height:30px;z-index:4;overflow:hidden;border-radius:7px;transition:width .16s ease;display:flex;align-items:center;gap:6px;padding:0 6px;white-space:nowrap}
-#focus svg{width:16px;height:16px;flex:none}#focus span{font-size:12px;opacity:0}#focus:is(:hover,:focus-visible){width:88px}#focus:is(:hover,:focus-visible) span{opacity:1}
 svg{stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none}
-main[data-expanded=true] #inlineFocus,main:not([data-expanded=true]) :is(#focus,#previewOpen){display:none}
+main:not([data-expanded=true]) #previewOpen{display:none}
 button:focus-visible{outline:2px solid var(--office-card-focus);outline-offset:-2px}
 #deliverySummary{margin:0 3px 10px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 system-ui,sans-serif;color:var(--office-card-text)}
 #status{margin:4px 0;font-size:12px}#status:empty{display:none}
@@ -70,9 +67,8 @@ button:focus-visible{outline:2px solid var(--office-card-focus);outline-offset:-
 <p id="deliverySummary" hidden></p><main class="office-delivery-motion office-delivery-card" hidden aria-label="OfficeSDK 文件卡"><iframe id="preview" title="文件缩略图" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer"></iframe><button id="previewOpen" tabindex="-1" aria-hidden="true"></button>
 <div id="bar" class="office-card-bar office-delivery-strip">
 <button id="open" class="office-card-open"><img id="icon" alt=""><span class="office-card-copy"><span id="name" class="office-card-name"></span><span class="office-card-hint" aria-hidden="true">在右侧工作区预览</span></span></button>
-<button id="inlineFocus" class="office-card-focus" title="专注模式" aria-label="专注模式"><svg data-card-glyph="focus" viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 3.5h5v5M3.5 11.5v5h5"/></svg></button>
 <button id="folder" class="office-card-folder" title="打开所在文件夹" aria-label="打开所在文件夹"><svg data-card-glyph="folder" viewBox="1 4.5 22 16" aria-hidden="true"><path d="M3 7a1.5 1.5 0 0 1 1.5-1.5h4.3l2.2 2H20a1 1 0 0 1 1 1v1M3 7v11.5a1 1 0 0 0 1 1h14.5l3-9H7l-3 9"/></svg></button></div>
-<button id="focus" class="glass" aria-label="专注模式"><svg data-card-glyph="focus" viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 3.5h5v5M3.5 11.5v5h5"/></svg><span>专注模式</span></button></main><p id="status" role="status"></p>
+</main><p id="status" role="status"></p>
 <script type="application/json" id="icons"><!--suite-icons--></script><script>
 const icons=JSON.parse(document.querySelector('#icons').textContent),origin='<!--office-preview-origin-->',el=id=>document.getElementById(id),card=document.querySelector('main');
 /* host-interactions:start */
@@ -133,9 +129,8 @@ function call(method,params){const id=++seq;return new Promise((ok,no)=>{const t
 function cardLanguage(tag){
  const en=!/^zh(?:[-_]|$)/i.test(tag||navigator.language);
  document.documentElement.lang=en?'en':'zh';
- const focus=en?'Focus':'专注模式',folder=en?'Open File Location':'打开所在文件夹';
- for(const id of ['focus','inlineFocus','folder']){const button=el(id);button.title=id==='folder'?folder:focus;button.setAttribute('aria-label',button.title)}
- el('focus').querySelector('span').textContent=focus;
+ const folder=en?'Open File Location':'打开所在文件夹';
+ el('folder').title=folder;el('folder').setAttribute('aria-label',folder);
  card.querySelector('.office-card-hint').textContent=en?'Preview in side panel':'在右侧工作区预览';
  card.setAttribute('aria-label',en?'OfficeSDK file':'OfficeSDK 文件卡');
  el('preview').title=en?'File preview':'文件缩略图';
@@ -145,7 +140,6 @@ let tabSession;
 function applyContext(context){
  if(context?.workbuddy?.sessionId)tabSession=context.workbuddy.sessionId;
  if(!context)return;
- if('availableDisplayModes' in context)card.dataset.windowFocus=context.availableDisplayModes?.includes('fullscreen')?'allowed':'unavailable';
  if(context.locale)cardLanguage(context.locale);
  if('theme' in context)document.documentElement.style.colorScheme=['dark','light'].includes(context.theme)?context.theme:'light dark';
  if('availableDisplayModes' in context || context.workbuddy?.sessionId){
@@ -167,15 +161,12 @@ function prepare(){
  if(!show)el('preview').removeAttribute('src');layout();
 }
 /* workbuddy-file-tab */
-async function openEditor(focus){
- if(!item || (focus && card.dataset.windowFocus!=='allowed'))return;
- try{await openWorkBuddyFile(tabSession,item.id,focus)}catch(error){
-   if(focus && (error.code===-32601 || error.name==='NotAllowedError' || /denied|not allowed|not supported|不支持|无权/i.test(error.message)))card.dataset.windowFocus='unavailable';
-   throw error;
- }
+// WorkBuddy exposes fullscreen for the inline resource, not for its separate editor tab.
+async function openEditor(){
+ if(item)await openWorkBuddyFile(tabSession,item.id,false);
 }
 const run=fn=>()=>{el('status').textContent='';fn().catch(e=>el('status').textContent=e.message)};
-el('previewOpen').onclick=el('open').onclick=run(()=>openEditor(false));el('inlineFocus').onclick=el('focus').onclick=run(()=>openEditor(true));el('folder').onclick=run(()=>call('tools/call',{name:'office_card_reveal',arguments:{document:item.id}}));
+el('previewOpen').onclick=el('open').onclick=run(openEditor);el('folder').onclick=run(()=>call('tools/call',{name:'office_card_reveal',arguments:{document:item.id}}));
 addEventListener('message',e=>{
  const m=e.data;if(!m)return;
  if(e.source!==parent||m.jsonrpc!=='2.0')return;
@@ -187,7 +178,7 @@ addEventListener('message',e=>{
  el('deliverySummary').textContent=meta.summary||'';el('deliverySummary').hidden=!meta.summary;
  item={id:meta.document,count:meta.cardCount||1};el('icon').src=icon;el('name').textContent=el('name').title=name;
  el('open').setAttribute('aria-label',name);card.hidden=false;prepare();
- if(meta.autoLaunch)call('tools/call',{name:'office_claim_launch',arguments:{ticket:meta.autoLaunch}}).then(reply=>{if(reply.structuredContent?.open)return openEditor(false)}).catch(()=>{});
+ if(meta.autoLaunch)call('tools/call',{name:'office_claim_launch',arguments:{ticket:meta.autoLaunch}}).then(reply=>{if(reply.structuredContent?.open)return openEditor()}).catch(()=>{});
 });
-call('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'OfficeSDK',version:'1.0.2-local.5'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}}).then(r=>{applyContext(r.hostContext);tell('ui/notifications/initialized',{});prepare()}).catch(e=>el('status').textContent=e.message);
+call('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'OfficeSDK',version:'1.0.2-local.5'},appCapabilities:{availableDisplayModes:['inline']}}).then(r=>{applyContext(r.hostContext);tell('ui/notifications/initialized',{});prepare()}).catch(e=>el('status').textContent=e.message);
 </script></html>

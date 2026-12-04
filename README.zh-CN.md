@@ -41,7 +41,7 @@ OfficeSDK for AI Agent（Plugin）具备在 AI Agent 里直接编辑 Word 文稿
 
 ### 现有编辑器能力
 
-在 1.0.4 版本可操作 **233 项功能**（持续更新中），其中 Word 文稿 81 项、Excel 表格 64 项、PowerPoint 幻灯片 88 项。在文稿中，你可以调整段落格式、插入脚注和审阅修订。在表格中，你可以设置数据验证、使用数据透视表和冻结表头。在幻灯片中，你可以调整版式、设置切换效果和使用演示者视图。此统计覆盖功能区一级入口，未逐个计入表格函数和菜单里的详细选项。
+在 1.0.5 版本可操作 **233 项功能**（持续更新中），其中 Word 文稿 81 项、Excel 表格 64 项、PowerPoint 幻灯片 88 项。在文稿中，你可以调整段落格式、插入脚注和审阅修订。在表格中，你可以设置数据验证、使用数据透视表和冻结表头。在幻灯片中，你可以调整版式、设置切换效果和使用演示者视图。此统计覆盖功能区一级入口，未逐个计入表格函数和菜单里的详细选项。
 
 在同一份文件里，你可以直接编辑，也可以指定 AI 修改哪段文字、哪块单元格或哪一页上的哪个文本框。比如，选中 Word 文稿的结论段让 AI 压缩篇幅，在它起草改写时继续校对前面的数据段。每处修改都可以回到原文位置核对。
 
@@ -108,13 +108,13 @@ npx --yes @officesdk/officesdk-plugin@latest
 
 ### 指定客户端
 
-如果聊天环境没有提供客户端标识，可以在同一条命令中指定客户端。在 WorkBuddy 中运行 `npx --yes @officesdk/officesdk-plugin@latest --host workbuddy`，安装器会将下载的插件登记到本机 WorkBuddy。
+如果聊天环境没有提供客户端标识，可以在同一条命令中指定客户端。在 WorkBuddy 中运行 `npx --yes @officesdk/officesdk-plugin@latest --host workbuddy`，安装器会将下载的插件登记到本机 WorkBuddy。如果 WorkBuddy 提示本次聊天限制安装，请在系统终端执行这条带宿主名的命令，再重新打开 WorkBuddy。Hermes Agent 安装后，在「设置 → 插件」启用 OfficeSDK 桌面插件并新建会话。
 
 <a id="host-install"></a>
 
 ### 适配客户端
 
-DeepSeek Harness（DSH）、WorkBuddy、Codex、Antigravity、Grok Build、Hermes Agent、MiniMax Code、ZCode、Cursor。
+DeepSeek Harness（DSH）、WorkBuddy、Codex、Antigravity、Grok Build、Hermes Agent、MiniMax Code、ZCode、Cursor、Kimi Work、豆包工作、千问办公。Kimi 使用个人插件库，豆包工作和千问办公按安装器提示在客户端导入个人插件包。
 
 <a id="first-open"></a>
 

@@ -18,6 +18,18 @@ async function run() {
   const host = chooseHost(values.host, process.env, parentExecutables());
   const route = routes[host];
   if (!route) throw Error('OfficeSDK ' + version + ' has no verified installation package for ' + host + '.');
+  if(route.kind==='personal-import') {
+    const platform=process.platform+'-'+process.arch;
+    if(!route.platforms.includes(platform))throw Error('Unsupported platform for '+host+': '+platform);
+    if(values['dry-run'])return console.log(JSON.stringify({host,version,asset:route.asset,platform}));
+    const {preparePersonalImports}=await import('./personal.mjs');
+    const {installPersonalHost}=await import('./personal-hosts.mjs');
+    const result=await installPersonalHost(host,await preparePersonalImports({assets:values['asset-dir'],hosts:[host]}));
+    console.log(JSON.stringify(result));
+    if(result.status==='awaiting-native-import')console.log(host==='qwen'?'千问办公 → 技能 · 扩展 → 专家套件 → 本地安装，选择上述 ZIP。':'豆包工作 → 插件 · 技能 → 上传个人插件，选择上述 ZIP。');
+    if(result.status==='awaiting-market-activation')console.log('在 Kimi 的个人插件页更新并启用 OfficeSDK。');
+    return;
+  }
   if(['codex-market','zcode-market','workbuddy-market','file-host','vsix'].includes(route.kind)) {
     const platform=process.platform+'-'+process.arch;
     if(!route.platforms.includes(platform))throw Error('OfficeSDK '+version+' has no '+host+' release for '+platform);

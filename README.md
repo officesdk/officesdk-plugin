@@ -41,7 +41,7 @@ OfficeSDK for AI Agent (Plugin) lets you edit Word documents, Excel spreadsheets
 
 ### Editor features
 
-In version 1.0.4, the three editors offer **233 top-level ribbon controls**.
+In version 1.0.5, the three editors offer **233 top-level ribbon controls**.
 
 - **Word · 81 features.** Format paragraphs, insert footnotes, and review tracked changes.
 - **Excel · 64 features.** Set up data validation, use PivotTables, and freeze the header row so it stays visible as you scroll.
@@ -114,13 +114,13 @@ You can also share the [official repository](https://github.com/officesdk/office
 
 ### Select a client
 
-If the chat shell does not identify its client, specify it in the same command. For WorkBuddy, run `npx --yes @officesdk/officesdk-plugin@latest --host workbuddy`. The installer registers the downloaded plugin with WorkBuddy locally.
+If the chat shell does not identify its client, specify it in the same command. For WorkBuddy, run `npx --yes @officesdk/officesdk-plugin@latest --host workbuddy`. The installer registers the downloaded plugin with WorkBuddy locally. If WorkBuddy restricts installs in chat, run that command in a system terminal and reopen WorkBuddy. In Hermes Agent, enable the OfficeSDK desktop plugin in Settings → Plugins, then start a new chat.
 
 <a id="host-install"></a>
 
 ### Agent clients
 
-DeepSeek Harness (DSH), WorkBuddy, Codex, Antigravity, Grok Build, Hermes Agent, MiniMax Code, ZCode, and Cursor.
+DeepSeek Harness (DSH), WorkBuddy, Codex, Antigravity, Grok Build, Hermes Agent, MiniMax Code, ZCode, Cursor, Kimi Work, Doubao Work, and Qwen Work. Kimi uses its personal plugin library. For Doubao Work and Qwen Work, import the private package indicated by the installer.
 
 <a id="first-open"></a>
 

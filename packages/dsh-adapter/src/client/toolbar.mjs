@@ -210,15 +210,54 @@ export const UPDATE_CHECK_MS = 600_000;
  */
 export function createUpdateWatch({ fetch, scheduler = globalThis, intervalMs = UPDATE_CHECK_MS }) {
   const listeners = new Set();
-  let value, timer, running;
-  const publish = next => { value = next; for (const listener of listeners) listener(); };
+  let value, checked, attempt, timer, running, installing;
+  function publish() {
+    value = checked;
+    if (attempt && checked?.canUpdate && checked.current !== attempt.target) {
+      if (checked.installed) {
+        if (checked.installed === attempt.target && attempt.result) value = { ...checked, ...attempt.result };
+      } else if (checked.latest === attempt.target) {
+        value = { ...checked, ...attempt.result };
+      }
+    }
+    for (const listener of listeners) listener();
+  }
   const check = (refresh = false) => {
-    running ??= Promise.resolve().then(() => fetch({ refresh })).then(next => { if (next) publish(next); }, () => {}).finally(() => { running = undefined; });
+    running ??= Promise.resolve().then(() => fetch({ refresh })).then(next => {
+      if (!next) return;
+      checked = next;
+      if (attempt && (next.current === attempt.target || (next.installed === attempt.target && attempt.result.failed))) attempt = undefined;
+      publish();
+    }, () => {}).finally(() => { running = undefined; });
     return running;
   };
+  // One install per profile window. A hot reload can interrupt the RPC after the package is on disk.
+  function install(target, run, explain) {
+    if (installing) return installing;
+    if (!checked?.canUpdate || !checked.available || checked.latest !== target || checked.installed) return;
+    attempt = { target, result: { updating: true } };
+    installing = Promise.resolve().then(async () => {
+      let result;
+      try {
+        const response = await run();
+        if (response?.installed === target) result = { available: false, installed: target, restartRequired: response.restartRequired };
+      } catch (error) {
+        result = { failed: explain(error) };
+      }
+      // An earlier poll may have read the profile before the installer exited.
+      if (running) await running;
+      await check(true);
+      attempt = result && checked?.current !== target && !(checked?.installed === target && result.failed)
+        ? { target, result } : undefined;
+      publish();
+    }).finally(() => { installing = undefined; });
+    publish();
+    return installing;
+  }
   const tick = () => { void check(true); timer = scheduler.setTimeout(tick, intervalMs); };
   return {
     snapshot: () => value,
+    install,
     check,
     subscribe(listener) {
       listeners.add(listener);

@@ -24,6 +24,9 @@ export async function buildCodex({repo,scratch,layer,output,version,build,shipNo
   }
   await fs.cp(path.join(layer,'skills'),path.join(dest,'styles'),{recursive:true});
   for(const file of ['resources/editor','resources/host-fonts'])await fs.cp(path.join(layer,file),path.join(dest,file),{recursive:true});
+  // The Codex assembler verifies the upstream SDK before applying its own locale and Sheet patches.
+  await fs.copyFile(path.join(repo,'components/vendor/editor/bundle/offline-editor.js'),
+    path.join(dest,'resources/editor/bundle/offline-editor.js'));
   await fs.mkdir(path.join(dest,'web/icons'),{recursive:true});
   for(const ext of ['docx','xlsx','pptx'])await fs.copyFile(path.join(repo,'packages/workspace/icons/title',ext+'.png'),path.join(dest,'web/icons',ext+'.png'));
   await fs.copyFile(path.join(repo,'adapters/shared/card-preview.py'),path.join(dest,'web/card-preview.py'));

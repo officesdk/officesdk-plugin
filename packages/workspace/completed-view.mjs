@@ -1,3 +1,5 @@
+import {withZoomMenu} from './file-zoom.mjs';
+
 // Host font sizes and document zoom are both expressed in CSS pixels, independent of display density.
 export function clientFontPixels(doc, hostValue) {
   const win=doc.defaultView, root=doc.documentElement;
@@ -108,14 +110,17 @@ export async function applyCompletedView(doc,suite,fontPx,sheetPoints) {
     if(!(bodyPx>0))return false;
     ratio=fontPx/bodyPx;
   }
-  control.click();await layout();
-  const input=[...doc.querySelectorAll('input.ui-input-number__input')].find(el=>el.offsetWidth && el.value.includes('%'));
-  if(!input){control.click();return false}
-  const current=word?parseFloat(input.value):100;
-  if(!(current>0)){control.click();return false}
-  const percent=Math.min(Number(input.max)||500,Math.max(Number(input.min)||10,Math.round(current*ratio)));
-  await enter(input,percent);await layout();
-  if(input.isConnected && input.offsetWidth)control.click();
+  const applied=await withZoomMenu(doc,control,async()=>{
+    await layout();
+    const input=[...doc.querySelectorAll('input.ui-input-number__input')].find(el=>el.offsetWidth && el.value.includes('%'));
+    if(!input)return false;
+    const current=word?parseFloat(input.value):100;
+    if(!(current>0))return false;
+    const percent=Math.min(Number(input.max)||500,Math.max(Number(input.min)||10,Math.round(current*ratio)));
+    await enter(input,percent);await layout();
+    return true;
+  });
+  if(!applied)return false;
   if(sheet){const address=q('.sm-quick-jump input');if(address)await enter(address,'A1');}
   if(!word)return true;
   alignFirstWriterPage(doc);

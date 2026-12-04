@@ -18,3 +18,7 @@ test('recognizes detached WorkBuddy chat shells without misidentifying CodeBuddy
   assert.throws(() => chooseHost(undefined, {CODEBUDDY_CONFIG_DIR:'/user/.codebuddy'}, []), /Select the current client/);
   assert.throws(() => chooseHost(undefined, {WORKBUDDY_CONFIG_DIR:'/profile', CODEX_THREAD_ID:'1'}, []), /Select the current client/);
 });
+
+test('recognizes Grok Build even when its bundled executable is named Cursor', () => {
+  assert.equal(chooseHost(undefined,{},['/Users/test/Applications/Grok Build.app/Contents/MacOS/Cursor']), 'grok');
+});
