@@ -1,13 +1,11 @@
 <a id="readme-top"></a>
 
-<p align="center"><img src="./assets/cover.webp" alt="OfficeSDK · plugin. Word, Excel, and PowerPoint editors." width="960" /></p>
+<p align="center"><img src="./assets/cover.webp" width="960" alt="The OfficeSDK editors for Word, Excel, and PowerPoint" /></p>
 
-<h1 align="center">Edit Office files with your AI agent</h1>
-
-<p align="center">Edit Word documents, Excel workbooks, and PowerPoint presentations alongside your AI agent.</p>
+<h1 align="center">Edit Word, Excel, and PowerPoint files in your AI assistant</h1>
+<p align="center">Ask your assistant for a first draft or a specific change, then finish editing in the same file.</p>
 
 <p align="center"><a href="#quick-start">🚀 Quick start</a> · <a href="https://officesdk.com/en/features">✨ Features</a> · <a href="https://officesdk.com/en">🌐 Website</a> · <a href="#examples">🎮 Demo</a> · <a href="https://officesdk.com/en/blog">📝 Blog</a></p>
-
 <p align="center"><strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
@@ -22,159 +20,138 @@
 <a href="https://x.com/officesdk"><img src="https://img.shields.io/badge/%40officesdk-18181B?style=flat&amp;labelColor=30363D&amp;color=18181B&amp;logo=x&amp;logoColor=white" alt="OfficeSDK on X" /></a>
 </p>
 
+<a id="overview"></a>
+
+OfficeSDK is a plugin for editing Office files in the AI client you already use. Open a file from your workspace, adjust the formatting yourself, or ask your assistant to revise a paragraph, a range of cells, or a single slide. Review the changes in context and save them to the original file.
+
 <details>
 <summary>Contents</summary>
 
-- [What is OfficeSDK for AI Agent (Plugin)?](#overview) · [AI edits](#ai-edits) · [Demo](#examples)
-- [Install OfficeSDK](#quick-start) · [Select a client](#desktop-install) · [Agent clients](#host-install)
-- [OfficeSDK ecosystem](#family) · [Developer guides](#docs) · [Feedback](#community) · [License](#license)
+[Quick start](#quick-start) · [Client setup](#host-install) · [Open your first file](#first-open) · [Editing examples](#editor-capabilities) · [Demo](#examples) · [Development](#docs) · [Feedback](#community) · [License](#license)
 
 </details>
 
-<a id="overview"></a>
+<a id="quick-start"></a>
+<a id="agent-install"></a>
+<a id="terminal-install"></a>
 
-## What is OfficeSDK for AI Agent (Plugin)?
+## 🚀 Quick start
 
-OfficeSDK for AI Agent (Plugin) lets you edit Word documents, Excel spreadsheets, and PowerPoint presentations directly in your AI agent. Open a file, change its content and formatting, and save your edits to the original file without opening a separate Office desktop app.
+To install **OfficeSDK 1.0.5** on a Mac with Apple silicon, you’ll need Node.js 22.19.0 or later. Have an Office file ready, or use the sample presentation below.
+
+<details>
+<summary>Copy a request for your assistant to install OfficeSDK and open your first file</summary>
+
+```text
+Follow the instructions at https://github.com/officesdk/officesdk-plugin to install and enable OfficeSDK 1.0.5 in this client.
+Open the file I specify in OfficeSDK. If I haven’t specified a file, download the sample below to the current workspace and open it.
+https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixtures/sample.pptx
+If I need to import the plugin or click a file card, tell me where to click. Once the file opens, tell me its name and what you see in the editor. If you can’t see the editor, ask me to confirm what’s on screen.
+```
+
+</details>
+
+### 1. Install the plugin in your client
+
+Paste this command into your assistant’s chat and ask it to run the installer for the current client.
+
+```sh
+npx --yes @officesdk/officesdk-plugin@1.0.5
+```
+
+<a id="desktop-install"></a>
+<a id="host-install"></a>
+
+### 2. Finish setup in your client
+
+The installer usually detects the current client. If it asks you to choose one, use the identifier in parentheses below. This example installs OfficeSDK for WorkBuddy from a terminal.
+
+```sh
+npx --yes @officesdk/officesdk-plugin@1.0.5 --host workbuddy
+```
+
+| Client (installer identifier) | What to do next |
+| --- | --- |
+| DeepSeek Harness (`dsh`), Codex (`codex`), Antigravity (`antigravity`), MiniMax Code (`minimax`), ZCode (`zcode`) | Follow the installer prompts, then open your file in that client. |
+| WorkBuddy (`workbuddy`) | If chat blocks installation, run the terminal command above, then reopen WorkBuddy. |
+| Hermes Agent (`hermes`) | Enable OfficeSDK under **Settings → Plugins**, then start a new session. |
+| Cursor (`cursor`), Grok Build (`grok`) | Run the installer from the project where you plan to edit files, then open your file in that project. |
+| Kimi Work (`kimi`) | If Kimi asks you to activate OfficeSDK, update and enable it on your personal plugins page. |
+| Doubao Work (豆包工作, `doubao`) | Go to **插件 · 技能 → 上传个人插件** (upload a personal plugin) and select the ZIP file created by the installer. |
+| Qwen Work (千问办公, `qwen`) | Go to **技能 · 扩展 → 专家套件 → 本地安装** (install an expert kit from a local file) and select the ZIP file created by the installer. |
+
+<a id="first-open"></a>
+
+### 3. Open your first file in OfficeSDK
+
+Choose a Word, Excel, or PowerPoint file in your workspace and ask your assistant to open it in OfficeSDK. If a file card appears in chat, select it to open the editor. If you don’t have a file handy, download [sample.pptx](https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixtures/sample.pptx) to the workspace and ask your assistant to open it.
+
+**Setup is complete when you can see the file’s contents in the editor.** For your own file, check its name and a familiar passage, cell, or slide. The sample has two slides. The title on slide 1 is **OfficeSDK sample deck**.
 
 <a id="editor-capabilities"></a>
-
-### Editor features
-
-In version 1.0.5, the three editors offer **233 top-level ribbon controls**.
-
-- **Word · 81 features.** Format paragraphs, insert footnotes, and review tracked changes.
-- **Excel · 64 features.** Set up data validation, use PivotTables, and freeze the header row so it stays visible as you scroll.
-- **PowerPoint · 88 features.** Change slide layouts, apply transitions, and use Presenter View.
-
-The count covers top-level ribbon controls and excludes individual spreadsheet functions and submenu options. The totals may change as we continue to update the editors.
-
-You and your AI agent can edit the same file. You can ask the agent to revise a paragraph, update a range of cells, or edit a particular text box on a slide. For example, select the concluding paragraph of a Word document and ask the agent to shorten it while you check the figures in an earlier paragraph. You can review each change right where it was made.
-
-| File type | Example request | What to check in the editor |
-| --- | --- | --- |
-| Word (`.docx`) | Shorten the final paragraph of the monthly report to two sentences. | Read the revised paragraph in context. Check its spacing or review the tracked changes. |
-| Excel (`.xlsx`) | In the variance column, subtract budgeted spending from actual spending using a formula. | Select a cell to check its formula, then format the amounts to two decimal places. |
-| PowerPoint (`.pptx`) | Rewrite the title of slide 3 so it states the decision we need to make at this meeting. | Check how the title wraps, reposition the text box if needed, and preview the slide. |
-
 <a id="ai-edits"></a>
 
-### Review and undo AI edits
+## ✏️ Edit a file with your assistant
 
-Enable both **OfficeSDK** and **[OfficeSDK · model editing tools](https://github.com/officesdk/officesdk-plugin/tree/main/packages/dsh-adapter/src/tools)** on the plugin page. The agent asks for confirmation before applying changes to an existing file. Each change appears in the file tab beside your conversation. When the agent creates a new document or presentation, you can watch each section or slide appear and stop the agent at any time.
+**When starting a new file, describe what you need.** From the same meeting notes, you might ask for minutes in Word, a budget workbook in Excel, or slides for the next review in PowerPoint. For a workbook, specify which columns need formulas. For a presentation, describe the audience, slide count, and style.
 
-You can undo the agent’s edits to a PowerPoint presentation. In Word and Excel, stopping the agent or encountering an error does not automatically undo edits it has already applied. Review those edits in the editor before saving to the original file.
+**When revising a file, say where the change belongs and what to keep.** Open the file and point your assistant to a paragraph, a range of cells, or a slide. Review the edit in context, make any final adjustments yourself, and save.
+
+| File | What you might ask | What to check in the editor |
+| --- | --- | --- |
+| **Word** (.docx) | Shorten the last paragraph of the monthly report to two sentences. Keep the delivery date and the name of the person responsible. | Review the wording in context, check tracked changes, and adjust paragraph spacing. |
+| **Excel** (.xlsx) | In the variance column, subtract the budget from actual spending. | Open a result cell to check the formula references, then format the amounts to two decimal places. |
+| **PowerPoint** (.pptx) | Rewrite the title on slide 3 to name the decision we need to make today. | Check where the title wraps, reposition the text box if needed, and preview the slide. |
+
+In 1.0.5, the three editors have **233 top-level ribbon controls** across Word (81), Excel (64), and PowerPoint (88). For example, you can insert a footnote in Word, freeze a header row in Excel, or set a slide transition in PowerPoint. The count includes each top-level control once per editor and excludes individual spreadsheet functions and submenu options.
 
 <a id="bundled-skills"></a>
 
-### Built-in file creation skills
-
-The **OfficeSDK · Default style skills** component includes two skills. Your agent selects the skill for the type of file you ask it to create.
-
-- **Word** (`shimo-docx`). Ask for meeting minutes, a weekly report, a product requirements document, a project plan, a proposal, a formal letter, or a blank document. The editor writes a section at a time and fills meeting decisions, milestones and proposal budgets in place. The original Chinese official-document style is also available.
-- **PowerPoint** (`shimo-pptx`). Choose a work update or retrospective, training and knowledge sharing, a blank slide, or the original blue presentation style. Watch the slides fill in and return to a report in progress to see which pages are ready. Work reports can include an editable doughnut chart.
-
-For **Excel**, ask the agent to create a workbook or open an existing one, enter data, and add formulas.
-
 <details>
-<summary>Upgrading from older skills</summary>
+<summary>Tool settings, selections, and undo</summary>
 
-If you installed `dsh-docx-style` or `dsh-pptx-style` manually, the old skills will appear alongside the bundled ones after you upgrade. You can remove the manually installed copies. If you previously disabled the skills component, it stays disabled after the upgrade.
+If your client lists model editing tools separately, enable them as well. When editing an existing file, follow the client’s confirmation prompt if one appears, then review the changes in the file.
+
+- In Word, you can select text to rewrite. In Excel, you can request changes to a selection of up to 200 contiguous cells.
+- In PowerPoint, you can undo a batch of AI edits in one step. If you stop a Word or Excel task midway through, completed edits stay in the file. Review them before saving.
+- The built-in Word skill can draft meeting minutes, weekly reports, or formal letters. For a new PowerPoint presentation, choose the slide count and style, then review the slides as they appear in the editor.
 
 </details>
 
 <a id="examples"></a>
 
-### Plugin demo
+## 🎬 Plugin demo
 
-<p align="center"><a href="https://officesdk.com/sites/lusion/demo-v1/officesdk-demo-1.0-en-academic-v2.mp4"><img src="./assets/en-video.webp" alt="Play the OfficeSDK plugin demo in English" width="960" /></a></p>
+Select the cover to see how to edit a file with OfficeSDK in the English demo, or [watch it on YouTube](https://www.youtube.com/watch?v=D8GwrO1wnWc).
 
-[Watch the English demo on YouTube](https://www.youtube.com/watch?v=D8GwrO1wnWc)
-
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20Back%20to%20top-30363D?style=flat-square" alt="↑ Back to top" height="20" /></a></p>
-
-<a id="quick-start"></a>
-
-## Install OfficeSDK
-
-<a id="agent-install"></a>
-<a id="terminal-install"></a>
-
-Paste this command into your agent’s chat and ask it to install OfficeSDK in the current client.
-
-~~~sh
-npx --yes @officesdk/officesdk-plugin@latest
-~~~
-
-The same command works across the clients listed below. The installer selects the package for your client and platform. If the installer cannot identify the current client, it asks you to choose one.
-
-You can also share the [official repository](https://github.com/officesdk/officesdk-plugin) with your agent and ask it to run the command above in the current client.
-
-<a id="desktop-install"></a>
-
-### Select a client
-
-If the chat shell does not identify its client, specify it in the same command. For WorkBuddy, run `npx --yes @officesdk/officesdk-plugin@latest --host workbuddy`. The installer registers the downloaded plugin with WorkBuddy locally. If WorkBuddy restricts installs in chat, run that command in a system terminal and reopen WorkBuddy. In Hermes Agent, enable the OfficeSDK desktop plugin in Settings → Plugins, then start a new chat.
-
-<a id="host-install"></a>
-
-### Agent clients
-
-DeepSeek Harness (DSH), WorkBuddy, Codex, Antigravity, Grok Build, Hermes Agent, MiniMax Code, ZCode, Cursor, Kimi Work, Doubao Work, and Qwen Work. Kimi uses its personal plugin library. For Doubao Work and Qwen Work, import the private package indicated by the installer.
-
-<a id="first-open"></a>
-
-### Open your first file
-
-Ask your agent to write meeting minutes and save them as a Word document. Open the resulting file to edit and save it in OfficeSDK.
-
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20Back%20to%20top-30363D?style=flat-square" alt="↑ Back to top" height="20" /></a></p>
-
-<a id="family"></a>
-
-## 🌐 OfficeSDK ecosystem
-
-<p align="center"><img src="./assets/en-family.webp" alt="OfficeSDK Desktop for offline editing and OfficeAPI for online conversion and preview" width="960" /></p>
-
-- **OfficeSDK Desktop** lets you edit documents offline.
-- **OfficeAPI** provides a hosted API for converting and previewing documents.
-
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20Back%20to%20top-30363D?style=flat-square" alt="↑ Back to top" height="20" /></a></p>
+<p align="center"><a href="https://officesdk.com/sites/lusion/demo-v1/officesdk-demo-1.0-en-academic-v2.mp4"><img src="./assets/en-video.webp" width="960" alt="Play the English demo of OfficeSDK editing Office files beside the chat" /></a></p>
 
 <a id="docs"></a>
 
-## 📚 Plugin developer guides
+## 📚 Plugin development
 
-| Resource | Use it to |
+| Topic | Resources |
 | --- | --- |
-| [Edit your first Word document](https://officesdk.com/en/docs/first-file) | Edit a paragraph in DeepSeek Harness, save the file, and reopen it to check the result. |
-| [Troubleshoot the plugin](https://officesdk.com/en/help#help-fix) | Resolve problems opening a file or finding a saved copy. |
-| [Plugin architecture and repository layout](https://github.com/officesdk/officesdk-plugin/blob/main/docs/OVERVIEW.md) | See how the [DeepSeek Harness adapter](https://github.com/officesdk/officesdk-plugin/tree/main/packages/dsh-adapter), [model editing tools](https://github.com/officesdk/officesdk-plugin/tree/main/packages/dsh-adapter/src/tools), and [local document engine](https://github.com/officesdk/officesdk-plugin/blob/main/components/README.md) work together. |
-| [PowerPoint style template](https://github.com/officesdk/officesdk-plugin/tree/main/packages/dsh-adapter/skills/shimo-pptx/styles/default) | Customize the default [colors and fonts](https://github.com/officesdk/officesdk-plugin/blob/main/packages/dsh-adapter/skills/shimo-pptx/styles/default/style.json) and [slide layouts](https://github.com/officesdk/officesdk-plugin/blob/main/packages/dsh-adapter/skills/shimo-pptx/styles/default/template.pptx). |
-| [Build and test the plugin](https://github.com/officesdk/officesdk-plugin/blob/main/docs/BUILD.md) | Build the plugin from source, run the tests, and install it in DeepSeek Harness. |
-| [Release, update, and roll back](https://github.com/officesdk/officesdk-plugin/blob/main/docs/NPM.md) | Publish to npm, create a GitHub release, or roll back to an earlier version. |
+| How the installer detects a client and selects its adapter | [Universal installer](https://github.com/officesdk/officesdk-plugin/tree/main/packages/installer) · [Client installation routes in 1.0.5](https://github.com/officesdk/officesdk-plugin/blob/v1.0.5/packages/installer/routes.json) |
+| How clients integrate file tabs and AI editing tools | [File workspace](https://github.com/officesdk/officesdk-plugin/tree/v1.0.5/packages/workspace) · [Agent tools](https://github.com/officesdk/officesdk-plugin/tree/v1.0.5/packages/core/src/agent) · [Client adapters](https://github.com/officesdk/officesdk-plugin/tree/v1.0.5/adapters/native) |
+| How to package and test the plugin, and where to find releases | [Packaging tools](https://github.com/officesdk/officesdk-plugin/tree/v1.0.5/tooling/suite) · [Test scripts](https://github.com/officesdk/officesdk-plugin/blob/v1.0.5/package.json) · [Releases](https://github.com/officesdk/officesdk-plugin/releases) |
 
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20Back%20to%20top-30363D?style=flat-square" alt="↑ Back to top" height="20" /></a></p>
+<a id="family"></a>
+
+**Related products.** OfficeSDK Desktop supports offline document editing. OfficeAPI provides online file conversion and preview.
 
 <a id="community"></a>
 
 ## 💬 Community and feedback
 
-- [GitHub Issues](https://github.com/officesdk/officesdk-plugin/issues) — Report a plugin bug or request a feature.
-- [sdk-contact@officesdk.com](mailto:sdk-contact@officesdk.com) — Email us with questions or feedback.
-- [YouTube](https://www.youtube.com/channel/UCxtU8aZIS42F7-FCYkFb_Kg) — Watch OfficeSDK editing walkthroughs.
-- [X · @officesdk](https://x.com/officesdk) — Follow product updates.
+If a file won’t open, looks wrong, or fails to save, [open a GitHub issue](https://github.com/officesdk/officesdk-plugin/issues) or email [sdk-contact@officesdk.com](mailto:sdk-contact@officesdk.com). Include the client name, plugin version, file type, and steps to reproduce the problem.
 
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20Back%20to%20top-30363D?style=flat-square" alt="↑ Back to top" height="20" /></a></p>
+[OfficeSDK on YouTube](https://www.youtube.com/channel/UCxtU8aZIS42F7-FCYkFb_Kg) · [Product updates on X](https://x.com/officesdk)
 
 <a id="license"></a>
 
 ## 📄 License
 
-<p align="center"><img src="./assets/en-license.webp" alt="MIT for plugin source and the commercial EULA for Core. See the text for external component terms." width="960" /></p>
+The plugin source code is available under the [MIT License](https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE). Separate terms apply to the document engine and editor resources. See the [component notices](https://github.com/officesdk/officesdk-plugin/blob/main/NOTICE) and the [OfficeSDK Core End User License Agreement](https://officesdk.com/legal/eula).
 
-The [plugin source code](https://github.com/officesdk/officesdk-plugin/tree/main/packages) is licensed under the MIT License. Separate license terms apply to the document engine and editor resources. [Plugin license](https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE) · [Component notices](https://github.com/officesdk/officesdk-plugin/blob/main/NOTICE)
-
-OfficeSDK Core is commercial software. Evaluation and production use require a license file or key. [Core license notice](https://github.com/officesdk/officesdk-core/blob/main/LICENSE.md) · [OfficeSDK EULA](https://officesdk.com/legal/eula)
-
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20Back%20to%20top-30363D?style=flat-square" alt="↑ Back to top" height="20" /></a></p>
+<p align="right"><a href="#readme-top">↑ Back to top</a></p>

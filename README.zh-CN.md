@@ -1,13 +1,11 @@
 <a id="readme-top"></a>
 
-<p align="center"><img src="./assets/zh-cover.webp" alt="OfficeSDK · plugin，右侧为 Word、Excel 和 PowerPoint 编辑器。" width="960" /></p>
+<p align="center"><img src="./assets/cover.webp" width="960" alt="OfficeSDK 插件的 Word、Excel 和 PowerPoint 编辑器" /></p>
 
-<h1 align="center">在 Agent 工作区编辑 Office 文件</h1>
-
-<p align="center">在 Agent 中安装插件，从一份word、excel、PowerPoint开始。</p>
+<h1 align="center">在 AI Agent 里编辑 Word、Excel 和 PowerPoint</h1>
+<p align="center">让 AI 起草或修改文件，你可以接着改，在同一份原件里完成定稿。</p>
 
 <p align="center"><a href="#quick-start">🚀 快速开始</a> · <a href="https://officesdk.com/zh/features">✨ 产品功能</a> · <a href="https://officesdk.com/zh">🌐 官网</a> · <a href="#examples">🎮 演示</a> · <a href="https://officesdk.com/zh/blog">📝 博客</a></p>
-
 <p align="center"><a href="./README.md">English</a> · <strong>简体中文</strong></p>
 
 <p align="center">
@@ -22,153 +20,138 @@
 <a href="https://x.com/officesdk"><img src="https://img.shields.io/badge/%40officesdk-18181B?style=flat&amp;labelColor=30363D&amp;color=18181B&amp;logo=x&amp;logoColor=white" alt="OfficeSDK on X" /></a>
 </p>
 
+<a id="overview"></a>
+
+OfficeSDK 是一款 AI Agent 插件。打开工作区里的一份文件，你可以自己调整格式，也可以让 AI 只改一个段落、一组单元格或一页幻灯片。改完回到原处核对，再保存回原文件。
+
 <details>
 <summary>目录</summary>
 
-- [什么是 OfficeSDK for AI Agent（Plugin）？](#overview) · [使用 AI 编辑](#ai-edits) · [演示](#examples)
-- [安装 OfficeSDK](#quick-start) · [指定客户端](#desktop-install) · [适配客户端](#host-install)
-- [OfficeSDK 产品生态](#family) · [开发文档](#docs) · [反馈](#community) · [许可](#license)
+[快速开始](#quick-start) · [客户端设置](#host-install) · [打开第一份文件](#first-open) · [编辑示例](#editor-capabilities) · [演示视频](#examples) · [插件开发](#docs) · [反馈](#community) · [许可](#license)
 
 </details>
 
-<a id="overview"></a>
+<a id="quick-start"></a>
+<a id="agent-install"></a>
+<a id="terminal-install"></a>
 
-## 什么是 OfficeSDK for AI Agent（Plugin）？
+## 🚀 快速开始
 
-OfficeSDK for AI Agent（Plugin）具备在 AI Agent 里直接编辑 Word 文稿、Excel 表格和 PowerPoint 幻灯片的能力。打开文件、修改内容和格式，再保存回原文件，整个过程都不用另开 Office 桌面软件。
+在配备 Apple 芯片的 Mac 上安装 **OfficeSDK 1.0.5**，需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
+
+<details>
+<summary>复制给 AI Agent，让它安装插件并打开第一份文件</summary>
+
+```text
+请按 https://github.com/officesdk/officesdk-plugin 的说明，为当前客户端安装并启用 OfficeSDK 1.0.5。
+用 OfficeSDK 打开我指定的文件。如果我没有指定文件，请把下面的示例下载到当前工作区并打开。
+https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixtures/sample.pptx
+如果需要我导入插件或点击文件卡片，请告诉我点哪里。打开后，告诉我文件名和编辑器里显示的内容；如果你看不到编辑器，请让我确认画面。
+```
+
+</details>
+
+### 1. 在当前客户端安装插件
+
+把下面的命令发给正在使用的 AI Agent，请它在当前客户端运行。
+
+```sh
+npx --yes @officesdk/officesdk-plugin@1.0.5
+```
+
+<a id="desktop-install"></a>
+<a id="host-install"></a>
+
+### 2. 完成客户端的启用或导入
+
+安装器通常能识别当前客户端。如果它提示选择客户端，用表中括号里的标识指定目标。下面以在系统终端安装 WorkBuddy 插件为例。
+
+```sh
+npx --yes @officesdk/officesdk-plugin@1.0.5 --host workbuddy
+```
+
+| 客户端（安装器标识） | 接下来怎么做 |
+| --- | --- |
+| DeepSeek Harness（`dsh`）、Codex（`codex`）、Antigravity（`antigravity`）、MiniMax Code（`minimax`）、ZCode（`zcode`） | 按安装器提示完成安装后，在该客户端打开文件。 |
+| WorkBuddy（`workbuddy`） | 如果对话中限制安装，运行上方的终端命令，然后重新打开 WorkBuddy。 |
+| Hermes Agent（`hermes`） | 在「设置 → 插件」中启用 OfficeSDK，再新建会话。 |
+| Cursor（`cursor`）、Grok Build（`grok`） | 在要编辑文件的项目中运行安装命令，接着在同一项目里打开文件。 |
+| Kimi Work（`kimi`） | 若提示需要启用，在个人插件页更新并启用 OfficeSDK。 |
+| 豆包工作（`doubao`） | 在「插件 · 技能 → 上传个人插件」中选择安装器输出的 ZIP。 |
+| 千问办公（`qwen`） | 在「技能 · 扩展 → 专家套件 → 本地安装」中选择安装器输出的 ZIP。 |
+
+<a id="first-open"></a>
+
+### 3. 用 OfficeSDK 打开第一份文件
+
+在当前工作区选一份 Word、Excel 或 PowerPoint 文件，让 AI Agent 用 OfficeSDK 打开它。如果对话中出现文件卡片，点击卡片进入编辑器。手边没有文件时，可以把[示例文件 sample.pptx](https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixtures/sample.pptx) 下载到工作区，再让 AI Agent 打开它。
+
+**看到文件内容，快速开始就完成了。** 用自己的文件时，核对文件名和一处熟悉的正文、单元格或幻灯片。用示例时，编辑器应显示两页幻灯片，第一页标题是 **OfficeSDK sample deck**。
 
 <a id="editor-capabilities"></a>
-
-### 现有编辑器能力
-
-在 1.0.5 版本可操作 **233 项功能**（持续更新中），其中 Word 文稿 81 项、Excel 表格 64 项、PowerPoint 幻灯片 88 项。在文稿中，你可以调整段落格式、插入脚注和审阅修订。在表格中，你可以设置数据验证、使用数据透视表和冻结表头。在幻灯片中，你可以调整版式、设置切换效果和使用演示者视图。此统计覆盖功能区一级入口，未逐个计入表格函数和菜单里的详细选项。
-
-在同一份文件里，你可以直接编辑，也可以指定 AI 修改哪段文字、哪块单元格或哪一页上的哪个文本框。比如，选中 Word 文稿的结论段让 AI 压缩篇幅，在它起草改写时继续校对前面的数据段。每处修改都可以回到原文位置核对。
-
-| 文件 | 交给 Agent 的修改 | 在编辑器里核对 |
-| --- | --- | --- |
-| Word 文稿（`.docx`） | 把月报最后一段结论压缩到两句话。 | 通读上下文，调整段落间距，或查看修订。 |
-| Excel 表格（`.xlsx`） | 在差额列填入「实际支出减去预算」的公式。 | 点开单元格核对公式，再把金额统一保留两位小数。 |
-| PowerPoint 幻灯片（`.pptx`） | 把第 3 页标题改成这次会议需要决定的事项。 | 检查标题换行，移动文本框，再预览这一页。 |
-
 <a id="ai-edits"></a>
 
-### 确认与撤销 AI 修改
+## ✏️ 和 AI 一起编辑文件
 
-使用 AI 编辑前，请在插件页启用 **OfficeSDK** 和 **[OfficeSDK · 模型编辑工具](https://github.com/officesdk/officesdk-plugin/tree/main/packages/dsh-adapter/src/tools)**。修改已有文件时，AI 会先等你确认，再把改动逐步显示在右侧文件页签中。新建文稿或幻灯片时，你可以边生成边查看，随时停止。
+**新建文件时，先说清楚要交付什么。** 把会议记录交给 AI Agent，可以请它整理成 Word 纪要、把预算明细做成 Excel 工作簿，或为下次评审准备 PowerPoint。做表格时说明哪些列需要公式；做演示时说明听众、页数和风格。
 
-PowerPoint 支持撤销 AI 的修改。处理 Word 或 Excel 时，中途停止或出错都不会自动撤销已完成的修改。保存回原文件前，可以先核对这些改动。
+**修改已有文件时，指出要改的位置和要保留的内容。** 打开文件，告诉 AI Agent 要改哪一段、哪块单元格或哪页幻灯片。改完后回到对应位置核对，需要时直接手动调整，再保存。
+
+| 文件 | 可以怎样请 AI 修改 | 在编辑器里核对什么 |
+| --- | --- | --- |
+| **Word**（.docx） | 把月报最后一段压缩成两句话，保留交付日期和负责人。 | 对照原段落核对措辞和修订，再调整段落间距。 |
+| **Excel**（.xlsx） | 在差额列写入公式，用实际支出减去预算。 | 点开一个结果单元格，核对公式引用，再将金额设为两位小数。 |
+| **PowerPoint**（.pptx） | 把第 3 页的标题改成这次会议要决定的事项。 | 在第 3 页检查标题换行和文本框位置，再预览整页。 |
+
+按三种编辑器的功能区统计，1.0.5 共有 **233 个一级入口**，其中 Word 81 个、Excel 64 个、PowerPoint 88 个。你可以在 Word 里插入脚注，在 Excel 里冻结表头，在 PowerPoint 里设置切换效果。统计按各编辑器的一级入口去重，表格函数和子菜单选项未逐项计入。
 
 <a id="bundled-skills"></a>
 
-### 内置的新建文件技能
-
-插件内置两项新建文件技能，Agent 会根据要创建的文件类型选用。
-
-- **Word**（`shimo-docx`）支持会议纪要、工作周报、产品需求文档、项目计划、项目建议书、正式信函和空白文档，也保留原有公文版式。正文在右侧逐段写入，会议决定、里程碑与建议书预算表在相应位置整体呈现。
-- **PowerPoint**（`shimo-pptx`）可选团队工作汇报、培训与经验分享、空白幻灯片和原有蓝色品牌风格。可以在右侧查看各页生成进度，切回汇报会话继续查看已完成页。工作汇报可包含可编辑的环形图。
-
-使用 **Excel** 时，可以请 Agent 新建工作簿或打开现有工作簿，再填写数据、写入公式。
-
 <details>
-<summary>从旧版 Skills 升级</summary>
+<summary>工具设置、选区与撤销</summary>
 
-如果曾手动安装 `dsh-docx-style` 或 `dsh-pptx-style`，升级后它们会与插件自带的新版 Skills 并列显示。可以移除手动安装的旧副本。原有的组件启用或停用设置会保留。
+如果客户端单独列出模型编辑工具，请一并启用。修改已有文件时，按客户端提示确认请求，再到文件中核对改动。
+
+- Word 支持选中文字发起改写，Excel 支持选中最多 200 个连续单元格发起改写。
+- PowerPoint 支持整批撤销一次 AI 修改。Word 或 Excel 的任务中途停止时，已经完成的修改会保留，保存前请核对。
+- 新建 Word 文稿时，内置技能可以按会议纪要、周报或正式信函等版式起草。新建 PowerPoint 时，选好页数和风格后，可以在编辑器里逐页查看。
 
 </details>
 
 <a id="examples"></a>
 
-### 插件演示视频
+## 🎬 插件演示
 
-<p align="center"><a href="https://officesdk.com/sites/lusion/demo-v1/officesdk-demo-1.0-en-academic-v2.mp4"><img src="./assets/en-video.webp" alt="播放 OfficeSDK 插件英文演示" width="960" /></a></p>
+点击封面，观看用 OfficeSDK 编辑文件的英文演示，或[在 YouTube 上观看](https://www.youtube.com/watch?v=D8GwrO1wnWc)。
 
-[在 YouTube 上观看英文演示](https://www.youtube.com/watch?v=D8GwrO1wnWc)
-
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20%E8%BF%94%E5%9B%9E%E9%A1%B6%E9%83%A8-30363D?style=flat-square" alt="↑ 返回顶部" height="20" /></a></p>
-
-<a id="quick-start"></a>
-
-## 安装 OfficeSDK
-
-<a id="agent-install"></a>
-<a id="terminal-install"></a>
-
-把下面这条命令发给你正在使用的 Agent，让它为当前客户端安装 OfficeSDK。
-
-~~~sh
-npx --yes @officesdk/officesdk-plugin@latest
-~~~
-
-所有列出的客户端共用这条命令。安装器根据目标客户端和系统环境选择适配包。如果无法识别当前客户端，按提示选择即可。
-
-也可以把[官方仓库地址](https://github.com/officesdk/officesdk-plugin)发给 Agent，请它在当前客户端执行上面的命令。
-
-<a id="desktop-install"></a>
-
-### 指定客户端
-
-如果聊天环境没有提供客户端标识，可以在同一条命令中指定客户端。在 WorkBuddy 中运行 `npx --yes @officesdk/officesdk-plugin@latest --host workbuddy`，安装器会将下载的插件登记到本机 WorkBuddy。如果 WorkBuddy 提示本次聊天限制安装，请在系统终端执行这条带宿主名的命令，再重新打开 WorkBuddy。Hermes Agent 安装后，在「设置 → 插件」启用 OfficeSDK 桌面插件并新建会话。
-
-<a id="host-install"></a>
-
-### 适配客户端
-
-DeepSeek Harness（DSH）、WorkBuddy、Codex、Antigravity、Grok Build、Hermes Agent、MiniMax Code、ZCode、Cursor、Kimi Work、豆包工作、千问办公。Kimi 使用个人插件库，豆包工作和千问办公按安装器提示在客户端导入个人插件包。
-
-<a id="first-open"></a>
-
-### 开始使用
-
-在聊天中输入「帮我写一份会议纪要，保存为 Word 文档」。打开生成的文件，即可在 OfficeSDK 中继续编辑和保存。
-
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20%E8%BF%94%E5%9B%9E%E9%A1%B6%E9%83%A8-30363D?style=flat-square" alt="↑ 返回顶部" height="20" /></a></p>
-
-<a id="family"></a>
-
-## 🌐 OfficeSDK 产品生态
-
-<p align="center"><img src="./assets/zh-family.webp" alt="OfficeSDK Desktop 支持离线编辑，OfficeAPI 提供在线文档转换与预览" width="960" /></p>
-
-- **OfficeSDK Desktop** 是用于离线编辑文档的桌面应用。
-- **OfficeAPI** 提供文档转换和预览的在线 API。
-
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20%E8%BF%94%E5%9B%9E%E9%A1%B6%E9%83%A8-30363D?style=flat-square" alt="↑ 返回顶部" height="20" /></a></p>
+<p align="center"><a href="https://officesdk.com/sites/lusion/demo-v1/officesdk-demo-1.0-en-academic-v2.mp4"><img src="./assets/en-video.webp" width="960" alt="播放英文演示：在对话旁编辑 Office 文件" /></a></p>
 
 <a id="docs"></a>
 
 ## 📚 插件开发文档
 
-| 资源 | 用途 |
+| 想了解什么 | 从这里开始 |
 | --- | --- |
-| [编辑第一份 Word 文稿](https://officesdk.com/zh/docs/first-file) | 在 DeepSeek Harness 中修改一段文字，保存后重新打开文件核对。 |
-| [插件问题排查](https://officesdk.com/zh/help#help-fix) | 排查打开文件和保存副本时遇到的问题。 |
-| [插件架构与源码目录](https://github.com/officesdk/officesdk-plugin/blob/main/docs/OVERVIEW.md) | 了解 [DSH 适配层](https://github.com/officesdk/officesdk-plugin/tree/main/packages/dsh-adapter)、[模型编辑工具](https://github.com/officesdk/officesdk-plugin/tree/main/packages/dsh-adapter/src/tools)和[本地文档引擎](https://github.com/officesdk/officesdk-plugin/blob/main/components/README.md)如何配合。 |
-| [PowerPoint 样式模板](https://github.com/officesdk/officesdk-plugin/tree/main/packages/dsh-adapter/skills/shimo-pptx/styles/default) | 以默认样式为起点，自定义[配色、字体](https://github.com/officesdk/officesdk-plugin/blob/main/packages/dsh-adapter/skills/shimo-pptx/styles/default/style.json)和[版式](https://github.com/officesdk/officesdk-plugin/blob/main/packages/dsh-adapter/skills/shimo-pptx/styles/default/template.pptx)。 |
-| [构建与测试](https://github.com/officesdk/officesdk-plugin/blob/main/docs/BUILD.md) | 从源码打包插件，在本地运行测试并安装到 DSH。 |
-| [发布、更新与回滚](https://github.com/officesdk/officesdk-plugin/blob/main/docs/NPM.md) | 查看 npm 发布渠道、GitHub Release 和版本回滚流程。 |
+| 安装器如何识别客户端、选择适配包 | [通用安装器](https://github.com/officesdk/officesdk-plugin/tree/main/packages/installer) · [1.0.5 客户端安装清单](https://github.com/officesdk/officesdk-plugin/blob/v1.0.5/packages/installer/routes.json) |
+| 文件页签和 AI 编辑工具如何接入不同客户端 | [文件工作区](https://github.com/officesdk/officesdk-plugin/tree/v1.0.5/packages/workspace) · [编辑工具](https://github.com/officesdk/officesdk-plugin/tree/v1.0.5/packages/core/src/agent) · [客户端适配源码](https://github.com/officesdk/officesdk-plugin/tree/v1.0.5/adapters/native) |
+| 如何打包和测试插件，在哪里取正式安装包 | [打包工具](https://github.com/officesdk/officesdk-plugin/tree/v1.0.5/tooling/suite) · [测试命令](https://github.com/officesdk/officesdk-plugin/blob/v1.0.5/package.json) · [版本发布](https://github.com/officesdk/officesdk-plugin/releases) |
 
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20%E8%BF%94%E5%9B%9E%E9%A1%B6%E9%83%A8-30363D?style=flat-square" alt="↑ 返回顶部" height="20" /></a></p>
+<a id="family"></a>
+
+**相关产品。** OfficeSDK Desktop 用于桌面离线编辑，OfficeAPI 提供在线文件转换与预览。
 
 <a id="community"></a>
 
 ## 💬 社区与反馈
 
-- [GitHub Issues](https://github.com/officesdk/officesdk-plugin/issues) — 报告插件问题或提出功能建议。
-- [sdk-contact@officesdk.com](mailto:sdk-contact@officesdk.com) — 通过邮件反馈使用问题或建议。
-- [YouTube](https://www.youtube.com/channel/UCxtU8aZIS42F7-FCYkFb_Kg) — 观看 OfficeSDK 的文件编辑演示。
-- [X · @officesdk](https://x.com/officesdk) — 关注产品更新。
+遇到文件打不开、显示异常或保存失败，可以[提交 GitHub Issue](https://github.com/officesdk/officesdk-plugin/issues) 或发邮件到 [sdk-contact@officesdk.com](mailto:sdk-contact@officesdk.com)。请注明客户端、插件版本、文件格式和复现步骤。
 
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20%E8%BF%94%E5%9B%9E%E9%A1%B6%E9%83%A8-30363D?style=flat-square" alt="↑ 返回顶部" height="20" /></a></p>
+[YouTube 演示频道](https://www.youtube.com/channel/UCxtU8aZIS42F7-FCYkFb_Kg) · [X 产品动态](https://x.com/officesdk)
 
 <a id="license"></a>
 
 ## 📄 许可
 
-<p align="center"><img src="./assets/zh-license.webp" alt="插件源代码适用 MIT，OfficeSDK Core 适用商业 EULA；外部组件许可见正文" width="960" /></p>
+插件源码采用 [MIT 许可证](https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE)。文档引擎和编辑器资源有各自的许可条款，详见[第三方组件声明](https://github.com/officesdk/officesdk-plugin/blob/main/NOTICE)和 [OfficeSDK Core 最终用户许可协议](https://officesdk.com/legal/eula)。
 
-[插件源码](https://github.com/officesdk/officesdk-plugin/tree/main/packages)采用 MIT 许可。插件使用的文档引擎和编辑器资源各有单独的许可条款。[插件许可证](https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE) · [组件许可说明](https://github.com/officesdk/officesdk-plugin/blob/main/NOTICE)
-
-OfficeSDK Core 是商业软件。评估和生产使用均需取得许可文件或密钥。[Core 许可说明](https://github.com/officesdk/officesdk-core/blob/main/LICENSE.md) · [OfficeSDK 最终用户许可协议](https://officesdk.com/legal/eula)
-
-<p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20%E8%BF%94%E5%9B%9E%E9%A1%B6%E9%83%A8-30363D?style=flat-square" alt="↑ 返回顶部" height="20" /></a></p>
+<p align="right"><a href="#readme-top">↑ 返回顶部</a></p>
