@@ -1,7 +1,18 @@
 {
   "v": 1,
-  "latestReleased": "1.0.3",
+  "latestReleased": "1.0.4",
   "entries": [
+    {
+      "version": "1.0.4",
+      "highlights": [
+        "修复在 DeepSeek Harness 中创建 Excel 表格时，缩放后 AI 选区偏离目标单元格的问题。",
+        "在 npm 包的安装说明中加入可直接发送给 Agent 的命令 npx --yes @officesdk/officesdk-plugin@latest。"
+      ],
+      "highlightsEn": [
+        "Fixed an issue in DeepSeek Harness where the AI selection outline could miss its target cells when creating a workbook at a different zoom level.",
+        "Added the command npx --yes @officesdk/officesdk-plugin@latest to the npm package README so you can paste it directly into your agent’s chat."
+      ]
+    },
     {
       "version": "1.0.3",
       "highlights": [
