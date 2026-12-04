@@ -1,6 +1,7 @@
 # Publishes @officesdk/officesdk-plugin-dsh to npmjs (docs/NPM.md, "发布"), or moves one of its dist-tags (mode
 # dist-tag, docs/NPM.md "移动 dist-tag"). Run by hand only: Actions → npm-publish → Run workflow.
 #
+# publish-installer: verify the universal installer attached to the public release, then publish those exact bytes.
 # mode publish (the default): `version` (the version packages/dsh-adapter/package.json is set to), `tag` (that
 # version's stage) and `dry_run`. dry_run is on by default: the package is built, gated and published with --dry-run,
 # nothing is sent to npm. Run it that way first, then again with dry_run off to publish.
@@ -15,7 +16,7 @@
 #
 # Authentication, one of the two (set up once, docs/NPM.md):
 #   A. npm trusted publishing (recommended: no long-lived token). On npmjs.com: the package → Settings → Trusted
-#      Publisher → GitHub Actions: Organization `officesdk`, Repository `officesdk-plugin-dsh`, Workflow filename
+#      Publisher → GitHub Actions: Organization `officesdk`, Repository `officesdk-plugin`, Workflow filename
 #      `npm-publish.yml` (this file: renaming it breaks publishing and dist-tags), Environment empty (or `release` once
 #      the environment below is enabled), Allowed actions: tick `npm publish` (and "Allow npm dist-tag" for mode
 #      dist-tag). Leave the NPM_TOKEN secret unset. The publish
@@ -58,9 +59,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'publish: build and publish the version; dist-tag: point the tag at a version already on npm'
+        description: 'publish or dist-tag: DSH package; publish-installer: universal package from a GitHub Release'
         type: choice
-        options: [publish, dist-tag]
+        options: [publish, dist-tag, publish-installer]
         default: publish
       version:
         description: Version (publish — the version packages/dsh-adapter/package.json is set to; dist-tag — one on npm)
@@ -428,4 +429,63 @@ jobs:
             lines.push(headline, '', '```json', JSON.stringify(result, null, 2), '```');
           }
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
+          JS
+
+  publish-installer:
+    if: inputs.mode == 'publish-installer' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+      TAG: ${{ inputs.tag }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the released installer and verify its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc|next)\.[0-9]+)?$ ]]; then
+            echo "::error::Invalid release version"; exit 1
+          fi
+          expected_tag="${BASH_REMATCH[5]:-latest}"
+          [[ "$TAG" == "$expected_tag" ]] || { echo "::error::Release version and npm tag must match"; exit 1; }
+          test "$(gh release view "v$VERSION" --repo "$GH_REPO" --json isDraft --jq .isDraft)" = false
+          gh release download "v$VERSION" --repo "$GH_REPO" --pattern SHA256SUMS --pattern "officesdk-officesdk-plugin-$VERSION.tgz"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const file='officesdk-officesdk-plugin-'+process.env.VERSION+'.tgz';
+          const hex=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+          if(!fs.readFileSync('SHA256SUMS','utf8').split('\n').includes(hex+'  '+file))throw Error('Release installer checksum mismatch');
+          JS
+      - name: Publish the released bytes to npm
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
+          const version=process.env.VERSION, file='officesdk-officesdk-plugin-'+version+'.tgz';
+          const registry='https://registry.npmjs.org';
+          const manifest = JSON.parse(execFileSync('tar', ['-xzOf', file, 'package/package.json'], {encoding: 'utf8'}));
+          if (manifest.name !== '@officesdk/officesdk-plugin' || manifest.version !== version) {
+            throw Error('Release installer package name or version mismatch');
+          }
+          const published = await fetch(registry+'/@officesdk%2fofficesdk-plugin/'+encodeURIComponent(version));
+          if (published.ok) {
+            const expected = 'sha512-'+createHash('sha512').update(fs.readFileSync(file)).digest('base64');
+            if ((await published.json()).dist.integrity !== expected) throw Error('npm already has different bytes for this version');
+            console.log('Identical installer already published');
+          } else if (published.status === 404) {
+            const args = ['publish','./'+file,'--registry',registry,'--tag',process.env.TAG,'--ignore-scripts','--provenance','--access','public'];
+            if (process.env.DRY_RUN === 'true') args.push('--dry-run');
+            execFileSync('npm', args, {stdio:'inherit'});
+          } else throw Error('Could not verify the npm version: '+published.status);
           JS
