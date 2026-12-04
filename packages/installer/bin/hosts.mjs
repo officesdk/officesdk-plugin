@@ -46,6 +46,9 @@ export function chooseHost(explicit, env, parents) {
     if (found) return found;
   }
   const signals = new Set();
+  // WorkBuddy can run chat commands in a detached shell without an app parent.
+  if (env.WORKBUDDY_CONFIG_DIR || env.WORKBUDDY_RESOURCES_PATH ||
+      (env.CODEBUDDY_CONFIG_DIR && path.basename(env.CODEBUDDY_CONFIG_DIR) === '.workbuddy')) signals.add('workbuddy');
   if (env.CODEX_THREAD_ID) signals.add('codex');
   if (env.CURSOR_AGENT === '1') signals.add('cursor');
   const terminal = clientId(env.TERM_PROGRAM);

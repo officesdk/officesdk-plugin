@@ -26,7 +26,7 @@
 <summary>Contents</summary>
 
 - [What is OfficeSDK for AI Agent (Plugin)?](#overview) · [AI edits](#ai-edits) · [Demo](#examples)
-- [Install OfficeSDK](#quick-start) · [Plugin marketplaces](#desktop-install) · [Agent clients](#host-install)
+- [Install OfficeSDK](#quick-start) · [Select a client](#desktop-install) · [Agent clients](#host-install)
 - [OfficeSDK ecosystem](#family) · [Developer guides](#docs) · [Feedback](#community) · [License](#license)
 
 </details>
@@ -112,9 +112,9 @@ You can also share the [official repository](https://github.com/officesdk/office
 
 <a id="desktop-install"></a>
 
-### Install from a plugin marketplace
+### Select a client
 
-If your client lists OfficeSDK in its marketplace, search for **OfficeSDK**, open the official listing, and install and enable the plugin.
+If the chat shell does not identify its client, specify it in the same command. For WorkBuddy, run `npx --yes @officesdk/officesdk-plugin@latest --host workbuddy`. The installer registers the downloaded plugin with WorkBuddy locally.
 
 <a id="host-install"></a>
 

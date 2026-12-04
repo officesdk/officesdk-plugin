@@ -53,7 +53,7 @@ export async function prepareMarket(staging,target,settings,version) {
 }
 export async function marketManager(target) {
   const home=os.homedir();
-  const profile=path.join(home,'.workbuddy');
+  const profile=process.env.WORKBUDDY_CONFIG_DIR || path.join(home,'.workbuddy');
   const cli='Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs';
   const candidates=[path.join(home,'Applications/WorkBuddy.app',cli),path.join('/Applications/WorkBuddy.app',cli)];
   let entry;
@@ -76,12 +76,24 @@ export async function marketManager(target) {
   return {
     async activate(version) {
       await manage('validate',path.join(target,relativePlugin));
-      if(!record){await manage('marketplace','add',target);added=true;}
+      // A directory can still be registered on disk after the host stopped loading it.
+      const marketReady=async()=>JSON.parse(await manage('marketplace','list')).some(item=>item.name===market);
+      if(!record || !await marketReady()){
+        await manage('marketplace','add',target);
+        added=!record;
+        if(!await marketReady())throw Error('WorkBuddy recorded the OfficeSDK directory but did not load its local plugin source. Check WorkBuddy plugin management for this profile and retry.');
+      }
       if(!old){await manage('install',plugin,'--scope','user');installed=true;}
       else if(old.version!==version){await manage('marketplace','update',market);await manage('update',plugin,'--scope','user');}
       let rows=await list();
       if(rows.some(r=>r.id===plugin&&!r.enabled)){await manage('enable',plugin,'--scope','user');enabled=true;rows=await list();}
-      if(!rows.some(r=>r.id===plugin&&r.scope==='user'&&r.enabled&&r.version===version))throw Error('WorkBuddy did not enable OfficeSDK '+version);
+      const isActive=items=>items.some(r=>r.id===plugin&&r.scope==='user'&&r.enabled&&r.version===version);
+      for(const delay of [250,750,1500]){
+        if(isActive(rows))break;
+        await new Promise(resolve=>setTimeout(resolve,delay));
+        rows=await list();
+      }
+      if(!isActive(rows))throw Error('WorkBuddy loaded the OfficeSDK local source but did not confirm version '+version+' as enabled for this user.');
       if(legacy){await manage('disable',legacy.id,'--scope','user');disabled=true;}
     },
     async rollback() {

@@ -26,7 +26,7 @@
 <summary>目录</summary>
 
 - [什么是 OfficeSDK for AI Agent（Plugin）？](#overview) · [使用 AI 编辑](#ai-edits) · [演示](#examples)
-- [安装 OfficeSDK](#quick-start) · [插件市场](#desktop-install) · [适配客户端](#host-install)
+- [安装 OfficeSDK](#quick-start) · [指定客户端](#desktop-install) · [适配客户端](#host-install)
 - [OfficeSDK 产品生态](#family) · [开发文档](#docs) · [反馈](#community) · [许可](#license)
 
 </details>
@@ -106,9 +106,9 @@ npx --yes @officesdk/officesdk-plugin@latest
 
 <a id="desktop-install"></a>
 
-### 从插件市场安装
+### 指定客户端
 
-如果客户端的插件市场已收录 OfficeSDK，搜索 **OfficeSDK**，打开官方条目，点击「安装」并启用插件。
+如果聊天环境没有提供客户端标识，可以在同一条命令中指定客户端。在 WorkBuddy 中运行 `npx --yes @officesdk/officesdk-plugin@latest --host workbuddy`，安装器会将下载的插件登记到本机 WorkBuddy。
 
 <a id="host-install"></a>
 
