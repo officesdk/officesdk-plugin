@@ -1,0 +1,33 @@
+name: officesdk
+version: 1.0.5
+description: "Edit Word, Excel and PowerPoint beside your Hermes conversation."
+kind: standalone
+requires_hermes: ">=0.22.0"
+provides_hooks:
+  - pre_llm_call
+  - post_tool_call
+  - transform_llm_output
+provides_middleware:
+  - llm_request
+author: OfficeSDK
+provides_tools:
+  - presentation_plan
+  - presentation_create
+  - presentation_suggest_styles
+  - presentation_read
+  - presentation_edit
+  - presentation_undo
+  - presentation_save
+  - document_create
+  - document_read
+  - document_edit
+  - document_finish_project_table
+  - document_finish_meeting_table
+  - document_finish_proposal_table
+  - document_save
+  - spreadsheet_create
+  - spreadsheet_read
+  - spreadsheet_edit
+  - spreadsheet_save
+  - selection_rewrite
+  - office_open
