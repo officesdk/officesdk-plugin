@@ -56,7 +56,7 @@ export function thirdPartyNotices({ bundled = [], officeKit } = {}) {
   const lines = ['# Third-party notices', '', 'Components this package ships that are not its own source code. The office-kit files listed below are not covered by this package\'s LICENSE (MIT).', '', '## Bundled open-source packages', ''];
   if (bundled.length) for (const item of bundled) lines.push(`- ${item.name}${item.version ? ` ${item.version}` : ''} — ${item.license ?? 'UNKNOWN'}`);
   else lines.push('None: lib/ and resources/kit-page/ bundle only this package\'s own code; DeepSeek Harness packages are peer dependencies it provides.');
-  lines.push('', '## office-kit', '', `- resources/editor/bundle/offline-editor.js and resources/host-fonts/: the office-kit editor page${officeKit ? ` (office-kit ${officeKit})` : ''} as office-kit publishes it, and the Sheet icon fonts; covered by office-kit's terms.`,
+  lines.push('', '## office-kit', '', `- resources/editor/bundle/offline-editor.js and resources/host-fonts/: the office-kit editor page${officeKit ? ` (office-kit ${officeKit})` : ''} with OfficeSDK’s Sheet adapter, and the Sheet icon fonts; covered by office-kit's terms.`,
     '- The document engine and editor resources download on first use from office-kit\'s release and are not part of this package.', '');
   return lines.join('\n');
 }
