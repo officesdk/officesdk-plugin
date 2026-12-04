@@ -10,3 +10,11 @@ test('explicit target, then closest identified parent, then unambiguous environm
   assert.throws(() => chooseHost(null, {}, ['/usr/bin/node']));
   assert.throws(() => chooseHost('not-a-host', {}, []));
 });
+
+test('recognizes detached WorkBuddy chat shells without misidentifying CodeBuddy', () => {
+  for (const env of [{WORKBUDDY_CONFIG_DIR:'/profile'}, {WORKBUDDY_RESOURCES_PATH:'/Applications/WorkBuddy.app/Contents/Resources'}, {CODEBUDDY_CONFIG_DIR:'/user/.workbuddy'}]) {
+    assert.equal(chooseHost(undefined, env, ['/bin/zsh']), 'workbuddy');
+  }
+  assert.throws(() => chooseHost(undefined, {CODEBUDDY_CONFIG_DIR:'/user/.codebuddy'}, []), /Select the current client/);
+  assert.throws(() => chooseHost(undefined, {WORKBUDDY_CONFIG_DIR:'/profile', CODEX_THREAD_ID:'1'}, []), /Select the current client/);
+});
