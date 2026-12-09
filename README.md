@@ -37,7 +37,7 @@ OfficeSDK is a plugin for editing Office files in the AI client you already use.
 
 ## 🚀 Quick start
 
-To install **OfficeSDK 1.0.5** on a Mac with Apple silicon, you’ll need Node.js 22.19.0 or later. Have an Office file ready, or use the sample presentation below.
+Installing **OfficeSDK 1.0.5** requires Node.js 22.19.0 or later. Have an Office file ready, or use the sample presentation below.
 
 <details>
 <summary>Copy a request for your assistant to install OfficeSDK and open your first file</summary>

@@ -37,7 +37,7 @@ OfficeSDK 是一款 AI Agent 插件。打开工作区里的一份文件，你可
 
 ## 🚀 快速开始
 
-在配备 Apple 芯片的 Mac 上安装 **OfficeSDK 1.0.5**，需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
+安装 **OfficeSDK 1.0.5** 需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
 
 <details>
 <summary>复制给 AI Agent，让它安装插件并打开第一份文件</summary>
