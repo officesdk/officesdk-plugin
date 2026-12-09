@@ -87,8 +87,14 @@ try {
     if(hermes) {
       const api = path.join(input,'runtime/host-api.mjs'), adapter=path.join(repo,'packages/dsh-adapter/src');
       const alias=Object.fromEntries(['dsh-typert-protocol','dsh-sandbox','dsh-home-paths','dsh-tools'].map(name=>['@deepseek-ai/'+name,api]));
-      for(const name of ['@deepseek-ai/dsh-atomic-write','@deepseek-ai/schemastery']) alias[name]=requireTool.resolve(name);
-      for(const part of ['host','tools']) await build({entryPoints:[path.join(adapter,part,'index.mjs')],outfile:path.join(dest,'lib',part,'index.mjs'),alias,bundle:true,platform:'node',format:'esm',target:'node22',minifyWhitespace:true,minifySyntax:true,keepNames:true,legalComments:'inline'});
+      // Keep esbuild's module labels relative to this checkout even when a worktree shares dependencies.
+      const modules=path.join(repo,'tooling/node_modules'), realModules=await fs.realpath(modules);
+      for(const name of ['@deepseek-ai/dsh-atomic-write','@deepseek-ai/schemastery']) {
+        const relative=path.relative(realModules,await fs.realpath(requireTool.resolve(name)));
+        if(relative.startsWith('..'+path.sep)||path.isAbsolute(relative)) throw Error('Dependency outside tooling/node_modules: '+name);
+        alias[name]=path.join(modules,relative);
+      }
+      for(const part of ['host','tools']) await build({absWorkingDir:repo,preserveSymlinks:true,entryPoints:[path.join(adapter,part,'index.mjs')],outfile:path.join(dest,'lib',part,'index.mjs'),alias,bundle:true,platform:'node',format:'esm',target:'node22',minifyWhitespace:true,minifySyntax:true,keepNames:true,legalComments:'inline'});
       await prepend(path.join(dest,'runtime/panel.js'),await browser(path.join(adapter,'client/plugin.mjs'),'OfficeNativeDSH'));
       await prepend(path.join(dest,'desktop/plugin.js'),await browser(path.join(input,'desktop/card.mjs'),'OfficeHermesCard'));
       for(const name of ['kit-manifest.json','download-sources.json','whats-new.json','capabilities.json']) await fs.copyFile(path.join(layer,name),path.join(dest,name));

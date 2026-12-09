@@ -16,7 +16,7 @@ export async function buildAntigravity({repo,scratch,layer,output,version,build,
   const manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'));
   manifest.version=version;
   await fs.writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
-  const options={absWorkingDir:repo,nodePaths:[path.join(repo,'tooling/node_modules')],bundle:true,metafile:true,
+  const options={absWorkingDir:repo,preserveSymlinks:true,nodePaths:[path.join(repo,'tooling/node_modules')],bundle:true,metafile:true,
     loader:{'.png':'dataurl'},alias:{'@baseline':path.join(repo,'packages'),zod:path.join(repo,'tooling/node_modules/zod')},define:{OFFICE_VERSION:JSON.stringify(version)}};
   const modules=new Set();
   async function compile(entry, optionsForEntry) {
