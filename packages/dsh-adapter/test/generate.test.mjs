@@ -78,7 +78,7 @@ test('a user picks a different length and theme before the Host opens and create
   };
   applyTools({ shimoPreview: service, tools: { register: tool => tools.set(tool.name, tool) }, get: key => key === 'userQuestions' && { ask } });
   const path = 'coffee-introduction.pptx';
-  const plan = await tools.get('presentation_plan').execute({ path, language: 'en',
+  const plan = await tools.get('presentation_plan').execute({ path, designMode: 'template', language: 'en',
     pages: [{ slideCount: 8, reason: 'From growing to brewing' }, { slideCount: 5, reason: 'One short tasting lesson' }],
     styles: [{ style: 'default', reason: 'Editorial overview' }, { style: 'slide-008', reason: 'Step-by-step workshop' }],
   }, exec);
@@ -317,7 +317,7 @@ test('tools: presentation_create calls the Host with the agent Session and asks 
   const service = { aiPlanStyles: async () => [{ id: 'default', name: { zh: '蓝色品牌', en: 'Blue Brand' }, aliases: [] }], aiCreate: async (sessionId, args, { approve }) => { calls.push([sessionId, args]); return { outcome: await approve('create it') }; } };
   applyTools({ tools: { register: tool => tools.set(tool.name, tool) }, shimoPreview: service, get: name => name === 'approval' ? { request: async request => { asked.push(request); return 'allowed-once'; } } : name === 'userQuestions' ? { ask: async ({ questions }) => ({ answers: questions.map(q => ({ id: q.id, selected: [q.options[0].label] })) }) } : undefined });
   const exec = { agent: { session: { id: 's9' } }, name: 'presentation_create', callId: 'c1', signal: new AbortController().signal };
-  await tools.get('presentation_plan').execute({ path: '/far/a.pptx', pages: [{ slideCount: 6, reason: '完整说明' }], styles: [{ style: 'default', reason: '图文介绍' }] }, exec);
+  await tools.get('presentation_plan').execute({ path: '/far/a.pptx', designMode: 'template', pages: [{ slideCount: 6, reason: '完整说明' }], styles: [{ style: 'default', reason: '图文介绍' }] }, exec);
   assert.deepEqual(await tools.get('presentation_create').execute({ path: '/far/a.pptx', slideCount: 6 }, exec), { outcome: 'allowed-once' });
   assert.deepEqual(calls, [['s9', { path: '/far/a.pptx', style: 'default', slideCount: 6 }]], 'creation uses the confirmed pack and count');
   const create = tools.get('presentation_create');
@@ -465,7 +465,7 @@ test('tools + Host: the context names the remembered style through a real Host, 
   await service.styleMemory.set(workspace, 'second');
   await mkdir(join(workspace, 'sub'));
   assert.equal(entries[0].text({ agent: { session: { header: { cwd: join(workspace, 'sub') } } } }),
-    'Workspace default PPT style (shimo-pptx): second (黑底画报 / Dark editorial). When no closer style fits the content, recommend this pack in presentation_plan and let the user choose.');
+    'Workspace default PPT style (shimo-pptx): second (黑底画报 / Dark editorial). Use this pack only when the user requests the workspace default. Otherwise use content design.');
 });
 
 test('reporting create validates chart inputs before creating, and returns eight live pages with target slots', async t => {
@@ -489,4 +489,18 @@ test('reporting create validates chart inputs before creating, and returns eight
   await editPage('s2', ['s2'], { done: [], partial: ['s1'] }, 0);
   await editPage('s2', ['s2'], { done: [], partial: ['s1'] });
   await editPage('s1', ['s1'], { done: ['s2'], partial: ['s1'] });
+});
+
+
+test('content design reserves a blank canvas for every page, even for a training topic', async t => {
+  const { service, client, created } = await load(t);
+  const pending = service.aiCreate('s1', { path:'培训.pptx', designMode:'content', intent:'团队入职培训', slideCount:7 });
+  const command = await client(() => read);
+  const result = await pending;
+  assert.equal(created.length, 1);
+  assert.equal(command.initialBlank, undefined);
+  assert.deepEqual(command.slideLayouts, Array(7).fill('blank'));
+  assert.equal(result.styleSource, 'content');
+  assert.equal(result.style.palette, undefined);
+  assert.equal(result.style.fixedDeck, undefined);
 });

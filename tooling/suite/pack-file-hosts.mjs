@@ -66,6 +66,7 @@ try {
     const dest = path.join(scratch,host);
     await fs.cp(input,dest,{recursive:true});
     const hermes = host==='hermes';
+    if (!hermes) await fs.cp(path.join(layer,'skills/shimo-pptx'),path.join(dest,'styles/shimo-pptx'),{recursive:true});
     const resources = path.join(dest,hermes?'resources':'miniapp/client/resources');
     const server = path.join(dest,hermes?'runtime':'miniapp/node');
     const templates = hermes?path.join(dest,'templates'):path.join(server,'templates');
@@ -90,7 +91,7 @@ try {
       for(const part of ['host','tools']) await build({entryPoints:[path.join(adapter,part,'index.mjs')],outfile:path.join(dest,'lib',part,'index.mjs'),alias,bundle:true,platform:'node',format:'esm',target:'node22',minifyWhitespace:true,minifySyntax:true,keepNames:true,legalComments:'inline'});
       await prepend(path.join(dest,'runtime/panel.js'),await browser(path.join(adapter,'client/plugin.mjs'),'OfficeNativeDSH'));
       await prepend(path.join(dest,'desktop/plugin.js'),await browser(path.join(input,'desktop/card.mjs'),'OfficeHermesCard'));
-      for(const name of ['kit-manifest.json','download-sources.json','whats-new.json']) await fs.copyFile(path.join(layer,name),path.join(dest,name));
+      for(const name of ['kit-manifest.json','download-sources.json','whats-new.json','capabilities.json']) await fs.copyFile(path.join(layer,name),path.join(dest,name));
     } else {
       await fs.writeFile(path.join(dest,'miniapp/client/app.js'),await browser(path.join(input,'miniapp/client/app.js')));
     }
@@ -99,7 +100,7 @@ try {
     const archive=path.join(output,asset);
     execFileSync('python3',[path.join(repo,'tooling/suite/native-archive.py'),dest,archive]);
     const bytes=await fs.readFile(archive);
-    routes[host]={kind:'file-host',asset,sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length,manifest,name:(await read(path.join(dest,manifest))).name,platforms:['darwin-arm64']};
+    routes[host]={kind:'file-host',asset,sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length,manifest,name:(await read(path.join(dest,manifest))).name};
   }
   // Personal plugins share the same verified editor archive and add their host's native manifest at installation.
   for(const host of ['kimi','qwen','doubao'])
@@ -118,7 +119,15 @@ try {
   const xml=path.join(vsixStage,'.vsixmanifest');
   await fs.writeFile(xml,(await fs.readFile(xml,'utf8')).replace('Version="'+oldVersion+'"','Version="'+version+'"'));
   const core=await read(path.join(layer,'kit-manifest.json'));
-  await fs.writeFile(path.join(vsixStage,'engine-version.json'),JSON.stringify({version:core.officeKit.version,binary:core.kit['darwin-arm64'].binary}));
+  const {officeKit} = await read(path.join(repo,'components/office-kit.json'));
+  if (core.officeKit.version !== officeKit.version) throw Error('Engine version differs from the pinned release');
+  const binaries = {};
+  for (const platform of officeKit.platforms) {
+    const entry = core.kit[platform];
+    if (!entry?.binary || !entry.files[entry.binary]?.executable) throw Error('Missing desktop engine for '+platform);
+    binaries[platform] = entry.binary;
+  }
+  await fs.writeFile(path.join(vsixStage,'engine-version.json'),JSON.stringify({version:officeKit.version,binaries}));
   await fs.cp(path.join(layer,'resources'),path.join(vsixStage,'resources'),{recursive:true});
   await fs.mkdir(path.join(vsixStage,'delivery'));
   await fs.copyFile(path.join(repo,'adapters/shared/card-preview.py'),path.join(vsixStage,'delivery/card-preview.py'));
@@ -135,9 +144,11 @@ try {
   await fs.copyFile(path.join(layer,'templates/blank.pptx'),path.join(vsixStage,'templates/blank.pptx'));
   for(const file of ['skills','office-tasks.mdc'])await fs.cp(path.join(repo,'adapters/native/cursor',file),path.join(vsixStage,'cursor',file),{recursive:true});
   await shipNotices(vsixStage,'grok');
-  const asset='officesdk-ide-'+version+'-darwin-arm64.vsix';
+  const asset='officesdk-ide-'+version+'.vsix';
   execFileSync('python3',[path.join(repo,'tooling/suite/native-vsix.py'),vsixStage,path.join(output,asset)]);
   const vsix=await fs.readFile(path.join(output,asset));
-  for(const host of ['grok','cursor'])routes[host]={kind:'vsix',asset,name:grokManifest.publisher+'.'+grokManifest.name,size:vsix.length,sha256:createHash('sha256').update(vsix).digest('hex'),platforms:['darwin-arm64']};
+  for(const host of ['grok','cursor'])routes[host]={kind:'vsix',asset,name:grokManifest.publisher+'.'+grokManifest.name,size:vsix.length,sha256:createHash('sha256').update(vsix).digest('hex')};
+  // Route by the pinned engine manifest. Host-specific prerequisites are checked at setup.
+  for (const route of Object.values(routes)) route.platforms = [...officeKit.platforms];
   await fs.writeFile(path.join(output,'routes.json'),JSON.stringify(routes,null,2)+'\n');
 } finally { await fs.rm(scratch,{recursive:true,force:true}); }

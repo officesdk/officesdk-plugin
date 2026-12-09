@@ -1,4 +1,5 @@
 import os from 'node:os';
+import {desktopCli} from './desktop.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -10,12 +11,7 @@ import {promisify} from 'node:util';
 
 const run=promisify(execFile);
 async function enableHermesTools(profile, version) {
-  const paths=[path.join(os.homedir(),'Applications'),'/Applications'].map(dir=>
-    path.join(dir,'Hermes Agent.app/Contents/Resources/agent-payload/bin/hermes'));
-  let cli='hermes';
-  for(const file of paths) {
-    if(await fs.access(file,fs.constants.X_OK).then(()=>true,()=>false)){cli=file;break;}
-  }
+  const cli=desktopCli('Hermes Agent','hermes','agent-payload/bin/hermes');
   const options={env:{...process.env,HERMES_HOME:profile},timeout:25000};
   const status=async()=>{
     const {stdout}=await run(cli,['plugins','list','--user','--json'],options);
@@ -39,23 +35,44 @@ async function readSettings(file) {
 async function exists(file) {
   try { return await fs.lstat(file); } catch(error) { if(error.code==='ENOENT')return null; throw error; }
 }
-export async function assetBytes(route, version, assetDir) {
-  let bytes;
-  if(assetDir) bytes=await fs.readFile(path.join(assetDir,route.asset));
-  else {
-    const url = new URL('https://github.com/officesdk/officesdk-plugin/releases/download/v'+version+'/'+route.asset);
-    const response=await fetch(url,{signal:AbortSignal.timeout(120000)});
-    if(!response.ok)throw Error('Release download returned '+response.status+' for '+route.asset);
-    const chunks=[];let length=0;
-    for await(const chunk of response.body){
-      length+=chunk.length;
-      if(length>route.size)throw Error('Release attachment exceeds its expected size');
-      chunks.push(chunk);
-    }
-    bytes=Buffer.concat(chunks);
+function verifyAsset(bytes, route) {
+  if (bytes.length !== route.size || createHash('sha256').update(bytes).digest('hex') !== route.sha256) {
+    throw Error('Release checksum mismatch for ' + route.asset);
   }
-  if(bytes.length!==route.size||createHash('sha256').update(bytes).digest('hex')!==route.sha256)throw Error('Release checksum mismatch for '+route.asset);
   return bytes;
+}
+
+export async function assetBytes(route, version, assetDir) {
+  if (assetDir) return verifyAsset(await fs.readFile(path.join(assetDir, route.asset)), route);
+
+  const file = encodeURIComponent(route.asset);
+  const release = encodeURIComponent(version);
+  const sources = [
+    'https://officesdk.com/downloads/plugins/' + release + '/' + file,
+    'https://github.com/officesdk/officesdk-plugin/releases/download/v' + release + '/' + file,
+  ];
+  const failures = [];
+  for (const [index, url] of sources.entries()) {
+    try {
+      const response = await fetch(url, {signal: AbortSignal.timeout(index === 0 ? 30000 : 120000)});
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw Error('HTTP ' + response.status);
+      }
+      const chunks = [];
+      let length = 0;
+      for await (const chunk of response.body) {
+        length += chunk.length;
+        if (length > route.size) throw Error('Unexpected release size');
+        chunks.push(chunk);
+      }
+      return verifyAsset(Buffer.concat(chunks, length), route);
+    } catch (error) {
+      failures.push(new URL(url).hostname + ' (' + (error.cause?.code || error.message) + ')');
+    }
+  }
+  throw Error('Cannot download ' + route.asset + ' from ' + failures.join(', ') +
+    '. Check network access and rerun the installation command. 请检查网络后重新运行安装命令。');
 }
 export function hostLocations(host, home=os.homedir(), env=process.env) {
   if(host==='workbuddy'||host==='codex'||host==='zcode')return {target:path.join(home,'.officesdk',host,'marketplace'),data:path.join(home,'.officesdk',host)};
@@ -65,7 +82,7 @@ export function hostLocations(host, home=os.homedir(), env=process.env) {
     return {target:path.join(profile,'plugins/officesdk'),data:path.join(profile,'officesdk-data')};
   }
   if(host==='antigravity')return {target:path.join(home,'.gemini/config/plugins/officesdk'),data:path.join(home,'.officesdk/antigravity')};
-  if(host==='minimax')return {target:path.join(home,'.minimax/plugins/officesdk-minimax'),data:path.join(home,'Library/Application Support/OfficeSDK MiniMax')};
+  if(host==='minimax')return {target:path.join(home,'.minimax/plugins/officesdk-minimax'),data:process.platform==='win32'?path.join(home,'.officesdk','minimax'):path.join(home,'Library/Application Support/OfficeSDK MiniMax')};
   throw Error('Unsupported file installation target '+host);
 }
 export async function prepareEngine() {
@@ -79,7 +96,7 @@ export async function installFileHost({host, route, version, assetDir, project})
   const {target,data}=hostLocations(host);
   if(host==='workbuddy'){
     const {checkChatInstall}=await import('./workbuddy.mjs');
-    if(await checkChatInstall(target,version))return;
+    if(await checkChatInstall(target,version,assetDir))return;
   }
   const bytes=await assetBytes(route,version,assetDir);
   const {extractTar}=await import('../runtime/tar.mjs');
@@ -112,7 +129,9 @@ export async function installFileHost({host, route, version, assetDir, project})
     if(host==='hermes'){
       merged.node=process.execPath;
       merged.workspace??=path.join(data,'workspace');
-      merged.pdfConverter??='/Applications/LibreOffice.app/Contents/MacOS/soffice';
+      merged.pdfConverter ??= process.platform === 'win32'
+        ? path.join(process.env.ProgramFiles || 'C:\\Program Files','LibreOffice/program/soffice.exe')
+        : '/Applications/LibreOffice.app/Contents/MacOS/soffice';
       await fs.mkdir(merged.workspace,{recursive:true});
     }
     const hadSettings=Boolean(await exists(settingsFile));
@@ -146,12 +165,16 @@ export async function installFileHost({host, route, version, assetDir, project})
       }
       throw error;
     } finally {await fs.rm(configTmp,{recursive:true,force:true});}
-    if(manager){console.log('Installed and enabled OfficeSDK '+version+' in '+host+'.');return;}
-    if(host==='hermes'){
-      console.log('OfficeSDK '+version+' tools are enabled in Hermes. In Settings → Plugins, turn on the OfficeSDK desktop plugin, then open a new chat. If the panel is missing, run Reload desktop plugins from the command palette.');
+    if(host==='workbuddy'){
+      console.log('WorkBuddy registered OfficeSDK '+version+'. Reopen WorkBuddy and verify the OfficeSDK editor in a new chat. 已完成插件登记。请重开 WorkBuddy，在新对话中确认右侧 OfficeSDK 编辑器能打开并保存文件。');
       return;
     }
-    console.log('Installed OfficeSDK '+version+' for '+host+'. Restart the client and enable OfficeSDK in its plugin manager.');
+    if(manager){console.log('Installed and enabled OfficeSDK '+version+' in '+host+'.');return;}
+    if(host==='hermes'){
+      console.log('OfficeSDK '+version+' tools are enabled in Hermes. In Settings → Plugins, turn on the OfficeSDK desktop plugin, then open a new chat. If the panel is missing, run Reload desktop plugins from the command palette. 请在「设置 → 插件」启用 OfficeSDK 桌面插件。');
+      return;
+    }
+    console.log('OfficeSDK '+version+' files are ready for '+host+'. Restart the client and enable OfficeSDK in its plugin manager. 文件已就绪，请重开客户端并在插件管理中启用 OfficeSDK。');
   } finally {
     try { if(scratch&&!keepBackup)await fs.rm(scratch,{recursive:true,force:true}); } finally { await lock.release(); }
   }

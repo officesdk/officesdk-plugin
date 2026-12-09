@@ -82,7 +82,7 @@ const office=new Office(ctx,{},{
 });
 apply({shimoPreview:office,get:key => key==='userQuestions' ? {async ask({agent}) {
     const choices=agent.hermesChoices;
-    if (!choices) throw Error('Confirm the slide count and style in Hermes first.');
+    if (!choices) throw Error('Confirm the slide plan in Hermes first.');
     return {answers:Object.entries(choices).map(([id,custom]) => ({id,custom}))};
   }} : undefined,tools:{register:t=>tools.set(t.name,t)}});
 let origin, stopping=false, busy=0, touched=Date.now();
@@ -146,7 +146,7 @@ async function tool(session,name,args,signal,humanChoices,cwd){
   if (name === 'presentation_create') {
     const confirmed=item.confirmedDecks?.get(args.path);
     if (!confirmed || (args.slideCount != null && args.slideCount !== confirmed.slideCount) || (args.style != null && args.style !== confirmed.style)) {
-      throw Error('Confirm the slide count and style in Hermes before opening the presentation.');
+      throw Error('Confirm the slide plan in Hermes before opening the presentation.');
     }
   }
   if (typeof session === "string" && name !== 'presentation_plan') {

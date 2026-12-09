@@ -153,13 +153,13 @@ tool('officesdk_deliver_files','交付同一条回复中的所有已保存原件
   },'OfficeSDK');
 tool(
   'officesdk_plan',
-  'Propose a PowerPoint slide count and style for a new file. Ask the user to confirm both before calling officesdk_open.',
-  { path: scalar, count: z.number().int().min(1).max(400), style: z.enum(deckStyles) },
+  'Confirm only the slide count before officesdk_open. Compose editable slides from content. Use designMode=template and confirm style only when the user explicitly requests a template or comparison.',
+  { path: scalar, count: z.number().int().min(1).max(400), designMode: z.enum(['content','template']).optional(), style: z.enum(deckStyles).optional() },
   {},
   async (a) => {
     const file = await engine.checked(a.path, { existing: false });
     if (!/\.pptx$/i.test(file)) throw Error('请使用 .pptx 文件名');
-    return result(engine.plan(file, a.count, a.style));
+    return result(engine.plan(file, a.count, a.designMode === 'template' ? a.style ?? 'default' : undefined));
   },
 );
 tool(

@@ -36,7 +36,7 @@ test('capabilities agree with package.json, the office-kit pin, the skills and t
   assert.deepEqual(capabilities.products.find(product => product.id === 'presentation').stylePacks, ['default', 'slide-000', 'slide-002', 'slide-008']);
   assert.deepEqual(capabilities.products.map(product => product.id), ['presentation', 'document', 'spreadsheet']);
   assert.ok(capabilities.products[0].stylePacks.includes('default'));
-  assert.deepEqual(capabilities.platforms, [{ name: 'darwin-arm64', status: 'stable' }, { name: 'win32-x64', status: 'test' }], 'v2: platform maturity only, no repository or tag');
+  assert.deepEqual(capabilities.platforms, pin.officeKit.platforms.map(name => ({ name, status: name === 'darwin-arm64' ? 'stable' : 'test' })), 'v2: platform maturity only, no repository or tag');
   assert.equal(capabilities.v, 2);
   // The plugin ships through npm only (0.0.0-alpha.1): the committed template names npmjs; a build for another registry
   // stamps that one, so no address is committed.

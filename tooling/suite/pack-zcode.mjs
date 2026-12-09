@@ -22,6 +22,12 @@ export async function buildZCode({repo,scratch,layer,output,version,browser,buil
     if(!text.includes(old))throw Error('Missing ZCode version in '+f);
     await fs.writeFile(name,text.replaceAll(old,version));
   }
+  // The upstream viewer is bundled. Keep the runtime choice explicit in the generated server.
+  const server = path.join(dest,'dist/server.mjs');
+  const source = await fs.readFile(server,'utf8');
+  const executable = '"kit/offline-kit-runtime"';
+  if (source.split(executable).length !== 2) throw Error('Unexpected ZCode engine entry');
+  await fs.writeFile(server,source.replace(executable, 'process.platform==="win32"?"kit/offline-kit-runtime.exe":"kit/offline-kit-runtime"'));
   const workspace=await browser(path.join(input,'workspace.mjs'),'OfficeNative');
   const htmlPath=path.join(dest,'dist/editor.html');
   const theme=await fs.readFile(path.join(repo,'packages/core/src/browser/workspace-theme.css'),'utf8');
@@ -33,11 +39,13 @@ export async function buildZCode({repo,scratch,layer,output,version,browser,buil
   const writer=await browser(path.join(input,'writer.mjs'),'OfficeZCodeWriter');
   const loader=await fs.readFile(path.join(input,'zcode-editor.js'),'utf8');
   const startup='a.suite==="sheet"?await Wn(e,_):await _.start()', declaration='async function Wn(';
+  const factory='let r={document:nr,sheet:Hi,presentation:kr}';
+  if(loader.split(factory).length!==2)throw Error('Unexpected ZCode agent factory');
   if(loader.split(startup).length!==2 || loader.split(declaration).length!==2)throw Error('Unexpected native renderer entry');
-  await fs.writeFile(path.join(dest,'resources/editor/zcode-editor.js'),loader.replace(declaration,()=>writer+'\n'+declaration).replace(startup,()=>startup.replace('await _.start()','a.suite==="document"?await OfficeZCodeWriter.start(_,g,T.signal,h):await _.start()')));
+  await fs.writeFile(path.join(dest,'resources/editor/zcode-editor.js'),loader.replace(factory,'let r={document:OfficeZCodeWriter.documentAgent,sheet:OfficeZCodeWriter.sheetAgent,presentation:OfficeZCodeWriter.slideAgent}').replace(declaration,()=>writer+'\n'+declaration).replace(startup,()=>startup.replace('await _.start()','a.suite==="document"?await OfficeZCodeWriter.start(_,g,T.signal,h):await _.start()')));
   await build({entryPoints:[path.join(repo,'scripts/editor-locale-build.mjs')],bundle:true,format:'esm',platform:'node',target:'node22',outfile:path.join(dest,'install-locale.mjs')});
   const asset='officesdk-zcode-'+version+'.tar.gz', archive=path.join(output,asset);
   execFileSync('python3',[path.join(repo,'tooling/suite/native-archive.py'),dest,archive]);
   const bytes=await fs.readFile(archive);
-  return {kind:'zcode-market',asset,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),manifest:'.zcode-plugin/plugin.json',name:'officesdk',platforms:['darwin-arm64']};
+  return {kind:'zcode-market',asset,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),manifest:'.zcode-plugin/plugin.json',name:'officesdk'};
 }

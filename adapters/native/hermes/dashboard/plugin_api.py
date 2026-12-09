@@ -74,8 +74,12 @@ def card_info(body: dict):
 
 @router.post("/card-reveal")
 def card_reveal(body: dict):
-    import subprocess
-    subprocess.run(["/usr/bin/open", "-R", str(delivered_path(body))], check=True, timeout=6)
+    import os, subprocess
+    file = str(delivered_path(body))
+    if os.name == "nt":
+        subprocess.Popen(["explorer.exe", "/select,", file])
+    else:
+        subprocess.run(["/usr/bin/open", "-R", file], check=True, timeout=6)
     return {"revealed": True}
 
 @router.post("/card-thumbnail")

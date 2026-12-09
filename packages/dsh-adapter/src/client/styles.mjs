@@ -1,5 +1,5 @@
 import {cardFileIcons} from '../../../workspace/card-file-icons.mjs';
-import {barGeometry, deliveryTokens, deliverySurface, deliveryMotion, compactCardStyle} from '../../../workspace/delivery-theme.mjs';
+import {cardActionStyles, barGeometry, deliveryTokens, deliverySurface, deliveryMotion, compactCardStyle} from '../../../workspace/delivery-theme.mjs';
 import {websiteStyle,fileMenuStyle} from '../../../workspace/file-header.mjs';
 import {railStyles} from '../../../workspace/rail-styles.mjs';
 import { PROMPT_CSS } from '../../../core/src/browser/prompt-style.mjs';
@@ -20,6 +20,7 @@ const DARK = '--sbp-scheme:dark;--sbp-icon:#d5d8dc;--sbp-disabled:#ffffff42;--sb
   + '--sbp-ok:#9fd8b4;--sbp-warn:#ffdb81;--sbp-error:#ff9b94;--sbp-muted:#a9afb8;--sbp-saved-text:#e1efff;--sbp-saved-bg:#262b31;';
 const nativeCard='[data-presented-file]:has(>button:is([title$=".docx" i],[title$=".xlsx" i],[title$=".pptx" i]))';
 const cardSelector=`:is(.office-delivery-strip,${nativeCard})`;
+const cardActions=`:is(.office-delivery-strip,${nativeCard} [data-office-card-actions])`;
 const FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif';
 
 // Parked and visible frames receive the same resolved appearance from editor-frame.mjs.
@@ -97,14 +98,16 @@ ${nativeCard} :is([data-presented-description],[data-open-target]){display:none}
 ${nativeCard}>span:not([data-office-card-actions]){box-sizing:border-box;flex:none;min-width:0;width:var(--office-card-title-size);height:var(--office-card-title-size);padding:0;border:0;border-radius:0;box-shadow:none;background:var(--office-delivery-image) center/contain no-repeat}
 ${nativeCard}>span:not([data-office-card-actions])>*{visibility:hidden}
 ${Object.entries(cardFileIcons).map(([ext,url])=>`${nativeCard}:has(>button[title$=".${ext}" i]){--office-delivery-image:url("${url}")}`).join('\n')}
-${nativeCard} [data-office-card-actions]{display:inline-flex;align-items:center;pointer-events:auto;position:relative;z-index:2}
+${nativeCard} [data-office-card-actions]{display:inline-flex;align-items:center;flex:none;pointer-events:auto;position:relative;z-index:2}
+${nativeCard}>button[title]{min-width:0;flex:1 1 0}
 ${nativeCard} [data-office-card-actions] button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;color:inherit;border-radius:6px;background:transparent;cursor:pointer}
-${nativeCard} [data-office-card-actions] button:is(:hover,:focus-visible){background:var(--office-card-hover)}
+${cardActionStyles(cardActions)}
 ${nativeCard} [class$="_details"]{position:relative;top:var(--office-card-text-offset);align-self:center;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);justify-content:start;align-items:center;gap:0;overflow:visible}
 ${nativeCard} [class$="_fileName"]{display:block;font:640 var(--office-card-title-size)/1.2 system-ui,sans-serif;color:inherit;transition:transform 150ms ease-out}
 ${nativeCard} [class$="_details"]::after{content:'在右侧工作区预览';position:absolute;top:50%;left:0;right:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;font:400 calc(var(--office-card-title-size)*.78)/1.2 system-ui,sans-serif;opacity:0;transform:translateY(.4em);transition:opacity 130ms ease-out,transform 150ms ease-out}
-${nativeCard}:is(:hover,:focus-within) [class$="_fileName"]{transform:translateY(-.48em)}
-${nativeCard}:is(:hover,:focus-within) [class$="_details"]::after{opacity:.82;transform:translateY(.25em)}
+/* Center the two-line copy as one block on the document and action icons. */
+${nativeCard}:is(:hover,:focus-within) [class$="_fileName"],.office-delivery-strip:is(:hover,:focus-within) .office-card-name{transform:translateY(-.5em)}
+${nativeCard}:is(:hover,:focus-within) [class$="_details"]::after,.office-delivery-strip:is(:hover,:focus-within) .office-card-hint{opacity:.82;transform:translateY(.18em)}
 :lang(en) ${nativeCard} [class$="_details"]::after{content:'Preview in the right workspace'}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){${nativeCard}:hover{transform:scale(1.012)}}
 @media(prefers-reduced-motion:reduce){${nativeCard} [class$="_fileName"],${nativeCard} [class$="_details"]::after{transition:none}}

@@ -56,7 +56,7 @@ export async function initializeWordBytes(target, bytes) {
   const input = Buffer.from(job.content);
   const length = Buffer.alloc(4);
   length.writeUInt32BE(input.byteLength);
-  const child = spawn('/usr/bin/python3', [renderer], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(process.platform==='win32' ? (process.env.OFFICESDK_PYTHON || 'python.exe') : '/usr/bin/python3', [renderer], { stdio: ['pipe', 'pipe', 'ignore'] });
   const chunks = [];
   child.stdout.on('data', (part) => chunks.push(part));
   child.stdin.on('error', () => {});
@@ -83,7 +83,7 @@ export async function verifyCreatedWord(target) {
 }
 
 async function verifySavedParagraphs(target, content) {
-  const child = spawn('/usr/bin/python3', [renderer,'--verify',target], {stdio:['pipe','ignore','ignore']});
+  const child = spawn(process.platform==='win32' ? (process.env.OFFICESDK_PYTHON || 'python.exe') : '/usr/bin/python3', [renderer,'--verify',target], {stdio:['pipe','ignore','ignore']});
   const completed = once(child,'close');
   child.stdin.on('error',()=>{});
   child.stdin.end(content);

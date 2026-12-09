@@ -6,4 +6,3 @@
 (allow network-bind (local ip "localhost:*"))
 (allow network* (local unix-socket))
 (allow network* (remote unix-socket))
-

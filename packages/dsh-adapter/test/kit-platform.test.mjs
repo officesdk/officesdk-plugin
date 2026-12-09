@@ -10,8 +10,8 @@ const MAC = ['offline-kit-runtime', 'compose-worker', 'modoc.js', 'mow_wasm.js',
 const WINDOWS = ['offline-kit-runtime.exe', 'compose-worker.exe', 'modoc.js', 'mow_wasm.js', 'bos-pin.txt'];
 const darwin = { platform: 'darwin', arch: 'arm64' }, win32 = { platform: 'win32', arch: 'x64' };
 
-test('the platforms a package can carry: darwin-arm64 as today, win32-x64 with .exe names', () => {
-  assert.deepEqual(Object.keys(KIT_PLATFORMS), ['darwin-arm64', 'win32-x64']);
+test('the platforms a package can carry: macOS and Windows on x64 and arm64', () => {
+  assert.deepEqual(Object.keys(KIT_PLATFORMS), ['darwin-arm64', 'darwin-x64', 'win32-arm64', 'win32-x64']);
   assert.equal(platformKey(darwin), 'darwin-arm64');
   assert.equal(platformKey(), `${process.platform}-${process.arch}`);
 });
@@ -25,6 +25,8 @@ test('the Host\'s platform table matches the build\'s: same platforms, same exec
 });
 
 test('darwin-arm64 launches the extension-less Kit, win32-x64 the .exe', () => {
+  assert.deepEqual(resolveKit(ROOT, { platform: 'darwin', arch: 'x64' }, files(MAC)), { binary: join(ROOT, 'offline-kit-runtime') });
+  assert.deepEqual(resolveKit(ROOT, { platform: 'win32', arch: 'arm64' }, files(WINDOWS)), { binary: join(ROOT, 'offline-kit-runtime.exe') });
   assert.deepEqual(resolveKit(ROOT, darwin, files(MAC)), { binary: join(ROOT, 'offline-kit-runtime') });
   assert.deepEqual(resolveKit(ROOT, win32, files(WINDOWS)), { binary: join(ROOT, 'offline-kit-runtime.exe') });
 });
@@ -38,9 +40,8 @@ test('a missing, foreign or incomplete Kit is never launched and says why', () =
   // Kit checks its layout from its own directory: the worker and modoc.js must sit beside it.
   assert.deepEqual(resolveKit(ROOT, win32, files(['offline-kit-runtime.exe', 'compose-worker', 'modoc.js'])).unsupported, { platform: 'win32-x64', reason: 'incomplete', file: 'compose-worker.exe' });
   assert.deepEqual(resolveKit(ROOT, darwin, files(['offline-kit-runtime', 'compose-worker'])).unsupported, { platform: 'darwin-arm64', reason: 'incomplete', file: 'modoc.js' });
-  // No Kit is built for an Intel Mac or Windows on Arm, whatever the folder holds.
-  assert.deepEqual(resolveKit(ROOT, { platform: 'darwin', arch: 'x64' }, files(MAC)), { unsupported: { platform: 'darwin-x64', reason: 'platform' } });
-  assert.deepEqual(resolveKit(ROOT, { platform: 'win32', arch: 'arm64' }, files(WINDOWS)), { unsupported: { platform: 'win32-arm64', reason: 'platform' } });
+  // A platform without a desktop engine must stay blocked.
+  assert.deepEqual(resolveKit(ROOT, { platform: 'linux', arch: 'x64' }, files(MAC)), { unsupported: { platform: 'linux-x64', reason: 'platform' } });
 });
 
 test('the user-facing answer starts with 本平台暂不支持 and names what to install', () => {
@@ -48,7 +49,7 @@ test('the user-facing answer starts with 本平台暂不支持 and names what to
     [{ platform: 'win32-x64', reason: 'missing', file: 'offline-kit-runtime.exe' }, /没有 win32-x64 的文档服务（offline-kit-runtime\.exe）.*安装 win32-x64 版本/],
     [{ platform: 'win32-x64', reason: 'mismatch' }, /其他平台.*安装 win32-x64 版本/],
     [{ platform: 'darwin-arm64', reason: 'incomplete', file: 'modoc.js' }, /缺少 modoc\.js/],
-    [{ platform: 'darwin-x64', reason: 'platform' }, /只支持 darwin-arm64、win32-x64，当前系统是 darwin-x64/],
+    [{ platform: 'linux-x64', reason: 'platform' }, /只支持 darwin-arm64、darwin-x64、win32-arm64、win32-x64，当前系统是 linux-x64/],
   ];
   for (const [unsupported, text] of cases) {
     const error = unsupportedError(unsupported);

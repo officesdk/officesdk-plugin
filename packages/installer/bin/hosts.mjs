@@ -2,8 +2,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const clients = {
-  dsh: ['DeepSeek Harness', 'dsh'],
-  workbuddy: ['WorkBuddy'],
+  dsh: ['DeepSeek Harness', 'DeepSeekHarness', 'dsh'],
+  workbuddy: ['WorkBuddy','WorkBuddy-app'],
   codex: ['Codex'],
   antigravity: ['Antigravity', 'agy'],
   grok: ['Grok Build', 'grok-build'],
@@ -33,13 +33,13 @@ export function chooseHost(explicit, env, parents) {
   }
   for (const executable of parents) {
     const bundle = executable.match(/(?:^|\/)([^/]+)\.app\/Contents\//i);
-    const found = clientId(bundle?.[1]) || clientId(path.basename(executable).replace(/\.exe$/i, ''));
+    const found = clientId(bundle?.[1]) || clientId(path.win32.basename(executable).replace(/\.exe$/i, ''));
     if (found) return found;
   }
   const signals = new Set();
   // WorkBuddy can run chat commands in a detached shell without an app parent.
   if (env.WORKBUDDY_CONFIG_DIR || env.WORKBUDDY_RESOURCES_PATH ||
-      (env.CODEBUDDY_CONFIG_DIR && path.basename(env.CODEBUDDY_CONFIG_DIR) === '.workbuddy')) signals.add('workbuddy');
+      (env.CODEBUDDY_CONFIG_DIR && path.win32.basename(env.CODEBUDDY_CONFIG_DIR) === '.workbuddy')) signals.add('workbuddy');
   if (env.CODEX_THREAD_ID) signals.add('codex');
   if (env.CURSOR_AGENT === '1') signals.add('cursor');
   const terminal = clientId(env.TERM_PROGRAM);
@@ -50,7 +50,16 @@ export function chooseHost(explicit, env, parents) {
 
 export function parentExecutables() {
   const result = [];
-  if (process.platform === 'win32') return result;
+  if (process.platform === 'win32') {
+    // Inspect executable names only. Never collect command lines, prompts or credentials.
+    const query = '$n='+process.ppid+'; for($i=0;$i -lt 18 -and $n -gt 0;$i++) {'+
+      '$p=Get-CimInstance Win32_Process -Filter ("ProcessId="+$n) -Property Name,ParentProcessId; '+
+      'if(!$p){break}; $p.Name; $n=$p.ParentProcessId}';
+    try {
+      return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',query],
+        {encoding:'utf8',windowsHide:true,timeout:5000,stdio:['ignore','pipe','ignore']}).split(/\r?\n/).filter(Boolean);
+    } catch {return result;}
+  }
   let pid = process.ppid;
   for (let depth = 0; pid > 1 && depth < 18; depth++) {
     let row;

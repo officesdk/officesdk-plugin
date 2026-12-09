@@ -17,6 +17,7 @@ test('the public file rule: published presentation styles and Word templates, th
   assert.ok(publicSkillFile('shimo-docx', 'templates/gongwen.docx') && publicSkillFile('shimo-docx', 'assets/style.json') && publicSkillFile('shimo-docx', 'examples/plain-report.json'));
   for (const rel of ['templates/basic.docx', 'templates/redhead.docx', 'examples/redhead-notice.json']) assert.ok(!publicSkillFile('shimo-docx', rel), rel);
   assert.ok(!publicSkillFile('shimo-xlsx', 'SKILL.md'));
+  for (const rel of ['scripts/__pycache__/module.cpython-312.pyc', 'scripts/tool.pyc', 'scripts/tool.pyo']) assert.equal(publicSkillFile('shimo-pptx', rel), false);
 });
 
 test('prunePublicSkills on a copy of the real skills: two skills left, exactly the public files; the repository is untouched', async () => {

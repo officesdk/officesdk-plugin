@@ -14,35 +14,7 @@
 @media(hover:hover) and (prefers-reduced-motion:no-preference){.office-delivery-motion:hover{transform:scale(1.012)}}
 @media(prefers-reduced-motion:reduce){.office-delivery-motion{transition:none}}
 
-.office-card-bar{
-  --office-card-shadow:0 2px 7px light-dark(#10131a15,#0005);
-  --office-card-glass:light-dark(rgba(249,250,252,.90),rgba(22,26,33,.73));
-  --office-card-text:light-dark(#252a31,#f3f5f8);
-  --office-card-border:light-dark(rgba(34,44,59,.16),rgba(255,255,255,.23));
-  --office-card-glint:light-dark(rgba(255,255,255,.72),rgba(255,255,255,.09));
-  --office-card-canvas:light-dark(#eff1f4,#262a32);
-  --office-card-hover:light-dark(rgba(33,43,60,.09),rgba(255,255,255,.15));
-  --office-card-mask:light-dark(rgba(24,32,44,.62),rgba(12,17,24,.72));
-  --office-card-focus:light-dark(#325f9f,#a4caff);
-background:var(--office-card-glass);color:var(--office-card-text);border:1px solid var(--office-card-border);backdrop-filter:blur(12px) saturate(1.18);box-shadow:inset 0 1px var(--office-card-glint),var(--office-card-shadow);box-sizing:border-box;height:52px;min-height:52px;display:flex;align-items:center;gap:0;padding:0 6px 0 12px;border-radius:10px;--office-card-title-size:clamp(12px,3.696cqw,16px);}
-.office-delivery-strip{width:min(400px,calc(100% - 6px));min-width:0;container-type:inline-size}
-.office-card-bar button{color:inherit;font:inherit;border:0;background:transparent;cursor:pointer}
-.office-card-bar .office-card-open{position:relative;display:flex;align-items:center;align-self:stretch;gap:9px;min-width:0;flex:1;padding:0 6px 0 0;text-align:start;border-radius:6px}
-.office-card-open>img{display:block;width:var(--office-card-title-size);height:var(--office-card-title-size);flex:none}
-.office-card-copy{position:relative;display:block;min-width:0;flex:1}
-.office-card-name,.office-card-hint{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.office-card-name{font:640 var(--office-card-title-size)/1.4 system-ui,sans-serif;transition:transform 150ms ease-out}
-.office-card-hint{position:absolute;inset:auto 0;top:50%;font:400 calc(var(--office-card-title-size)*.78)/1.2 system-ui,sans-serif;color:inherit;pointer-events:none;opacity:0;transform:translateY(.4em);transition:opacity 130ms ease-out,transform 150ms ease-out}
-:is(.office-delivery-strip,.office-delivery-card):is(:hover,:focus-within) .office-card-name{transform:translateY(-.48em)}
-:is(.office-delivery-strip,.office-delivery-card):is(:hover,:focus-within) .office-card-hint{opacity:.82;transform:translateY(.25em)}
-.office-card-bar :is(.office-card-folder,.office-card-focus){display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0;border-radius:6px}
-.office-card-bar :is(.office-card-folder,.office-card-focus):is(:hover,:focus-visible){background:var(--office-card-hover)}
-:is(.office-card-bar,[data-office-card-actions]) :is(.office-card-folder,.office-card-focus) svg{display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.office-card-folder svg{width:auto;height:var(--office-card-title-size);aspect-ratio:22/16}
-.office-card-focus svg{width:var(--office-card-title-size);height:var(--office-card-title-size)}
-.office-card-bar button:focus-visible{outline:2px solid var(--office-card-focus);outline-offset:-2px}
-@container(max-width:300px){.office-card-bar :is(.office-card-focus,.office-card-folder){width:32px;flex-basis:32px}}
-@media(prefers-reduced-motion:reduce){.office-card-name,.office-card-hint{transition:none}}
+/* shared card layout */
 </style>
 <style>
 :root{color-scheme:light dark}
@@ -67,7 +39,7 @@ button:focus-visible{outline:2px solid var(--office-card-focus);outline-offset:-
 <p id="deliverySummary" hidden></p><main class="office-delivery-motion office-delivery-card" hidden aria-label="OfficeSDK 文件卡"><iframe id="preview" title="文件缩略图" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer"></iframe><button id="previewOpen" tabindex="-1" aria-hidden="true"></button>
 <div id="bar" class="office-card-bar office-delivery-strip">
 <button id="open" class="office-card-open"><img id="icon" alt=""><span class="office-card-copy"><span id="name" class="office-card-name"></span><span class="office-card-hint" aria-hidden="true">在右侧工作区预览</span></span></button>
-<button id="folder" class="office-card-folder" title="打开所在文件夹" aria-label="打开所在文件夹"><svg data-card-glyph="folder" viewBox="1 4.5 22 16" aria-hidden="true"><path d="M3 7a1.5 1.5 0 0 1 1.5-1.5h4.3l2.2 2H20a1 1 0 0 1 1 1v1M3 7v11.5a1 1 0 0 0 1 1h14.5l3-9H7l-3 9"/></svg></button></div>
+<button id="folder" class="office-card-folder" title="打开所在文件夹" aria-label="打开所在文件夹"><svg data-card-glyph="folder" viewBox="1 4.3 22 16.4" aria-hidden="true"><path class="office-folder-closed" d="M3 7a1.5 1.5 0 0 1 1.5-1.5h4.3l2.2 2H20a1 1 0 0 1 1 1v9.5a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 18z"/><path class="office-folder-open" d="M3 7a1.5 1.5 0 0 1 1.5-1.5h4.3l2.2 2H20a1 1 0 0 1 1 1v1M3 7v11.5a1 1 0 0 0 1 1h14.5l3-9H7l-3 9"/></svg></button></div>
 </main><p id="status" role="status"></p>
 <script type="application/json" id="icons"><!--suite-icons--></script><script>
 const icons=JSON.parse(document.querySelector('#icons').textContent),origin='<!--office-preview-origin-->',el=id=>document.getElementById(id),card=document.querySelector('main');
@@ -125,7 +97,7 @@ async function routeEditorEvent(ports, type, message, reply) {
 /* host-interactions:end */
 const pending=new Map();let seq=0,item,capable=false;
 function tell(method,params){parent.postMessage({jsonrpc:'2.0',method,params},'*')}
-function call(method,params){const id=++seq;return new Promise((ok,no)=>{const timer=setTimeout(()=>{pending.delete(id);no(Error('WorkBuddy 暂未响应'))},15000);pending.set(id,{ok,no,timer});parent.postMessage({jsonrpc:'2.0',id,method,params},'*')})}
+function call(method,params){const id=++seq;return new Promise((ok,no)=>{const timer=setTimeout(()=>{pending.delete(id);no(Error('WorkBuddy 暂未响应'))},params?.name==='office_workspace_tabs'?60000:15000);pending.set(id,{ok,no,timer});parent.postMessage({jsonrpc:'2.0',id,method,params},'*')})}
 function cardLanguage(tag){
  const en=!/^zh(?:[-_]|$)/i.test(tag||navigator.language);
  document.documentElement.lang=en?'en':'zh';
@@ -167,14 +139,35 @@ async function openEditor(){
 }
 const run=fn=>()=>{el('status').textContent='';fn().catch(e=>el('status').textContent=e.message)};
 el('previewOpen').onclick=el('open').onclick=run(openEditor);el('folder').onclick=run(()=>call('tools/call',{name:'office_card_reveal',arguments:{document:item.id}}));
+// History replay may omit structuredContent. Recover only the label from text,
+// never the document capability or a launch ticket.
+function savedFileName(result) {
+ const label=d=>[d?.fileName,d?.name].find(s=>typeof s==='string'&&s.length>0);
+ const name=label(result?.structuredContent);if(name)return name;
+ for(const block of Array.isArray(result?.content)?result.content:[]){
+   if(block?.type!=='text'||typeof block.text!=='string'||block.text.length>65536)continue;
+   try{const name=label(JSON.parse(block.text));if(name)return name}catch{}
+ }
+ const uri=result?._meta?.fileUri;
+ if(typeof uri==='string'&&/^officesdk-file:\/\/saved\/[a-f0-9]{64}\/[^/?#]+$/.test(uri)){
+   try{return decodeURIComponent(uri.split('/').pop())}catch{}
+ }
+ return '';
+}
 addEventListener('message',e=>{
  const m=e.data;if(!m)return;
  if(e.source!==parent||m.jsonrpc!=='2.0')return;
  const cb=pending.get(m.id);if(cb){pending.delete(m.id);clearTimeout(cb.timer);if(m.error||m.result?.isError)cb.no(Error(m.error?.message||m.result?.content?.[0]?.text||'操作失败'));else cb.ok(m.result);return}
  if(m.method==='ui/notifications/host-context-changed'){applyContext(m.params);return}
  if(m.method!=='ui/notifications/tool-result')return;
- const r=m.params,meta=r._meta||{},d=r.structuredContent||{};if(r.isError||!/^[a-f0-9]{64}$/.test(meta.document))return;
- const name=d.fileName||d.name||'',icon=icons[name.split('.').pop().toLowerCase()];if(!icon)return;
+ const r=m.params,meta=r?._meta||{};
+ if(!r||r.isError)return;
+ const name=savedFileName(r),icon=icons[name.split('.').pop().toLowerCase()];
+ if(!/^[a-f0-9]{64}$/.test(meta.document)||!name||typeof icon!=='string'){
+   if(!item)el('status').textContent=document.documentElement.lang==='zh'?'请点击会话里的原文件，或在新对话中让 OfficeSDK 打开原件。':'Select the original attachment, or ask OfficeSDK to open the original in a new chat.';
+   return;
+ }
+ el('status').textContent='';
  el('deliverySummary').textContent=meta.summary||'';el('deliverySummary').hidden=!meta.summary;
  item={id:meta.document,count:meta.cardCount||1};el('icon').src=icon;el('name').textContent=el('name').title=name;
  el('open').setAttribute('aria-label',name);card.hidden=false;prepare();

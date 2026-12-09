@@ -3,7 +3,7 @@ import {createBlankOfficeFile,revealOriginal,copyFeedbackEmail} from './native-f
 import { randomUUID as makeRuntimeId } from 'node:crypto';
 const runtimeInstance = makeRuntimeId();
 import { attachFloatingPictureBridge as installFloatingMedia } from './sheet-floating-media.mjs';
-import { rememberView, previousView, yieldActiveView } from './views.mjs';
+import { rememberView, previousView, yieldActiveView, canRetirePanel } from './views.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {readCardPreview} from './card-preview.mjs';
@@ -23,7 +23,7 @@ const creation=native?await import('../bin/creation.mjs'):null;
 const key=secret(), vendor=path.join(project,'vendor'), resources=path.join(vendor,'resources');
 fs.mkdirSync(workspace,{recursive:true,mode:0o700});
 const scope={sessionId:'workbuddy',workspaceRoot:fs.realpathSync(workspace)};
-const kit=new KitProcess({binary:path.join(runtime.kit,'offline-kit-runtime'),work:path.join(data,'kit-work')});
+const kit=new KitProcess({binary:path.join(runtime.kit,process.platform === 'win32' ? 'offline-kit-runtime.exe' : 'offline-kit-runtime'),work:path.join(data,'kit-work')});
 const docs=new KitDocuments({kit,exportRoot:path.join(data,'exports'),
  authorize:async(peer,scope,signal,r)=>{confined(r.path,{create:r.action==='save'&&!fs.existsSync(path.resolve(workspace,r.path))})},
  stat:async(scope,p)=>{const absolutePath=confined(p),s=fs.statSync(absolutePath);return {absolutePath,version:[s.ino,s.size,s.mtimeMs].join(':')}},
@@ -108,10 +108,10 @@ function connectedMount(d){
 }
 function dom(d){const m=connectedMount(d);if(!m)throw Error('请先打开此文件的 OfficeSDK 卡片并等待编辑器就绪。');return m}
 function emit(m,type,value){if(m?.stream&&!m.stream.destroyed)m.stream.write('data: '+JSON.stringify({type,...value})+'\n\n')}
-function editor(m,op,args={}){
+function editor(m,op,args={},timeout=90000){
  if(!m.stream||m.stream.destroyed)throw Error('编辑器连接中断，请回到卡片后重试。');
  const id=randomUUID();return new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>{commands.delete(id);reject(Error('编辑器未响应；请检查草稿后重试。'))},90000);
+   const timer=setTimeout(()=>{commands.delete(id);reject(Object.assign(Error('编辑器未响应；请检查草稿后重试。'),{code:'EDITOR_TIMEOUT'}))},timeout);
    commands.set(id,{mount:m.view.id,finish(ok,v){clearTimeout(timer);commands.delete(id);ok?resolve(v):reject(Error(String(v)))}});
    emit(m,'command',{id,op,args});
  });
@@ -126,11 +126,25 @@ async function mount(d,{requestHandoff = false, mode='edit',take=false}){
  await materialize(d);
  const old=mounts.get(d.mount);
  if(old?.stream && old.ready && !take){
-   if(!docs.views.get(old.view.id)?.stale)await editor(old,'flush');
+   const claim=native && process.platform==='win32' && requestHandoff;
+   const stream=old.stream;
+   let detached=false;
+   if(!docs.views.get(old.view.id)?.stale){
+     try{await editor(old,'flush',{},claim?8000:90000)}
+     catch(error){
+       if(!claim || error.code!=='EDITOR_TIMEOUT')throw error;
+       await docs.whenIdle(old.view.id);
+       if((old.stream && old.stream!==stream) || !canRetirePanel(old,docs.views.get(old.view.id),Date.now()))
+         throw Error('原编辑器尚未完成交接，请先检查并保存原页签，再重新打开。');
+       // Only the abandoned view is released. Never overwrite the original or discard a Kit draft.
+       detached=true;
+       if(!stream.destroyed && !stream.writableEnded)stream.write('event: officesdk-yield\\ndata: {}\\n\\n');
+     }
+   }
    const savedReplay=native && !d.generation && !d.proposal && !currentState(old).unsaved;
    if(!requestHandoff && !savedReplay)throw Error('此文件已在另一张卡片中打开。可点击「接回编辑」切换到这里。');
    if(native && requestHandoff && currentState(old).unsaved)await save(old,undefined,false,true);
-   await yieldActiveView(old.stream);
+   if(!detached)await yieldActiveView(old.stream);
  }else if(old?.ready && old.stream && !docs.views.get(old.view.id)?.stale){
    await editor(old,'flush');
  }
@@ -331,7 +345,8 @@ async function tool(name,a){
  const readerId=canRead && viewKey(file,'view');
  const liveMount=()=>connectedMount(handles.get(id))||(canRead && connectedMount(handles.get(readerId)));
  if(native && (op==='read'||op==='edit') && (handles.has(id)||handles.has(readerId)) && !liveMount()){
-   const deadline=Date.now()+24000;
+   // Windows may still be starting the native editor when the model sends its first write.
+   const deadline=Date.now()+(process.platform==='win32'?45000:24000);
    while(!liveMount() && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,125));
  }
  return serial(file,async()=>{
@@ -406,6 +421,9 @@ async function tool(name,a){
  });
 }
 async function interact(d,m,action,a){
+ if(action==='state' && typeof a.clientDirty==='boolean')m.clientDirty=a.clientDirty;
+ if(action==='clientDirty'){m.clientDirty=true;m.lastContact=Date.now();return {}}
+ m.lastContact=Date.now();
  if(action==='reply'){
    const c=commands.get(a.id);if(c?.mount===m.view.id)c.finish(a.ok===true,a.ok?a.result:a.message);return {};
  }

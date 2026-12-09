@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
+import {resourceFile} from './desktop.mjs';
 import path from 'node:path';
-import os from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -32,6 +32,10 @@ async function materializeWasm(staging,editor) {
   if(required.size)throw Error('The verified engine lacks modules required by the ZCode viewer');
 }
 export async function prepareMarket(staging,target,engine,version) {
+  const info = path.join(staging,'dist/build-info.json');
+  const metadata = JSON.parse(await fs.readFile(info,'utf8'));
+  metadata.platform = process.platform + '-' + process.arch;
+  await fs.writeFile(info,JSON.stringify(metadata)+'\n');
   const editor=path.join(staging,'resources/office-kit');
   const copy={recursive:true,mode:fs.constants.COPYFILE_FICLONE};
   await fs.cp(engine.editor,editor,copy);
@@ -49,12 +53,7 @@ export async function prepareMarket(staging,target,engine,version) {
   await fs.rename(wrapper,staging);
 }
 export async function marketManager(target) {
-  const roots=['/Applications',path.join(os.homedir(),'Applications')];
-  let entry;
-  for(const dir of roots){
-    const file=path.join(dir,'ZCode.app/Contents/Resources/glm/zcode.cjs');
-    if(await fs.access(file).then(()=>true,()=>false)){entry=file;break;}
-  }
+  const entry=resourceFile('ZCode','glm/zcode.cjs');
   const command=entry?process.execPath:'zcode';
   const manage=async(...args)=>(await run(command,[...(entry?[entry]:[]),'plugins',...args],{timeout:90000,maxBuffer:4*1024*1024})).stdout;
   const list=async()=>JSON.parse(await manage('list','--json'));

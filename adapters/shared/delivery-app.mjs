@@ -23,6 +23,7 @@ function show(files){
   if(!initialized){waitingFiles=files;return}
   shown=true;
   renderCards({files,tool,inlinePreview,reservedSpace,
+    focusWorkspace:NATIVE_DELIVERY_OPEN ? file=>tool('office_delivery_open',{path:file.path,focused:true}) : undefined,
     open:(file,focused)=>tool('office_delivery_open',{path:file.path,focused}),
     resize:height=>send({method:'ui/notifications/size-changed',params:{height}}),
     report:error=>{notice.textContent=error.message}});

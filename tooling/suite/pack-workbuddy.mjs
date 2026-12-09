@@ -1,3 +1,4 @@
+import {compactCardStyle} from '../../packages/workspace/delivery-theme.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -9,7 +10,7 @@ export async function buildWorkBuddy({repo,scratch,layer,output,version,build,br
   for(const file of ['package.json','.workbuddy-plugin/plugin.json','web/widget.html','web/saved-file.html','web/panel.html','web/native-toolbar.html']) {
     const name=path.join(dest,file);
     const old=JSON.parse(await fs.readFile(path.join(source,'package.json'))).version;
-    await fs.writeFile(name,(await fs.readFile(name,'utf8')).replaceAll(old,version));
+    await fs.writeFile(name,(await fs.readFile(name,'utf8')).replaceAll(old,version).replace('/* shared card layout */',()=>compactCardStyle));
   }
   const vendor=path.join(dest,'vendor');
   for(const file of ['resources','templates','skills','capabilities.json','kit-manifest.json','skills-catalog.json','whats-new.json']){
@@ -27,5 +28,5 @@ export async function buildWorkBuddy({repo,scratch,layer,output,version,build,br
   const archive=path.join(output,asset);
   execFileSync('python3',[path.join(repo,'tooling/suite/native-archive.py'),dest,archive]);
   const bytes=await fs.readFile(archive);
-  return {kind:'workbuddy-market',asset,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),manifest:'.workbuddy-plugin/plugin.json',name:'officesdk',platforms:['darwin-arm64']};
+  return {kind:'workbuddy-market',asset,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),manifest:'.workbuddy-plugin/plugin.json',name:'officesdk'};
 }

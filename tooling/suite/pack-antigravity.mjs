@@ -11,6 +11,7 @@ export async function buildAntigravity({repo,scratch,layer,output,version,build,
   for(const item of ['plugin.json','mcp_config.json','skills','templates','LICENSE','assets','THIRD-PARTY-NOTICES.md']) {
     await fs.cp(path.join(source,item),path.join(dest,item),{recursive:true});
   }
+  await fs.cp(path.join(layer,'skills/shimo-pptx'),path.join(dest,'styles/shimo-pptx'),{recursive:true});
   const manifestPath=path.join(dest,'plugin.json');
   const manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'));
   manifest.version=version;
@@ -50,5 +51,5 @@ export async function buildAntigravity({repo,scratch,layer,output,version,build,
   const archive=path.join(output,asset);
   execFileSync('python3',[path.join(repo,'tooling/suite/native-archive.py'),dest,archive]);
   const bytes=await fs.readFile(archive);
-  return {kind:'file-host',asset,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),manifest:'plugin.json',name:manifest.name,platforms:['darwin-arm64']};
+  return {kind:'file-host',asset,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),manifest:'plugin.json',name:manifest.name};
 }

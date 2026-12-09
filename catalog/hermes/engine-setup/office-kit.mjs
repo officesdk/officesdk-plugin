@@ -56,7 +56,18 @@ export function editorNpmSource(manifest, npm, log = () => {}, entry = {}) {
   return { id: 'npm', kind: 'npm', registry, package: pinned.package, version: pinned.version, ...npmOptions(entry) };
 }
 
-const run = (file, args, { timeout }) => new Promise((resolve, reject) => execFile(file, args, { timeout, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout, stderr) => (error ? reject(Object.assign(error, { stderr: String(stderr) })) : resolve(String(stdout)))));
+function run(file, args, { timeout }) {
+  const env = {};
+  for (const key of ['HOME', 'PATH', 'LANG', 'TMPDIR']) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { env, timeout, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout, stderr) => {
+      if (error) reject(Object.assign(error, { stderr: String(stderr) }));
+      else resolve(String(stdout));
+    });
+  });
+}
 
 /**
  * Makes an unpacked Kit runnable and proves it: executable bits; on macOS no `com.apple.quarantine` (a Kit copied in

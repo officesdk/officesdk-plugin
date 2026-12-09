@@ -12,7 +12,7 @@ function compare(a,b){
 
 // Only consider release packages and checksums alongside the local installer.
 export async function availableUpdate(directory,current){
-  if(!directory)return null;
+  if(!directory || process.platform==='win32')return null;
   const entries=await readdir(directory,{withFileTypes:true}).catch(()=>[]);
   const releases=entries.filter(entry=>entry.isFile()).map(entry=>packageName.exec(entry.name))
     .filter(match=>match && compare(match[1],current)>0).sort((a,b)=>compare(b[1],a[1]));

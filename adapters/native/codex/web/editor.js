@@ -212,7 +212,7 @@ export function createToolbar({ state, io, host, canSendSelection, focusMode = f
           if (focusMode) await op('documentUi', {focusMode:true});
           if (steps.creationArea && !steps.initialBlank)
             await op('documentUi', { beginCreation: steps.creationArea });
-          if (steps.prepare) await op('apply', { prepareSlideCount: steps.prepare });
+          if (steps.prepare) await op('apply', { prepareSlideCount: steps.prepare, slideLayouts: steps.slideLayouts });
           ready = true;
           status.textContent = writable ? '' : (en?'Read-only':'只读');
           render();

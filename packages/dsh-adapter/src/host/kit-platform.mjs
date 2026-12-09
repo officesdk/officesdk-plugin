@@ -10,6 +10,8 @@ import { SuiteError } from '../../../core/src/index.mjs';
  */
 export const KIT_PLATFORMS = Object.freeze({
   'darwin-arm64': { exe: '' },
+  'darwin-x64': { exe: '' },
+  'win32-arm64': { exe: '.exe' },
   'win32-x64': { exe: '.exe' },
 });
 const RUNTIME = 'offline-kit-runtime';

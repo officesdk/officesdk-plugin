@@ -75,7 +75,7 @@ function bindPanelLanguage(doc, selector) {
     '打开':'Open','新建':'New','保存':'Save','另存为':'Save As','保存副本':'Save a Copy','复制磁盘原件':'Copy the original file','自动保存':'AutoSave','引用到对话':'Add to chat','关闭文件':'Close File','更多':'More options','插件更新':'Update OfficeSDK','准备就绪':'Ready','正在打开…':'Opening…','确认':'OK','取消':'Cancel',
     '查看待审修改':'Review changes','待审修改':'Changes','有未保存修改':'Unsaved changes','已打开':'Opened','已关闭':'Closed','从第一页放映':'From Beginning','专注模式':'Focus','放映':'Slide Show','打印':'Print','自定义快速访问工具栏':'Customize Quick Access Toolbar','快捷工具栏':'Quick Access Toolbar',
     '页数':'Number of slides','演示页数':'Number of slides','风格':'Theme','蓝色品牌':'Brand blue','空白幻灯片':'Blank slide','空白演示':'Blank Presentation','通用演示':'General presentation','团队汇报':'Team update','团队工作汇报':'Team update','培训分享':'Training','培训与经验分享':'Training','确认并创建':'Create','确认创建':'Create',
-    '正在连接 OfficeSDK…':'Connecting to OfficeSDK…','正在连接 ZCode…':'Connecting to ZCode…','OfficeSDK 官网':'OfficeSDK website','OfficeSDK 原件编辑器':'OfficeSDK editor','OfficeSDK 原生编辑区':'OfficeSDK editor','接回编辑':'Resume editing','选择并授权此文件':'Choose a file and grant access','加载磁盘版本':'Load the saved version','副本文件名':'Copy file name','选择其他位置…':'Choose another location…',
+    '正在连接 OfficeSDK…':'Connecting to OfficeSDK…','原编辑器尚未完成交接，请先检查并保存原页签，再重新打开。':'The previous editor is still active. Check and save its changes before reopening.','正在连接 ZCode…':'Connecting to ZCode…','OfficeSDK 官网':'OfficeSDK website','OfficeSDK 原件编辑器':'OfficeSDK editor','OfficeSDK 原生编辑区':'OfficeSDK editor','接回编辑':'Resume editing','选择并授权此文件':'Choose a file and grant access','加载磁盘版本':'Load the saved version','副本文件名':'Copy file name','选择其他位置…':'Choose another location…',
     '打开失败':'Could not open the file.','打开所在文件夹失败':'Could not open the file location.','编辑器响应超时':'The editor did not respond.','未收到保存回执':'The app did not confirm the save.','原件只读':'This file is read-only.','插件操作失败':'The plugin could not complete the operation.','此格式缺少本地编辑器':'The editor for this file type is unavailable.','内置资源校验失败':'Could not verify an editor resource.','编辑器版本校验失败':'Could not verify the editor version.','原件已有新版本，当前修改仍在编辑器中':'The file has changed on disk. Your edits are still in the editor.','宿主未能保存原件':'The app could not save the original file.','未知宿主操作':'The app does not support this action.','未知文档资源':'Unknown document resource.','此文档操作未注册':'This document action is unavailable.','Codex 未返回原件':'Codex did not return the original file.','宿主尚未载入此版本的 OfficeSDK':'The app has not loaded this version of OfficeSDK.','编辑器正在打开':'Opening the editor…','Antigravity 未返回这个原件的二进制内容':'Antigravity did not return the contents of the original file.','未收到 Antigravity 文件视图信息':'Antigravity did not provide a file view.','宿主未授权写回':'The app has not granted permission to save this file.','原件已被其他程序修改。草稿保留，请重新核对文件':'Another app changed this file. Review the original before saving your draft.','Antigravity 未确认原件写入':'Antigravity did not confirm the save.','当前面板无法向聊天发送任务，请在会话旁打开原件后重试。':'Open the file next to its chat and try again.','Antigravity 未接收这条修改请求，请重试。':'Antigravity did not receive the edit request. Try again.',
     '请选择一处可编辑的内容':'Select editable content.','聊天未接收这条修改请求，请重新提交':'The chat did not receive the edit request. Try again.','已恢复未保存的修改':'Unsaved changes restored','操作失败':'The operation failed.','编辑器连接中断，正在重新连接…':'Reconnecting to the editor…','编辑器地址无效':'Invalid editor address','已复制磁盘原件':'Original file copied','当前文件和选区已加入下一轮对话':'File and selection added to chat','此更新包已移除':'This update is no longer available'
   };
@@ -375,7 +375,7 @@ function invoke(op,args={}){
 }
 async function mount(take=false,mode='edit'){
    if(editorYielding) return;
- hint('');const next=await post('mount',{requestHandoff: new URL(location.href).searchParams.has('__claim'), take,mode});if(next.grantRequired){hint('需要授权读取 '+next.path);$('allowRead').hidden=false;return} $('allowRead').hidden=true;($('grantWrite')||$('allowWrite')).hidden=!next.external||next.canWrite||next.mode!=='edit';++epoch;closed=false;connected=false;stale=false;events?.close();view=next;
+ hint(managedTab?'正在连接 OfficeSDK…':'');const next=await post('mount',{requestHandoff: new URL(location.href).searchParams.has('__claim'), take,mode});hint('');if(next.grantRequired){hint('需要授权读取 '+next.path);$('allowRead').hidden=false;return} $('allowRead').hidden=true;($('grantWrite')||$('allowWrite')).hidden=!next.external||next.canWrite||next.mode!=='edit';++epoch;closed=false;connected=false;stale=false;events?.close();view=next;
  {const lang=new URLSearchParams(location.search).get('lang')||navigator.language;document.documentElement.lang=/^zh(?:[-_]|$)/i.test(lang)?'zh':'en';const entry=new URL(view.entry,location.href);entry.searchParams.set('lang',document.documentElement.lang);view.entry=entry.pathname+entry.search}
  if(compact){const entry=new URL(view.entry,location.href);view.previousZoom=!view.generating&&localZoomStore(window,cap).read();if(view.previousZoom)entry.searchParams.set('previousZoom',view.previousZoom);view.entry=entry.pathname+entry.search}
  lastManualOrAuto=view.lastSaveKind||'manual';dirty=view.unsaved;if($('release'))$('release').hidden=!next.newNotes;
@@ -433,7 +433,7 @@ saveLeaving=async(background=false)=>{
   else{dirty=true;saveLook('dirty');throw Error('文件又有新修改，请稍后再切换。')}
 };
 function guarded(fn){return async(...a)=>{try{await fn(...a)}catch(e){hint(e.message);return false}}}
-async function stamp(){if(!connected||closed||stale)return;const s=await api('state');dirty=s.dirty;$('status').textContent=s.mode==='view'?'只读':dirty?'未保存':'已就绪';
+async function stamp(){if(!connected||closed||stale)return;const s=await api('state',{clientDirty:dirty});dirty=s.dirty;$('status').textContent=s.mode==='view'?'只读':dirty?'未保存':'已就绪';
  if(compact && s.dirty && $('save').dataset.look!=='failed')saveLook('dirty');
  if(s.conflict){if(!dirty&&s.mode==='edit'){await api('disk');await mount(true)}else hint('原文件已被其他程序修改。可先另存为副本。',true)}}
 setInterval(()=>stamp().catch(e=>{if(!closed){stale=true;hint(e.message)}}),2500);
@@ -517,7 +517,7 @@ addEventListener('message',guarded(async e=>{
    if(compact && isWord() && view.mode==='view')await restoreWordReaderLayout(frame.contentDocument);
    const s=await api('ready');if(s.progress)$('progress').textContent='已完成 '+s.progress.completed+' / '+s.progress.total+' 页';await invoke('documentUi',{permission:s.permission,...(s.state?{state:s.state}:{})});await invoke('composer',{canSend:true});connected=true;syncEditTools();await stamp()}
  if(m.type==='officesdk:failed'){connected=false;syncEditTools();hint(m.message)}
- if(m.type==='officesdk:dirty'){changeRevision++;saveLook('dirty');dirty=true;$('status').textContent='未保存'}
+ if(m.type==='officesdk:dirty'){if(managedTab&&!dirty)void api('clientDirty').catch(()=>{});changeRevision++;saveLook('dirty');dirty=true;$('status').textContent='未保存'}
  if(m.type==='officesdk:save-request')await api('save');
  if(m.type==='officesdk:selection-request')await routeEditorEvent({sendSelection:compact && chatPort ? sendSelection : undefined,draftSelection:!compact ? sendSelection : undefined},'selection-request',m,invoke);
  if(view.mode==='edit' && m.type==='officesdk:document-ui')await routeEditorEvent({editorChanges:rail?.receive},'document-ui',m,invoke);
@@ -563,7 +563,7 @@ if(compact){
 $('allowRead').onclick=guarded(async()=>{await post('grant');await mount()});
 $('allowWrite').onclick=guarded(async()=>{await api('allowWrite');($('grantWrite')||$('allowWrite')).hidden=true;hint('已授权保存此原件。')});
 $('chooseCopy').onclick=guarded(async()=>{$('saveDialog').close('cancel');const r=await api('chooseCopy');hint('已另存为 '+r.savedAs)});
-$('save').onclick=guarded(async()=>{const button=$('save');button.disabled=true;saveLook('saving');try{await api('save');saveLook('saved');hint('')}catch(e){saveLook('failed');throw e}finally{button.disabled=view?.mode!=='edit'}});$('retry').onclick=guarded(()=>mount(true));
+$('save').onclick=guarded(async()=>{const button=$('save');button.disabled=true;saveLook('saving');try{await api('save');saveLook('saved');hint('')}catch(e){saveLook('failed');throw e}finally{button.disabled=view?.mode!=='edit'}});$('retry').onclick=guarded(()=>mount(Boolean(view)));
 function showCopyDialog(){$('target').value=view.name.replace(/(\.[^.]+)$/,document.documentElement.lang==='en'?' - Copy$1':'-副本$1');$('saveDialog').returnValue='cancel';$('saveDialog').showModal()}
 if(!compact)$('copy').onclick=showCopyDialog;
 $('saveDialog').onclose=guarded(async()=>{if($('saveDialog').returnValue==='save'){const r=await api('saveAs',{target:$('target').value});hint('已另存为 '+r.savedAs)}});

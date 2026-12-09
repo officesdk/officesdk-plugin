@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "title": "蓝色品牌风格（brand-ppt-12）",
+  "title": "蓝色品牌风格",
   "meta": {
     "id": "default",
     "name": {
@@ -68,8 +68,8 @@
       }
     ],
     "design_source": {
-      "from": "brand-ppt-12 v1.4.1",
-      "note": "版式与配色提炼自 brand-ppt-12 的 13 页基线；原包没有记录设计出处。用户已决定随 shimo-pptx 0.0.3 起发布给客户，按已确认处理",
+      "from": "蓝色品牌母版 v1.4.1",
+      "note": "版式与配色取自 13 页基线，原始设计来源未记录。",
       "cleared": true
     }
   },
@@ -227,5 +227,5 @@
     "metrics": 0.55,
     "overview-photo": 0.45
   },
-  "source": "提炼自 brand-ppt-12 v1.4.1：配色取自 palettes.json（7 套原值）；字号层级与几何取自 master-19.json 的 13 页基线（配色 1）。color-1 另补母版里实际使用的封面横线 #9B99E3、指标栏分隔 #8D89DC。"
+  "source": "提炼自 蓝色品牌母版 v1.4.1：配色取自 palettes.json（7 套原值）；字号层级与几何取自 master-19.json 的 13 页基线（配色 1）。color-1 另补母版里实际使用的封面横线 #9B99E3、指标栏分隔 #8D89DC。"
 }

@@ -36,3 +36,12 @@ export async function yieldActiveView(view) {
     view.write('event: officesdk-yield\ndata: {}\n\n');
   });
 }
+
+// A closed Windows dock can keep its SSE socket alive while its renderer is frozen.
+// The visible editor polls state every 2.5s. Never retire a live or dirty writer.
+export function canRetirePanel(m, document, now) {
+  return m.ready && Number.isFinite(m.lastContact) && now-m.lastContact>=7500 &&
+    m.clientDirty===false && !m.d.generation && !m.d.proposal &&
+    document?.unsaved===false && !document.diskChanged && !document.stale &&
+    !document.unknown && !document.fault && !document.aiActive && !document.holds?.size;
+}

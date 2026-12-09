@@ -30,7 +30,7 @@ export function registerDelivery(server, z, engine, root, data) {
     server.registerTool('delivery_'+action,{description:action+' a saved Office original',inputSchema:{id},_meta:appOnly},async ({id})=>{
       const {path:file}=await resolve(id);
       if(action==='reveal')return result(await revealOriginal(file));
-      const {stdout}=await run('/usr/bin/python3',['-IB',fileURLToPath(new URL('./card-preview.py',import.meta.url)),file,'[0]'],{timeout:20000,maxBuffer:2*1024*1024});
+      const {stdout}=await run(process.platform==='win32'?'python.exe':'/usr/bin/python3',['-IB',fileURLToPath(new URL('./card-preview.py',import.meta.url)),file,'[0]'],{timeout:20000,maxBuffer:2*1024*1024});
       return {content:[],_meta:{preview:JSON.parse(stdout)}};
     });
   }

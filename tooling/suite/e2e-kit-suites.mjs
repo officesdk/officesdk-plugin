@@ -4,24 +4,24 @@
  * bundle, SDK resources, host fonts and page, served by kit-host's HTTP handler; the parent page plays the
  * DSH tab. Each suite starts from a fresh (cold) Kit work root.
  *
- *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|all] [--resources packages/dsh-adapter/resources]
+ *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|sheet-growth|desktop-smoke|all] [--resources packages/dsh-adapter/resources]
  *        [--large-docx <file>] [--large-xlsx <file>] [--shots <dir>] [--headed]
  */
 import { createServer } from 'node:http';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
-import { columnLetters, parseRange } from '../../packages/core/src/agent/xlsx.mjs';
+import { columnLetters, parseRange, summarizeWorkbook } from '../../packages/core/src/agent/xlsx.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { values } = parseArgs({ options: { suite: { type: 'string', default: 'all' }, resources: { type: 'string', default: path.join(repo, 'packages/dsh-adapter/resources') },
   'large-docx': { type: 'string' }, 'large-xlsx': { type: 'string' }, shots: { type: 'string' }, headed: { type: 'boolean', default: false } } });
-const { KitDocuments, KitProcess, createKitHttpHandler } = await import(path.join(repo, 'packages/kit-host/src/index.mjs'));
+const { KitDocuments, KitProcess, createKitHttpHandler } = await import(pathToFileURL(path.join(repo, 'packages/kit-host/src/index.mjs')));
 const resources = path.resolve(values.resources);
 const fixtures = path.join(repo, 'test/fixtures');
 /** A valid 32×32 RGB PNG (an orange square), so the suites' image decoders accept it. */
@@ -58,7 +58,9 @@ window.agent = (op, args) => new Promise(resolve => { const requestId = 'r' + (+
 const results = [];
 const check = (suite, name, ok, detail) => { results.push({ suite, name, ok }); console.log(`${ok ? 'ok  ' : 'FAIL'} [${suite}] ${name}${detail !== undefined ? ` ${JSON.stringify(detail).slice(0, 300)}` : ''}`); };
 const within = (promise, ms, what) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms))]);
-const unzipText = (file, pattern) => execFileSync('sh', ['-c', `unzip -p "$1" "$2"`, 'sh', file, pattern], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+const unzipText = (file, pattern) => process.platform==='win32'
+  ? execFileSync('tar.exe',['-xOf',file,pattern],{encoding:'utf8',windowsHide:true,maxBuffer:256*1024*1024})
+  : execFileSync('sh', ['-c', `unzip -p "$1" "$2"`, 'sh', file, pattern], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 const unzipOptional = (file, member) => execFileSync('sh', ['-c', 'unzip -p "$1" "$2" 2>/dev/null || true', 'sh', file, member], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 const occurrences = (text, needle) => text.split(needle).length - 1;
 /**
@@ -104,7 +106,7 @@ async function environment(browser, suite) {
   const base = realpathSync(mkdtempSync(path.join(tmpdir(), `kit-e2e-${suite}-`)));
   const workspace = path.join(base, 'ws');
   mkdirSync(workspace);
-  const kit = new KitProcess({ binary: path.join(resources, 'kit', 'offline-kit-runtime'), work: path.join(base, 'kit') });
+  const kit = new KitProcess({ binary: path.join(resources, 'kit', process.platform==='win32'?'offline-kit-runtime.exe':'offline-kit-runtime'), work: path.join(base, 'kit') });
   kit.on('log', text => { if (/error|panic/i.test(text)) console.log('[kit]', text.trim().slice(0, 300)); });
   const docs = new KitDocuments({ kit, exportRoot: path.join(base, 'exports'),
     // Like WorkspaceFiles: a version that changes whenever the file is rewritten.
@@ -114,6 +116,7 @@ async function environment(browser, suite) {
   const peer = { id: 'tab', principal: 'owner', signal: new AbortController().signal };
   let origin;
   const handler = createKitHttpHandler({ documents: docs, admit: () => ({ peer }), allowedOrigin: value => value === origin,
+    zoom: (view,value) => { view.zoom = value; },
     staticRoots: { page: path.join(resources, 'kit-page'), editor: path.join(resources, 'editor'), resources: path.join(resources, 'office-kit'), fonts: path.join(resources, 'host-fonts') },
     meta: view => ({ v: 1, id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', name: path.basename(view.path), diskChanged: view.diskChanged, user: { uid: 'local:e2e', name: 'e2e' } }) });
   const server = createServer(async (req, res) => {
@@ -129,6 +132,19 @@ async function environment(browser, suite) {
   origin = `http://127.0.0.1:${server.address().port}`;
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
+  const fonts=new Set();
+  const finished=req=>fonts.delete(req);
+  page.on('request', req=>{if(req.resourceType()==='font'||/font|\.(woff2?|ttf|otf)/i.test(req.url()))fonts.add(req)});
+  page.on('requestfinished',finished);page.on('requestfailed',finished);
+  async function waitForFonts(){
+    const until=Date.now()+30000;
+    let quiet=Date.now();
+    while(Date.now()-quiet<800){
+      if(Date.now()>until)throw Error('Fonts are still loading');
+      await page.waitForTimeout(50);
+      if(fonts.size)quiet=Date.now();
+    }
+  }
   let liveView;
   page.on('pageerror', error => errors.push(error.message.slice(0, 200)));
   page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) errors.push(message.text().slice(0, 200)); });
@@ -151,7 +167,7 @@ async function environment(browser, suite) {
     // Requests already queued by the old iframe may finish after it is detached. They are stale once this view
     // closes, so the response probe must stop treating its expected 409s as page errors.
     if (liveView === view.id) liveView = undefined;
-    await page.evaluate(() => { document.getElementById('doc').src = 'about:blank'; });
+    await page.evaluate(() => { document.getElementById('doc').removeAttribute('src'); });
     await page.waitForTimeout(300);
     return docs.close(view.id, peer, options).catch(() => ({ closed: true }));
   };
@@ -161,7 +177,7 @@ async function environment(browser, suite) {
   const frame = () => page.frames().find(f => f.url().includes('/kit/static/page/'));
   const shot = async name => { if (values.shots) { mkdirSync(values.shots, { recursive: true }); await page.screenshot({ path: path.join(values.shots, `${suite}-${name}.png`) }); } };
   const dispose = async () => { await page.close(); server.close(); await docs.dispose(); rmSync(base, { recursive: true, force: true }); };
-  return { base, workspace, kit, docs, scope, peer, page, errors, open, closeView, agent, frame, shot, dispose, kitContent };
+  return { base, workspace, kit, docs, scope, peer, page, errors, open, waitForFonts, closeView, agent, frame, shot, dispose, kitContent };
 }
 
 /** Types until the editor reports a change (a click right after a mount or save can land early). */
@@ -181,7 +197,7 @@ async function typeUntilChanged(env, place, text, commit = async () => {}, type 
 
 /** The shared matrix (spec §13.7): what Kit keeps, saves, recovers and refuses, for one suite. */
 /** The model's way of editing: a Python library rewrites the file in place (spec §13.8). */
-const PYTHON = path.join(process.env.HOME, '.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/bin/python3');
+const PYTHON = process.env.OFFICESDK_TEST_PYTHON || path.join(homedir(), '.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python', process.platform === 'win32' ? 'python.exe' : 'bin/python3');
 const rewriteWithPython = (file, script) => execFileSync(PYTHON, ['-I', '-c', script, file]);
 
 async function sharedChecks(env, suite, { name, place, savedText, typed, kitText, commit, type, rewrite }) {
@@ -710,7 +726,9 @@ async function plannedPresentationSuite(browser) {
     check('presentation-generation','the saved file contains all pages and no temporary visuals', reopened.slides.length === count && reopened.slides.every((slide,i) => slide.shapes.some(s => s.text === titles[i])) && !(await state()).layers);
     // Opening the saved deck starts asynchronous font downloads. Let the view finish
     // mounting before navigating away so deliberately detaching it does not abort them.
-    await env.frame().waitForLoadState('networkidle');
+    await env.frame().evaluate(async () => { await document.fonts.ready; });
+    // The slide renderer also loads font binaries via fetch, outside the CSS FontFaceSet.
+    await env.waitForFonts();
     await env.closeView(reopenedView.view,{autosave:false});
     const single = 'single.pptx';
     copyFileSync(path.join(repo,'packages/dsh-adapter/skills/shimo-pptx/styles/default/template.pptx'), path.join(env.workspace,single));
@@ -867,6 +885,89 @@ async function sheetGeometrySuite(browser) {
   } finally { await env.dispose(); }
 }
 
+async function sheetGrowthSuite(browser) {
+  const suite = 'sheet-growth';
+  const env = await environment(browser, suite);
+  try {
+    const file = 'wide.xlsx';
+    copyFileSync(path.join(repo, 'packages/dsh-adapter/templates/blank.xlsx'), path.join(env.workspace, file));
+    const opened = await env.open(file);
+    if (opened.failed) throw new Error(opened.failed.message);
+    const command = async (op, args) => {
+      const reply = await env.agent(op, args);
+      if (!reply.ok) throw new Error(reply.message+' '+JSON.stringify(env.errors));
+      return reply.result;
+    };
+    const before = (await command('inspect')).sheets[0];
+    const previousEdge = columnLetters(before.columnCount - 1);
+    await command('apply', {ops:[{op:'setValues', range:'A1', values:[['Windows106']]}]});
+    const changed = await command('rewrite', {kind:'xlsx', id:'expand-a1', original:'Windows106',
+      anchor:{sheet:before.name,row:0,column:0,rowCount:1,columnCount:1},
+      cells:[[{text:'Windows106',raw:'Windows106'}]], values:[['Windows106 扩写内容']]});
+    check(suite, 'selection rewrite is confirmed in the live grid', changed.applied === true &&
+      (await command('inspect')).sheets[0].cells.rows[0][0].text === 'Windows106 扩写内容', changed);
+    await command('apply', {ops:[{op:'setValues', range:previousEdge+'1', values:[[7]]}]});
+    const frame = env.frame();
+    const zoomOut = async frame => {
+      const zoom = frame.locator('.text-zoom-scale');
+      for (let i = 0; i < 12 && parseInt(await zoom.innerText(), 10) > 20; i++) {
+        const old = await zoom.innerText();
+        await frame.locator('.btn-zoomout').click();
+        await frame.waitForFunction(value => document.querySelector('.text-zoom-scale').innerText !== value, old);
+      }
+      return parseInt(await zoom.innerText(), 10);
+    };
+    const zoom = await zoomOut(frame);
+    const planned = Math.max(21, before.columnCount + 3);
+    const right = columnLetters(planned - 1);
+    await command('documentUi', {beginCreation: 'A1:' + right + '40'});
+    const afterPlan = (await command('inspect')).sheets[0];
+    check(suite, 'creation covers the planned columns', afterPlan.columnCount >= planned, [before.columnCount, afterPlan.columnCount, right]);
+    const marquee = frame.locator('[data-shimo-agent=frame]:visible').first();
+    await marquee.locator('path[stroke-linecap=round]').waitFor({state:'visible'});
+    const box = await marquee.boundingBox();
+    await env.page.mouse.click(box.x + box.width - 2, box.y + box.height - 2);
+    const hit = await frame.evaluate(() => [...document.querySelectorAll('input')].find(el => el.offsetParent && /^[A-Z]+[0-9]+$/.test(el.value))?.value);
+    check(suite, 'native grid hit at the expanded marquee corner matches the plan at 20%', hit === right+'40' && zoom === 20, hit);
+    const next = columnLetters(planned);
+    const formulaCol = columnLetters(Math.max(26, planned + 1));
+    await command('apply', {ops: [
+      {op:'setValues', range:right+'2', values:[[20,21]]},
+      {op:'setFormula', cell:formulaCol+'2', formula:'='+next+'2+'+previousEdge+'1'},
+      {op:'formatRange', range:next+'2', bold:true},
+      {op:'setColumnWidth', columns:formulaCol, width:85},
+    ]});
+    await command('documentUi', {endGeneration:true});
+    await command('flush');
+    await env.docs.save(opened.view.id, env.peer);
+    await env.closeView(opened.view, {autosave:false});
+    const reopened = await env.open(file);
+    if (reopened.failed) throw new Error(reopened.failed.message);
+    const sheet = (await command('inspect')).sheets[0];
+    const cells = sheet.cells.rows;
+    check(suite, 'A1 rewrite survives save and reopen', cells[0][0]?.text === 'Windows106 扩写内容', cells[0][0]);
+    check(suite, 'existing edge and newly appended cells reopen at their original addresses',
+      cells[0][before.columnCount-1]?.text === '7' && cells[1][planned-1]?.text === '20' && cells[1][planned]?.text === '21');
+    const reopenedFrame = env.frame();
+    await zoomOut(reopenedFrame);
+    await command('documentUi', {beginCreation:formulaCol+'2'});
+    const marker = reopenedFrame.locator('[data-shimo-agent=frame]:visible').first();
+    await marker.waitFor({state:'visible'});
+    const pos = await marker.boundingBox();
+    await env.page.mouse.click(pos.x+pos.width/2, pos.y+pos.height/2);
+    const selected = await command('readSelection');
+    const expectedFormula = next+'2+'+previousEdge+'1';
+    const summary = summarizeWorkbook({sheets:[sheet]}).sheets[0];
+    check(suite, 'whole-sheet summary retains the formula-only last column',
+      summary.formulas?.[formulaCol+'2'] === '='+expectedFormula, {used:summary.used, formulas:summary.formulas});
+    const cellXml = unzipText(path.join(env.workspace,file),'xl/worksheets/sheet1.xml')
+      .match(new RegExp('<c r="'+formulaCol+'2"[^>]*>(.*?)</c>'))?.[1];
+    check(suite, 'formula in appended column reopens with the correct reference and saved value',
+      selected.original === '='+expectedFormula && cellXml?.includes('<f>'+expectedFormula+'</f><v>28</v>'),
+      {address:formulaCol+'2', formula:selected.original, cellXml});
+  } finally { await env.dispose(); }
+}
+
 async function newFileSuite(browser) {
   for (const suite of ['word-creation','sheet-creation']) {
     const word = suite === 'word-creation';
@@ -1020,9 +1121,53 @@ async function liveReportingSuite(browser) {
   } catch (error) { check(suite, 'live reporting', false, error.stack); } finally { await env.dispose(); }
 }
 
-const browser = await chromium.launch({ headless: !values.headed });
+// A round trip through each real editor, including Unicode paths and spaces.
+async function desktopSmokeSuite(browser) {
+  for (const kind of ['docx','tracked-docx','xlsx','pptx']) {
+    const ext=kind.split('-').at(-1);
+    const suite='desktop-smoke-'+kind;
+    const env=await environment(browser,suite);
+    try {
+      const file='兼容 测试.'+ext;
+      // sample.docx has Track Changes enabled. Exercise keyboard input there and the Agent on a normal DOCX.
+      copyFileSync(path.join(fixtures,kind==='docx'?'kit-edit.docx':'sample.'+ext),path.join(env.workspace,file));
+      const open=async()=>{
+        const opened=await env.open(file);
+        if(opened.failed)throw Error(opened.failed.message);
+        return opened.view;
+      };
+      const call=async(op,args)=>{
+        const response=await env.agent(op,args);
+        if(!response.ok)throw Error(response.message);
+        return response.result;
+      };
+      const view=await open(), before=await call('inspect'), marker='OfficeSDK 验证 '+ext;
+      const operation=ext==='docx'?{op:'insertParagraph',text:marker}
+        :ext==='xlsx'?{op:'setValues',range:'A1',values:[[marker]]}
+        :{op:'addTextBox',slideId:before.slides[0].id,text:marker,left:30,top:40,width:350,height:60};
+      if(kind==='tracked-docx'){
+        await typeUntilChanged(env,async()=>{
+          await env.frame().locator('text[data-writer-document-content]').first().click({force:true,timeout:5000});
+          await env.page.keyboard.press('End');
+        },marker);
+      }else await call('apply',{ops:[operation]});
+      await call('flush');
+      await env.docs.whenIdle(view.id);
+      const saved=await env.docs.save(view.id,env.peer);
+      await env.closeView(view,{autosave:false});
+      await open();
+      const after=await call('inspect');
+      check(suite,'edited content survives closing and reopening',saved.saved && JSON.stringify(after).includes(marker),env.errors);
+      await env.shot('reopened');
+    } catch(error){check(suite,'open, edit, save and reopen',false,[error.message,...env.errors.slice(0,2)]);}
+    finally {await env.dispose();}
+  }
+}
+
+const browser = await chromium.launch({ headless: !values.headed,
+  ...(process.platform==='win32' && process.env.OFFICESDK_TEST_BROWSER ? {executablePath:process.env.OFFICESDK_TEST_BROWSER} : {}) });
 try {
-  for (const [name, run] of [['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite]]) {
+  for (const [name, run] of [['desktop-smoke', desktopSmokeSuite], ['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite], ['sheet-growth', sheetGrowthSuite]]) {
     if (values.suite !== 'all' && values.suite !== name) continue;
     try { await run(browser); } catch (error) { check(name, `the ${name} run finished`, false, error.message); }
   }

@@ -14,7 +14,7 @@ import {summarizeDocument} from './core/agent/docx.mjs';
 import projects from './projects.cjs';
 import {toolbar} from './toolbar.mjs';
 import {handleMcp} from './mcp.mjs';
-import {listenForRequests,requestFolder} from './local-requests.mjs';
+import {listenForRequests,requestFolder,supportRoot} from './local-requests.mjs';
 
 const styles=['default','slide-002','slide-008'];
 const wordStyles=['blank','gongwen','formal-letter','meeting-minutes','weekly-report','project-plan','project-proposal','product-requirements'];
@@ -63,7 +63,7 @@ function serial(){
   };
 }
 export async function start(context){
-  const support=path.join(os.homedir(),'Library/Application Support/OfficeSDK MiniMax');
+  const support=supportRoot;
   let paths;
   try { paths = JSON.parse(await fs.readFile(path.join(support,'settings.json'),'utf8')); }
   catch(error) { if(error.code!=='ENOENT')throw error; }
@@ -76,7 +76,7 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
   const client=path.join(context.pluginRoot,'miniapp/client');
   const {version}=JSON.parse(await fs.readFile(path.join(context.pluginRoot,'.minimax-plugin/plugin.json'),'utf8'));
   const settings=toolbar(context.dataDir,path.join(path.dirname(path.dirname(engine)),'updates'),version);
-  const kit=new KitProcess({binary:path.join(kitDir,'offline-kit-runtime'),work:path.join(context.dataDir,'drafts')});
+  const kit=new KitProcess({binary:path.join(kitDir,process.platform === 'win32' ? 'offline-kit-runtime.exe' : 'offline-kit-runtime'),work:path.join(context.dataDir,'drafts')});
   function fileKey(input){
     if(typeof input!=='string'||!path.isAbsolute(input))return resolvedName(workspace,input);
     if(path.resolve(input)!==input)throw Error('请选择项目中的原件');
@@ -109,14 +109,15 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
     try{await fs.lstat(dest);throw Error('同名文件已存在，请使用 open 打开原件')}catch(e){if(e.code!=='ENOENT')throw e}
     const ext=path.extname(file).toLowerCase();
     if(ext==='.pptx'){
-      const count=a.slideCount??3,style=a.style??'default';
-      if(!Number.isInteger(count)||count<1||count>30||!styles.includes(style))throw Error('需要 1–30 页和有效风格');
+      const count=a.slideCount??3,style=a.designMode==='template'?a.style??'default':'content';
+      if(!Number.isInteger(count)||count<1||count>30||(style!=='content'&&!styles.includes(style)))throw Error('需要 1–30 页和有效风格');
       let plan=plans.get(file);
-      if(!plan?.planId||plan.confirmed){
+      if(!plan?.planId||plan.confirmed||plan.style!==style||plan.count!==count){
         plan={planId:randomUUID(),count,style,confirmed:false,done:[]};
         plans.set(file,plan);
         await persist();
       }
+      if (plan.style==='content') return {file,planId:plan.planId,needsUserConfirmation:true,next:'在本次聊天用 ask_user 仅确认页数，提交后执行 confirm。取消则停止。',suggestedSlideCount:plan.count,designMode:'content'};
       return {file,planId:plan.planId,needsUserConfirmation:true,
         next:'在本次聊天调用 MiniMax 原生 ask_user，两步单选页数和风格，等待实际提交后执行 office_file action=confirm。跳过或取消就停止。',
         suggestedSlideCount:plan.count,suggestedStyle:plan.style,
@@ -130,13 +131,15 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
   }
   async function confirmChatPlan(file,{planId,slideCount:count,style}){
     const plan=plans.get(file);
-    if(!planId||plan?.planId!==planId||!Number.isInteger(count)||count<1||count>30||!styles.includes(style))throw Error('需要此文件的 planId 和聊天问卷提交的页数、风格');
+    if(plan?.style==='content')style='content';
+    else if(!styles.includes(style))throw Error('请确认模板风格');
+    if(!planId||plan?.planId!==planId||!Number.isInteger(count)||count<1||count>30||(style!=='content'&&!styles.includes(style)))throw Error('需要此文件的 planId 和聊天问卷提交的页数、风格');
     const dest=absolute(file);
     if(plan.confirmed){
       if(count!==plan.count||style!==plan.style)throw Error('该问卷已按先前提交的选择创建');
       await regular(dest);
     }else{
-      await fs.copyFile(path.join(templates,style+'.pptx'),dest,constants.COPYFILE_EXCL);
+      await fs.copyFile(path.join(templates,(style==='content'?'default':style)+'.pptx'),dest,constants.COPYFILE_EXCL);
       plans.set(file,{...plan,count,style,confirmed:true});
       try{await persist()}catch(e){plans.set(file,plan);await fs.unlink(dest);throw e}
     }
@@ -161,11 +164,11 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
     if(old)await closeView(old);
     const scope={sessionId:'officesdk-minimax',workspaceRoot:folder};
     const view=await docs.open(scope,dest,peer,{mode});
-    const r={file,folder,mode,id:view.id,pending:new Map(),stream:null};
+    const r={file,folder,mode,id:view.id,pending:new Map(),selections:new Map(),stream:null};
     runs.set(r.id,r);files.set(file,r);
     const qs=new URLSearchParams({view:r.id,revision:'1',lang:'zh',parentOrigin:origin});
     if(mode==='edit'&&plan?.confirmed&&plan.done.length<plan.count){
-      qs.set('generation','ppt-template');qs.set('slidePlan',JSON.stringify({slideCount:plan.count}));
+      qs.set('generation','ppt-template');qs.set('slidePlan',JSON.stringify({slideCount:plan.count,...(plan.style==='content'&&{slideLayouts:Array(plan.count).fill('blank')})}));
       qs.set('slideProgress',JSON.stringify({done:plan.done,partial:[]}));
     }
     r.creationArea=mode==='edit'&&newFiles.delete(file)?(/\.docx$/i.test(file)?'page':'sheet'):undefined;
@@ -218,6 +221,15 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
     return lock(file,async()=>{
       if(tool==='office_file')return fileAction(a);
       const r=files.get(file);if(!r)throw Error('请先在本会话的 Mini App 打开 '+route(file));
+      if(tool==='selection_rewrite'){
+        const ref=r.selections.get(a.selection);
+        if(r.mode!=='edit'||!ref)throw Error('选区已失效，请重新选择。');
+        const grid=ref.kind==='xlsx';
+        if(grid?!Array.isArray(a.values):typeof a.text!=='string')throw Error('请提供与选区匹配的替换内容。');
+        await docs.checkDisk(r.id,peer);
+        r.selections.delete(a.selection);
+        return command(r,'rewrite',{...ref,id:a.selection,...(grid?{values:a.values}:{text:a.text})});
+      }
       if(tool==='office_edit')return update(r,a);
       if(tool==='office_save'){
         const saved=await save(r,{finished:true});
@@ -262,7 +274,7 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
         await regular(original);
         if(p==='/files/preview'){
           const script=path.join(context.pluginRoot,'miniapp/node/card-preview.py');
-          const {stdout}=await runFile('/usr/bin/python3',['-IB',script,original,'[0]'],{timeout:20000,maxBuffer:2*1024*1024});
+          const {stdout}=await runFile(process.platform==='win32'?'python.exe':'/usr/bin/python3',['-IB',script,original,'[0]'],{timeout:20000,maxBuffer:2*1024*1024});
           return json(res,200,{_meta:{preview:JSON.parse(stdout)}});
         }
         return json(res,200,await revealOriginal(original));
@@ -274,8 +286,8 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
         const file=fileKey(a.file);
         const result=await lock(file,async()=>{
           const ppt=/\.pptx$/i.test(file);
-          if(ppt&&(!Number.isInteger(a.count)||a.count<1||a.count>30||!styles.includes(a.style)))throw Error('请先在聊天问卷中选择页数和风格');
-          const proposed=await fileAction({action:'create',file,intent:a.intent,slideCount:a.count,style:a.style});
+          if(ppt&&(!Number.isInteger(a.count)||a.count<1||a.count>30||(a.style!=='content'&&!styles.includes(a.style))))throw Error('请先在聊天问卷中选择页数和风格');
+          const proposed=await fileAction({action:'create',file,intent:a.intent,designMode:a.style==='content'?'content':'template',slideCount:a.count,style:a.style});
           return ppt?confirmChatPlan(file,{planId:proposed.planId,slideCount:a.count,style:a.style}):proposed;
         });
         return json(res,200,result);
@@ -285,7 +297,7 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
         const file=fileKey(a.file);
         json(res,200,await lock(file,()=>fileAction({...a,file,action:'create'})));return;
       }
-      const match=/^\/view\/([\w-]+)\/(events|result|save|copy|close|new|reveal|copyFeedbackEmail|website)$/.exec(p);
+      const match=/^\/view\/([\w-]+)\/(events|result|selection|save|copy|close|new|reveal|copyFeedbackEmail|website)$/.exec(p);
       const r=match&&runs.get(match[1]);
       if(!r)return json(res,404,{error:'页面不存在或视图已关闭'});
       const action=match[2];
@@ -295,11 +307,19 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
         res.on('close',()=>{if(r.stream===res)dropStream(r)});return;
       }
       if(req.method!=='POST')return json(res,405,{error:'操作方式不正确'});
+      if(action==='selection'){
+        const {kind,anchor,original,cells}=await body(req);
+        if(r.mode!=='edit'||!anchor||!['docx','xlsx','pptx'].includes(kind))throw Error('请在可编辑原件中选择内容。');
+        const selection='sel-'+randomUUID().replaceAll('-','').slice(0,16);
+        if(r.selections.size>=32)r.selections.delete(r.selections.keys().next().value);
+        r.selections.set(selection,{kind,anchor,original,cells});
+        return json(res,200,{selection});
+      }
       if(action==='result'){const a=await body(req);r.pending.get(a.id)?.finish(a.ok===true,a.value);return json(res,200,{})}
       if(action==='save'){const {automatic}=await body(req);return json(res,200,await lock(r.file,()=>save(r,{automatic:automatic===true})))}
       if(action==='reveal'){const original=absolute(fileKey(r.file));await regular(original);return json(res,200,await revealOriginal(original))}
       if(action==='copyFeedbackEmail')return json(res,200,await copyFeedbackEmail());
-      if(action==='website'){await new Promise((yes,no)=>openExternal('/usr/bin/open',['https://officesdk.com/'],e=>e?no(e):yes()));return json(res,200,{opened:true})}
+      if(action==='website'){await new Promise((yes,no)=>openExternal(process.platform==='win32'?'explorer.exe':'/usr/bin/open',['https://officesdk.com/'],e=>e?no(e):yes()));return json(res,200,{opened:true})}
       if(action==='new'){const {format}=await body(req);projects.projectFor(r.folder,workspace,projectStore);const created=await createBlankOfficeFile(format,{folder:r.folder,wordTemplate:path.join(templates,'blank.docx'),templateDir:templates});return json(res,200,{path:route(fileKey(created.path))})}
       if(action==='copy'){
         const a=await body(req),name=resolvedName(r.folder,a.file);

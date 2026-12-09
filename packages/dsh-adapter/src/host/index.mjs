@@ -536,7 +536,7 @@ export default class ShimoPreview extends TypertRemoteService {
     let card;
     try { card = styleCard(this.styleRoot, style, { thumb: false }); } catch {}
     const title = card ? ` (${card.name.zh}${card.name.en !== card.name.zh ? ` / ${card.name.en}` : ''})` : '';
-    return `Workspace default PPT style (shimo-pptx): ${style}${title}. When no closer style fits the content, recommend this pack in presentation_plan and let the user choose.`;
+    return `Workspace default PPT style (shimo-pptx): ${style}${title}. Use this pack only when the user requests the workspace default. Otherwise use content design.`;
   }
   /** The input box's style picker: every pack's card, and this workspace's default. */
   async listStyles(workspaceFileScope, signal) {
@@ -676,7 +676,7 @@ export default class ShimoPreview extends TypertRemoteService {
     try {
       const result = await this.whileAiWrites(sessionId, record.path, () => this.agents.request(sessionId, { kind: 'rewrite', path: record.path, selection: { id: record.id, kind, anchor, original, ...(cells && { cells }) }, ...payload }, signal));
       record.state = 'used';
-      return { ...result, selection: record.id, path: record.path, unsaved: !result.pendingReview };
+      return { ...result, selection: record.id, path: record.path, unsaved: !result.pendingReview && result.applied !== false };
     } catch (error) {
       if (error?.code === 'source-changed') {
         record.state = 'stale';
@@ -741,21 +741,7 @@ export default class ShimoPreview extends TypertRemoteService {
     return generation;
   }
 
-  /**
-   * AI tool: a new presentation from a style pack's template, written where the Session may write (outside the
-   * workspace only with `approve`), then opened beside the conversation. The file is the model's to generate:
-   * its edits apply without a card per batch until the user stops it or the budget runs out.
-   */
-  async aiCreate(sessionId, { path, style, intent, slideCount, slideLayouts, reportingData }, { approve, signal } = {}) {
-    const scope = await this.scopeOf(sessionId);
-    if (typeof path !== 'string' || !/\.pptx$/i.test(path)) throw new SuiteError('invalid-path', 'presentation_create makes .pptx files; give a path ending in .pptx.');
-    if (slideCount === undefined && Array.isArray(slideLayouts)) slideCount = slideLayouts.length;
-    if (slideCount !== undefined && (!Number.isInteger(slideCount) || slideCount < 1 || slideCount > PPTX_LIMITS.maxPlannedSlides)) {
-      throw new SuiteError('invalid-edit', `slideCount must be between 1 and ${PPTX_LIMITS.maxPlannedSlides}.`);
-    }
-    if (slideLayouts !== undefined && (!Array.isArray(slideLayouts) || slideLayouts.length !== slideCount || slideLayouts.some(role => !['cover','content','title','closing','blank'].includes(role)))) {
-      throw new SuiteError('invalid-edit', 'Provide one valid slide layout role for each planned slide.');
-    }
+  async creationTemplate(sessionId, scope, { path, style, intent, slideCount, slideLayouts, reportingData }, signal) {
     // No style named: the workspace's remembered one (the input box's PPT style picker), else default.
     // A named style may be a display name or alias; unknown ones fail in loadStyle.
     let styleRoot = await this.skillRoot('shimo-pptx', sessionId, 'styles', { signal });
@@ -782,10 +768,38 @@ export default class ShimoPreview extends TypertRemoteService {
       if (!match && fallback?.count && (slideCount && slideCount !== fallback.count || chosen.style === 'slide-000')) chosen = {style:DEFAULT_STYLE,source:'default'};
     }
     const preferFlexible = (slideLayouts !== undefined && reportingData === undefined) || (slideCount === undefined && style == null && reportingData === undefined);
-    const { template, summary } = loadStyle(styleRoot, chosen.style, slideCount, preferFlexible);
+    return { ...loadStyle(styleRoot, chosen.style, slideCount, preferFlexible), source: chosen.source, styleRoot };
+  }
+
+  /**
+   * AI tool: a new presentation from a style pack's template, written where the Session may write (outside the
+   * workspace only with `approve`), then opened beside the conversation. The file is the model's to generate:
+   * its edits apply without a card per batch until the user stops it or the budget runs out.
+   */
+  async aiCreate(sessionId, { path, style, intent, slideCount, slideLayouts, reportingData, designMode }, { approve, signal } = {}) {
+    const scope = await this.scopeOf(sessionId);
+    if (typeof path !== 'string' || !/\.pptx$/i.test(path)) throw new SuiteError('invalid-path', 'presentation_create makes .pptx files; give a path ending in .pptx.');
+    if (slideCount === undefined && Array.isArray(slideLayouts)) slideCount = slideLayouts.length;
+    if (slideCount !== undefined && (!Number.isInteger(slideCount) || slideCount < 1 || slideCount > PPTX_LIMITS.maxPlannedSlides)) {
+      throw new SuiteError('invalid-edit', `slideCount must be between 1 and ${PPTX_LIMITS.maxPlannedSlides}.`);
+    }
+    if (slideLayouts !== undefined && (!Array.isArray(slideLayouts) || slideLayouts.length !== slideCount || slideLayouts.some(role => !['cover','content','title','closing','blank'].includes(role)))) {
+      throw new SuiteError('invalid-edit', 'Provide one valid slide layout role for each planned slide.');
+    }
+    const content = designMode === 'content';
+    if (content) {
+      if (style != null || reportingData != null || !slideCount) throw new SuiteError('invalid-edit', 'Content design needs a slide count without template arguments.');
+      slideLayouts = Array(slideCount).fill('blank');
+    }
+    // The zero-slide container supplies the engine's blank layout only. Do not inherit a pack palette or slots.
+    const { template, summary, source, styleRoot } = content ? {
+      template: readFileSync(join(packageRoot, 'skills', 'shimo-pptx', 'styles', DEFAULT_STYLE, 'template.pptx')),
+      summary: { designMode: 'content', layout: 'blank', instruction: 'Compose each slide from the material with editable text, shapes and images. Choose a consistent palette and typography.' },
+      source: 'content',
+    } : await this.creationTemplate(sessionId, scope, { path, style, intent, slideCount, slideLayouts, reportingData }, signal);
     const fixed=summary.fixedDeck;
     if (fixed && slideCount !== undefined && slideCount !== fixed.slideCount) throw new SuiteError('invalid-edit', `This template has ${fixed.slideCount} fixed pages. Keep the planned content and choose a flexible layout, or use the original if its structure was requested.`);
-    if (reportingData !== undefined && (!fixed || chosen.style !== 'slide-002' || !reportingData || typeof reportingData !== 'object' || Array.isArray(reportingData) || Object.keys(reportingData).some(key => !['chart', 'bars', 'statuses'].includes(key)))) {
+    if (reportingData !== undefined && (!fixed || summary.name !== 'slide-002' || !reportingData || typeof reportingData !== 'object' || Array.isArray(reportingData) || Object.keys(reportingData).some(key => !['chart', 'bars', 'statuses'].includes(key)))) {
       throw new SuiteError('invalid-edit', 'reportingData applies to the original eight-page report only. Keep the planned slide count and use editable content on flexible pages.');
     }
     // Flexible layouts retain the original placeholders for callers that chose them.
@@ -794,8 +808,8 @@ export default class ShimoPreview extends TypertRemoteService {
       slideLayouts = Array.from({length:slideCount},(_,i) =>
         i === 0 ? 'cover' : i === slideCount-1 ? 'closing' : i === 1 ? 'content' : 'title');
     }
-    const data = fixed ? await blankExistingDeck({ stylesRoot: styleRoot, style: chosen.style, dataRoot: this.dataRoot, signal, reportingData }) : template;
-    if (fixed && fixed.textSlots === 'text-slots.json') summary.textSlots=readJson(join(styleRoot,chosen.style,'text-slots.json'));
+    const data = fixed ? await blankExistingDeck({ stylesRoot: styleRoot, style: summary.name, dataRoot: this.dataRoot, signal, reportingData }) : template;
+    if (fixed && fixed.textSlots === 'text-slots.json') summary.textSlots=readJson(join(styleRoot,summary.name,'text-slots.json'));
     let created;
     try { created = await this.writer.create(scope, path, data, signal ?? AbortSignal.timeout(30_000)); }
     catch (error) {
@@ -815,7 +829,7 @@ export default class ShimoPreview extends TypertRemoteService {
     // A style is settled once a deck exists: the recommendation strip has nothing left to ask.
     this.styleSuggestions.dismiss(sessionId);
     const read = await this.agents.request(sessionId, { kind: 'read', path:sidebarPath(scope,path), ...(fixed ? {initialBlank:'ppt-template'} : slideCount ? {slideCount, slideLayouts} : {}) }, signal);
-    return { created: true, style: summary, styleSource: chosen.source, ...read, generating: windowed };
+    return { created: true, style: summary, styleSource: source, ...read, generating: windowed };
   }
 
   /** AI tool: a new Word document from a shimo-docx template, generated live like presentation_create (host/document.mjs). */

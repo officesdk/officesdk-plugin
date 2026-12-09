@@ -19,12 +19,20 @@ async function ready() {
   const result = await response.json();
   if (!response.ok || result.result?.serverInfo?.name!=='officesdk-workbuddy' || result.result.serverInfo.version!==version)
     throw Error('WorkBuddy editor endpoint does not match the installed OfficeSDK version.');
+  const listed=await fetch(origin+'/mcp',{method:'POST',redirect:'error',signal:AbortSignal.timeout(3000),
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list',params:{}})});
+  const tools=(await listed.json()).result?.tools;
+  const surfaces={document_create:'panel',spreadsheet_create:'panel',presentation_create:'panel',office_file_card:'inline'};
+  if(!listed.ok || !Array.isArray(tools) || !Object.entries(surfaces).every(([name,surface])=>
+    tools.some(t=>t.name===name && t._meta?.ui?.resourceUri && t._meta?.workbuddy?.ui?.launchSurface===surface)))
+    throw Error('WorkBuddy is missing OfficeSDK editor or file card tools.');
   return true;
 }
 if (!await ready()) {
   const fd = fs.openSync(path.join(data,'service.log'),'a',0o600);
   try {
-    const child=spawn(process.execPath,[path.join(project,'src/service.mjs')],{detached:true,stdio:['ignore',fd,fd]});
+    const child=spawn(process.execPath,[path.join(project,'src/service.mjs')],{windowsHide:true,detached:true,stdio:['ignore',fd,fd]});
     child.unref();
   } finally { fs.closeSync(fd); }
   let running=false;

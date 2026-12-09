@@ -4,8 +4,8 @@ export const legacyEditorUris=[legacyEditorUri,'ui://officesdk/workbuddy-editor-
 export const uiUri=native?'ui://officesdk/workbuddy-editor-v14':legacyEditorUri;
 export const mimeType='text/html;profile=mcp-app';
 const meta={ui:{resourceUri:uiUri},'ui/resourceUri':uiUri};
-export const legacyCardUris=['ui://officesdk/saved-file-v1','ui://officesdk/preview-card-v2','ui://officesdk/preview-card-v3','ui://officesdk/preview-card-v4','ui://officesdk/preview-card-v5','ui://officesdk/preview-card-v6','ui://officesdk/preview-card-v7','ui://officesdk/preview-card-v8','ui://officesdk/preview-card-v9','ui://officesdk/preview-card-v10','ui://officesdk/preview-card-v11','ui://officesdk/preview-card-v12'];
-export const cardUri='ui://officesdk/preview-card-v13';
+export const legacyCardUris=['ui://officesdk/saved-file-v1','ui://officesdk/preview-card-v2','ui://officesdk/preview-card-v3','ui://officesdk/preview-card-v4','ui://officesdk/preview-card-v5','ui://officesdk/preview-card-v6','ui://officesdk/preview-card-v7','ui://officesdk/preview-card-v8','ui://officesdk/preview-card-v9','ui://officesdk/preview-card-v10','ui://officesdk/preview-card-v11','ui://officesdk/preview-card-v12','ui://officesdk/preview-card-v13'];
+export const cardUri='ui://officesdk/preview-card-v14';
 const fileMeta={ui:{resourceUri:cardUri},'ui/resourceUri':cardUri,workbuddy:{ui:{launchSurface:'inline'}}};
 const panelMeta={...meta,workbuddy:{ui:{launchSurface:'panel'}}};
 const str={type:'string'};
@@ -37,14 +37,14 @@ const supported = new Set(['presentation_create','presentation_suggest_styles','
 export const tools=jsonFile('vendor/tools.json').filter(t=>supported.has(t.name)).map(({name,parameters})=>{
   const op=name.split('_').at(-1),s=schema({type:'object',properties:parameters});
   if(native && s.properties.path) s.properties.path.description='OfficeSDK 工作目录中的相对文件名（含扩展名）；用户指定原件完整路径时使用该路径。';
-  const details=native && ({selection_rewrite:'用户从工作区选区提交后直接调用。selection 使用 office_selection 返回的一次性 id，Word 或 PPT 传替换文本 text，Excel 传与选区同尺寸的二维 values。编辑器直接替换并记录修改详情，applied 为 true 表示已写入。',spreadsheet_create:'日常预算、排班、台账等表格成品默认用此工具创建 XLSX，使用 spreadsheet_read、spreadsheet_edit 和 spreadsheet_save 编辑保存。',document_create:'日常通知、报告、纪要等文稿成品默认用此工具创建 DOCX。intent 传目标文体：普通文章用 A4 blank，周报、会议纪要、公文等按意图选版。按段 document_edit，完成后 document_save。',document_edit:'实时局部修改。addImage 需要本机 PNG/JPEG 路径及 paragraph 与 readToken，或 paragraphRef。',presentation_create:'仅在用户提交 WorkBuddy 原生 AskUserQuestion 的两项选择后调用。传入 planId、userConfirmed、所选 slideCount 与 style，打开右侧并创建原件。',presentation_edit:'在当前演示中逐页写入，completedSlideIds 为本批已写完的页面 ID，返回完成页数。',presentation_suggest_styles:'列出可用于页数和风格确认的随包样式。'}[name]);
+  const details=native && ({selection_rewrite:'用户从工作区选区提交后直接调用。selection 使用 office_selection 返回的一次性 id，Word 或 PPT 传替换文本 text，Excel 传与选区同尺寸的二维 values。编辑器直接替换并记录修改详情，applied 为 true 表示已写入。',spreadsheet_create:'日常预算、排班、台账等表格成品默认用此工具创建 XLSX，使用 spreadsheet_read、spreadsheet_edit 和 spreadsheet_save 编辑保存。',document_create:'日常通知、报告、纪要等文稿成品默认用此工具创建 DOCX。intent 传目标文体：普通文章用 A4 blank，周报、会议纪要、公文等按意图选版。按段 document_edit，完成后 document_save。',document_edit:'实时局部修改。addImage 需要本机 PNG/JPEG 路径及 paragraph 与 readToken，或 paragraphRef。',presentation_create:'仅在用户提交 WorkBuddy 原生 AskUserQuestion 的方案后调用。传入 planId、userConfirmed、所选 slideCount，仅模板模式另传 style，打开右侧并创建原件。',presentation_edit:'在当前演示中逐页写入，completedSlideIds 为本批已写完的页面 ID，返回完成页数。',presentation_suggest_styles:'列出可用于页数和风格确认的随包样式。'}[name]);
   const description=native && op==='save'?'保存当前原件。整项任务完成、所有成品都已保存后，再逐份调用 office_file_card 交付。':details||describe[op];
   const result=tool(name,description,s.properties,s.required,op==='create'||(!native && op==='styles'));
   if(native && op==='create')result._meta=panelMeta;
   if(native && name==='selection_rewrite')result.inputSchema.properties.selection.description='office_selection 返回的选区 id。';
   if(native && name==='presentation_create'){
     Object.assign(result.inputSchema.properties,{planId:str,userConfirmed:{type:'boolean',enum:[true]}});
-    result.inputSchema.required=[...new Set([...result.inputSchema.required,'planId','userConfirmed','slideCount','style'])];
+    result.inputSchema.required=[...new Set([...result.inputSchema.required.filter(k=>k!=='style'),'planId','userConfirmed','slideCount'])];
   }
   return result;
 });
@@ -79,5 +79,5 @@ if(native){
   tools.push({...tool('office_card_reveal','定位当前文件卡的原件。',{document:str},['document']),_meta:{ui:appOnly}});
   tools.push({...tool('office_editor_view','在右侧打开文件卡指定的 OfficeSDK 编辑器。',{document:str,focus:{type:'boolean'}},['document']),_meta:{...panelMeta,ui:{...panelMeta.ui,...appOnly}}});
 }
-if(native) tools.push(tool('presentation_plan','新建汇报演示、幻灯片、培训课件的默认入口，准备原生提问的两组选项和 planId。随后必须使用宿主 AskUserQuestion 收集页数与风格，等待用户提交才建稿。',{path:str,slideCount:{type:'integer',minimum:1,maximum:400},style:str,reason:str},['path','slideCount','style','reason']));
+if(native) tools.push(tool('presentation_plan','新建汇报演示、幻灯片、培训课件的默认入口，默认按内容自由排版。只有用户明确指定或比较模板时才传 designMode=template。用 AskUserQuestion 原样提问并确认页数，等待用户提交才建稿。',{path:str,slideCount:{type:'integer',minimum:1,maximum:400},designMode:{type:'string',enum:['content','template']},style:str,reason:str},['path','slideCount']));
 export {meta};

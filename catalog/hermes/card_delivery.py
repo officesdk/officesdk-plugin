@@ -1,11 +1,11 @@
 """Deliver verified Office originals in the final Hermes Desktop message."""
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import sqlite3
 from threading import Lock
+from hermes_constants import get_hermes_home
 
 _lock = Lock()
 _turns = {}
@@ -14,12 +14,8 @@ _warning = re.compile(r"失败|无法|未保存|缺少|跳过|不能|待确认|\
 _families = {"document", "spreadsheet", "presentation"}
 
 
-def _home():
-    return Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
-
-
 def _reader():
-    return sqlite3.connect((_home() / "state.db").resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
+    return sqlite3.connect((get_hermes_home() / "state.db").resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
 
 
 def current_desktop_request(session):
@@ -39,7 +35,7 @@ def _verified(session, directive):
         return False
     bucket = hashlib.sha256(session.encode()).hexdigest()
     key = match.group(1)
-    record = _home() / "officesdk-data" / "file-cards" / bucket / key
+    record = get_hermes_home() / "officesdk-data" / "file-cards" / bucket / key
     try:
         if record.is_symlink() or record.stat().st_size > 8192:
             return False
@@ -94,9 +90,10 @@ def begin(session_id="", turn_id="", platform="", **kwargs):
         if platform != "desktop":
             return
     with _lock:
-        current = _turns.get(session_id)
+        key = (get_hermes_home(), session_id)
+        current = _turns.get(key)
         if not current or current[0] != turn_id:
-            _turns[session_id] = (turn_id, watermark, {})
+            _turns[key] = (turn_id, watermark, {})
         if len(_turns) > 256:
             _turns.pop(next(iter(_turns)))
     return True
@@ -104,7 +101,7 @@ def begin(session_id="", turn_id="", platform="", **kwargs):
 
 def observe(session, tool, result, path=""):
     with _lock:
-        entry = _turns.get(session)
+        entry = _turns.get((get_hermes_home(), session))
         if entry:
             _record(entry[2], tool, result, path)
 
@@ -139,11 +136,12 @@ def finish(response_text="", session_id="", turn_id="", platform="", **kwargs):
     if not session_id or not turn_id or not isinstance(response_text,str):
         return
     with _lock:
-        entry = _turns.get(session_id)
+        key = (get_hermes_home(), session_id)
+        entry = _turns.get(key)
         if entry and entry[0] != turn_id:
             return
         if entry:
-            _turns.pop(session_id)
+            _turns.pop(key)
     files = dict(entry[2]) if entry else {}
     try:
         recorded = _from_current_turn(session_id, entry[1] if entry else None)

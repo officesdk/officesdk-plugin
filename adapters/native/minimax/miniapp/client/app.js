@@ -59,7 +59,8 @@ async function draftSelection(m){
   const ref=m.references?.[0];
   if(!ref || m.references.length!==1 || !ref.anchor || !m.instruction?.trim())return {ok:false,reason:'no-target'};
   const selection={file,kind:ref.kind,anchor:ref.anchor,original:ref.original,...(ref.cells && {cells:ref.cells})};
-  const text=(english?'Editing ':'正在编辑 ')+displayName+'\n'+m.instruction+'\n'+JSON.stringify(selection);
+  const ticket=await api('/view/'+view+'/selection',selection);
+  const text=(english?'Editing ':'正在编辑 ')+displayName+'\n'+m.instruction+'\n'+'selection_rewrite '+JSON.stringify({...selection,...ticket});
   const result=await window.mcode.miniapp.message.append(text);
   if(result?.isError || result===false)throw Error(english?'Could not add to chat.':'未能添加到对话。');
   return {ok:true,drafted:true};
@@ -128,7 +129,7 @@ el('newForm').onsubmit=async event=>{
     if(/\.pptx$/i.test(file)){
       const message=window.mcode?.miniapp?.message;
       if(!message?.append)throw Error('请回到 MiniMax 聊天，输入要创建的演示文件名。');
-      await message.append('请创建《'+file+'》'+(intent?'，用途为'+intent:'')+'。请在聊天中让我选择页数和风格。');
+      await message.append('请创建《'+file+'》'+(intent?'，用途为'+intent:'')+'。请在聊天中让我确认页数，按内容自由排版。');
       el('newDialog').close();
       return;
     }

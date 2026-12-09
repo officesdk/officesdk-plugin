@@ -47,13 +47,13 @@ test('Word uses the live editor for letterhead and explains native object limita
   assert.doesNotMatch(skill, /gongwen_docx|离线脚本方式/);
 });
 
-test('skill versions follow the plugin rule (shimo-pptx 0.0.15, shimo-docx 0.0.10) and the old names are gone from the shipped skills', () => {
-  const versions = { 'shimo-pptx': '0.0.15', 'shimo-docx': '0.0.10' };
+test('skill versions follow the plugin rule (shimo-pptx 1.0.0, shimo-docx 0.0.10) and the old names are gone from the shipped skills', () => {
+  const versions = { 'shimo-pptx': '1.0.0', 'shimo-docx': '0.0.10' };
   assert.deepEqual(Object.keys(versions).toSorted(), [...SKILL_NAMES].toSorted());
   for (const name of SKILL_NAMES) assert.match(readFileSync(join(ROOT, name, 'SKILL.md'), 'utf8'), new RegExp(`\\n {2}version: ${versions[name].replaceAll('.', '\\.')}\\n`), name);
   // Plan the whole deck before page content is available.
   const pptx = readFileSync(join(ROOT, 'shimo-pptx', 'SKILL.md'), 'utf8');
-  assert.match(pptx, /用户确认页数和风格后新建/);
+  assert.match(pptx, /普通新稿只确认页数/);
   assert.match(pptx, /completedSlideIds/);
   assert.match(pptx, /整批撤回/);
   assert.doesNotMatch(pptx, /一页一次调用|每页一次/);

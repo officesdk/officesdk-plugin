@@ -17,12 +17,15 @@ REQUEST
 ```
 
 编辑使用相同命令，将 JSON 换成 {"name":"office_edit","arguments":{"file":"实际文件","readToken":"最新读取结果中的令牌","ops":[...]}}。保存的 name 用 office_save，arguments 只含 file。这个客户端把操作交给已经在右侧打开的真实编辑器。收到暂未连接错误，等待打开就绪后再试。用户或宿主明确拒绝权限时停止。禁止探测端口、搜索配置或改写 Office 压缩包。无需让用户输入插件名或 @。
-新建 PPT 时保留当前聊天。立即调用 MiniMax 内置 ask_user，在聊天输入区弹出两步单选问卷。第一步问页数，按用户意图把建议页数排第一，再给两个不同的备选；自填时接受 1–30 的整数。第二步问风格，给通用演示、工作汇报、知识培训三个选项，把推荐项排第一。即使请求已有偏好也在问卷中呈现供用户确认。不要先打开编辑器、在右栏展示表单或要求用户额外回复“继续”。未提交、取消、跳过时都等候，不默认代选。
+新建 PPT 时调用 MiniMax 内置 ask_user，默认只确认页数，按内容自由排版。仅在用户明确要求使用或比较模板时才传 designMode=template 并确认模板。用户未提交、跳过或取消时停止，不打开编辑器。提交后用 prepare_office_file 的 create，传 file 和 chatAnswers.slideCount（1–30），模板模式另传 chatAnswers.style。把返回的 arguments 交给 miniapp。已有计划则用 office_file 的 confirm 传 planId 和实际答案。用 office_read 获取 slideId，再逐页 office_edit 写入。
 
-拿到用户提交的两个答案后，用 prepare_office_file 的 create，传 file 和 chatAnswers 的 slideCount、style。风格用 default（通用演示）、slide-002（工作汇报）或 slide-008（知识培训）。把返回的 arguments 交给 miniapp。prepare 工具不可见时，直接用宿主 miniapp 打开 /office?file=编码后的完整绝对路径&create=1&count=用户页数&style=用户选定的风格代码。已有 managed MCP 建稿计划也可传原 planId、两项实际选择给 office_file 的 confirm 并打开返回的 path。用 office_read 取得实际 slideId，逐页 office_edit，最后 office_save。按真实写入回执报告进度。宿主未提供 ask_user 时，说明聊天问卷不可用并停在计划阶段。
+选区消息中的 selection 是当前文件的一次性标识。调用 selection_rewrite，传入 file、selection 和替换文字 text 或等大的二维 values，核对 before 和 after 后再保存。
+
 交付成稿时，确认本轮新建或修改的原件已经 office_save 并返回 saved:true。在最终聊天回复正文把保存回执的 deliveryMarkup 原样单独放一次（正常换行，勿放入代码块、引号或行内代码）。MiniMax 会把它渲染成一张可点击的原件文件卡；只报文件名不会出卡。同一原件多次保存只交付最后一次回执。文件卡已提供入口，正文无需重复列出文件路径或链接。排除插图素材、临时文件、只读查看的参考文件。重开编辑可通过 miniapp 打开回执的 path。
 
 使用上面的 OfficeSDK 工具或随包客户端，并在 miniapp 打开的编辑器中完成编辑。用户请求打开原件时，直接使用上述公开 miniapp 路径。不要读取插件源码、引擎、配置或端口，也不要用终端、宿主自带的文稿生成器或直接改文件来代替失败的调用。不要删除已创建的文件。
 
 Word 新建时，intent 填产物类型，例如「工作周报」，也可以传 template 为 weekly-report。调用 office_read 取得 readToken 和段落编号，用 office_edit，例如 ops 为 [{"op":"setText","paragraph":0,"text":"星港小组工作周报"}]，同一批可改多个段落。不要只改标题。若用户要求在标题下面插图，先用 insertParagraph（after 为标题的数字索引，text 为空格）插入独立段，重新读取其序号，再把 addImage 指向新段。只插一次，保存后完成，无需改变输入图片尺寸。插图示例 [{"op":"addImage","paragraph":0,"path":"试航示意.png"}]。每批成功后重读令牌。生成完成调用 office_save，收到 saved:true 再报告已保存。
 Excel 写单元格示例 [{"op":"setValues","sheet":"Sheet1","range":"A1","values":[["项目"]]}]。PPT 逐页写入示例 [{"op":"addTextBox","slideId":"使用读取的实际ID","left":64,"top":70,"width":450,"height":60,"text":"本页标题"}]。
+
+Use [PPT Skill v1.0](../../styles/shimo-pptx/SKILL.md) for slide planning, pagination and advanced objects. Follow this client's confirmation and file delivery steps. If Python dependencies are unavailable, keep using the native editor for basic slides. Never overwrite the source when creating an advanced copy.

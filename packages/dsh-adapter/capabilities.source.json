@@ -6,6 +6,8 @@
   },
   "platforms": [
     { "name": "darwin-arm64", "status": "stable" },
+    { "name": "darwin-x64", "status": "test" },
+    { "name": "win32-arm64", "status": "test" },
     { "name": "win32-x64", "status": "test" }
   ],
   "common": [

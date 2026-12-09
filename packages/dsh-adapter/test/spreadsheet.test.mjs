@@ -129,7 +129,7 @@ test('client: a workbook read is summarised with formulas, an edit shows the spr
   assert.deepEqual(replies[1].result, { applied: 2 });
   // The sheet the card showed goes along, so a sheet switch while the card is open cannot move the write.
   assert.deepEqual(controller.calls.find(([name]) => name === 'apply')[1].ops.map(op => op.sheet), ['Sheet1', 'Sheet1']);
-  await bridge.serve('s1', { requestId: 'r3', kind: 'edit', path: 'a.xlsx', summary: 'x', ops: [{ op: 'setValues', range: 'ZZ1', values: [[1]] }] });
+  await bridge.serve('s1', { requestId: 'r3', kind: 'edit', path: 'a.xlsx', summary: 'x', ops: [{ op: 'setValues', range: 'XFE1', values: [[1]] }] });
   assert.deepEqual([replies[2].ok, replies[2].code], [false, 'invalid-edit']);
   await bridge.serve('s1', { requestId: 'r4', kind: 'undo', path: 'a.xlsx', editId: 'e' });
   assert.deepEqual([replies[3].ok, replies[3].code], [false, 'unsupported-operation']);

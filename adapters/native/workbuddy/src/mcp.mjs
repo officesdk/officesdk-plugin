@@ -8,13 +8,13 @@ import {handleMcp} from './mcp-api.mjs';
 const token=secret();
 function log(event){fs.appendFileSync(path.join(data,'transport.log'),new Date().toISOString()+' '+event+'\n',{mode:0o600})}
 async function rpc(tool,args){
-  const request=()=>fetch(origin+'/rpc',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({tool,args}),signal:AbortSignal.timeout(125000)});
+  const request=()=>fetch(origin+'/rpc',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({tool,args}),signal:AbortSignal.timeout(process.platform==='win32'?145000:125000)});
   let res;
   try{res=await request()}catch(error){
     if(error.cause?.code!=='ECONNREFUSED')throw error;
     {
     const logfd=fs.openSync(path.join(data,'service.log'),'a',0o600);
-    try{spawn(process.execPath,[path.join(project,'src/service.mjs')],{detached:true,stdio:['ignore',logfd,logfd]}).unref()}finally{fs.closeSync(logfd)}
+    try{spawn(process.execPath,[path.join(project,'src/service.mjs')],{windowsHide:true,detached:true,stdio:['ignore',logfd,logfd]}).unref()}finally{fs.closeSync(logfd)}
     }
     for(let n=0;n<50;n++){await delay(100);try{res=await request();break}catch(e){if(e.cause?.code!=='ECONNREFUSED')throw e}}
   }

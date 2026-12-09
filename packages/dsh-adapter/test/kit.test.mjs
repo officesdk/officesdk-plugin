@@ -131,11 +131,11 @@ test('Kit is found by this platform\'s executable name; without a Kit, opening s
   const wrong = await load(t, { kitProcess: null, environment: { host: win32, kitRoot: macKit, converter: undefined } });
   assert.equal(wrong.service.kitDocs, undefined);
   for (const mode of ['edit', 'view', 'preview']) await assert.rejects(wrong.service.open(wrong.scope, 'a.docx', 0, mode, signal()), unsupported('mismatch', /其他平台.*win32-x64/));
-  // No Kit at all, and a platform no Kit is built for (an Intel Mac): the same plain answer, never a generic unavailable.
+  // No Kit at all, and a platform no Kit is built for (Linux x64): the same plain answer, never a generic unavailable.
   const missing = await load(t, { kitProcess: null, environment: { host: win32, kitRoot: join(root, 'none'), converter: undefined } });
   await assert.rejects(missing.service.open(missing.scope, 'book.xlsx', 0, 'edit', signal()), unsupported('missing', /offline-kit-runtime\.exe/));
-  const intel = await load(t, { kitProcess: null, environment: { host: { platform: 'darwin', arch: 'x64' }, kitRoot: macKit, converter: undefined } });
-  await assert.rejects(intel.service.open(intel.scope, 'deck.pptx', 0, 'edit', signal()), unsupported('platform', /darwin-x64/));
+  const linux = await load(t, { kitProcess: null, environment: { host: { platform: 'linux', arch: 'x64' }, kitRoot: macKit, converter: undefined } });
+  await assert.rejects(linux.service.open(linux.scope, 'deck.pptx', 0, 'edit', signal()), unsupported('platform', /linux-x64/));
 });
 
 test('save, overwrite, download and close go to Kit with this view\'s real path; failures keep shared codes', async t => {

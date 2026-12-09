@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DECK_CHAT,deckChatDefinition,deckModels,deckStatus,registerDeckChat,turnActivity} from '../src/client/deck-chat.mjs';
+import {CSS} from '../src/client/styles.mjs';
 import {focusChatRows} from '../src/client/edit-surfaces.mjs';
 
 const path='演示.pptx', turn=1;
@@ -146,4 +147,31 @@ test('completion folds only intermediate replies and leaves the native deliverab
   assert.equal(tail().children.length,4, 'native result and the table-save receipt share one card');
   info.status='open';
   assert.equal(tail(),null);
+});
+
+test('Windows and macOS delivery cards use the same labelled focus action and closed/open folder',()=>{
+  const slots=new Map();
+  const ctx={inject:(_,install)=>install({slots:{inject:(_,f)=>f(),register:(def,render)=>slots.set(def.name,render)},uiConversation:{events:{register(){}}}})};
+  registerDeckChat(ctx,{useState:initial=>[initial,()=>{}],createElement:(type,props,...children)=>({type,props,children})},
+    ()=>({focus(){},toggleFullscreen(){},openResource(){}}));
+  for(const [lang,caption] of [['zh','专注模式'],['en','Focus mode']]){
+    let action;
+    const {children:[focus,folder]}=slots.get('deliverables.file.actions')({available:true,t:()=>lang,onAction:value=>{action=value}});
+    assert.equal(focus.props['aria-label'],caption);
+    assert.equal(focus.children[1].children[0],caption);
+    assert.equal(focus.children[1].props['aria-hidden'],true);
+    assert.equal(focus.children[0].props.viewBox,'1.8 1.8 16.4 16.4');
+    assert.deepEqual(folder.children[0].children.map(x=>x.props.className),['office-folder-closed','office-folder-open']);
+    folder.props.onClick();
+    assert.equal(action,'reveal');
+  }
+});
+
+test('delivery actions follow title size without a hover fill and center both text lines',()=>{
+  assert.match(CSS,/--action-size:var\(--office-card-title-size\)/);
+  assert.match(CSS,/\.office-card-focus svg\{[^}]*height:var\(--action-size\)/);
+  assert.match(CSS,/\.office-card-folder svg\{[^}]*height:var\(--action-size\)/);
+  assert.match(CSS,/\.office-focus-label\{[^}]*font:500 var\(--action-size\)/);
+  assert.match(CSS,/\[class\$="_fileName"\],.*office-card-name\{transform:translateY\(-\./);
+  assert.match(CSS,/\.office-card-folder\):is\(:hover,:focus-visible,:active\)\{background:transparent/);
 });

@@ -1,6 +1,5 @@
 import {toolbarHidden, setToolbarHidden} from './toolbar-settings.mjs';
 import {updateDeckProgress} from "./deck-progress.mjs";
-import { localUpdate } from './local-update.mjs';
 import { issueCard, cardPath } from './file-cards.mjs';
 import { initializeWordBytes, verifyCreatedWord, createWordWithReceipt, wordDelivery } from './initial-word.mjs';
 import { createHash as newFocusHash } from "node:crypto";
@@ -78,11 +77,11 @@ const ctx={
 const office=new Office(ctx,{},{
   localFileActions:true,dataRoot:data,writer,kitRoot:settings.kit,
   kitStaticRoots:{page:path.join(pkg,'resources/kit-page'),editor:path.join(pkg,'resources/editor'),fonts:path.join(pkg,'resources/host-fonts'),resources:settings.editor},
-  styleRoot:path.join(pkg,'skills/shimo-pptx/styles'),docTemplateRoot:path.join(pkg,'skills/shimo-docx/templates'),updater:{current:'1.0.5',status:async()=>({current:'1.0.5',latest:'1.0.5',available:false}),dispose(){}}
+  styleRoot:path.join(pkg,'skills/shimo-pptx/styles'),docTemplateRoot:path.join(pkg,'skills/shimo-docx/templates'),updater:{current:'1.0.6',status:async()=>({current:'1.0.6',latest:'1.0.6',available:false}),dispose(){}}
 });
 apply({shimoPreview:office,get:key => key==='userQuestions' ? {async ask({agent}) {
     const choices=agent.hermesChoices;
-    if (!choices) throw Error('Confirm the slide count and style in Hermes first.');
+    if (!choices) throw Error('Confirm the slide plan in Hermes first.');
     return {answers:Object.entries(choices).map(([id,custom]) => ({id,custom}))};
   }} : undefined,tools:{register:t=>tools.set(t.name,t)}});
 let origin, stopping=false, busy=0, touched=Date.now();
@@ -146,7 +145,7 @@ async function tool(session,name,args,signal,humanChoices,cwd){
   if (name === 'presentation_create') {
     const confirmed=item.confirmedDecks?.get(args.path);
     if (!confirmed || (args.slideCount != null && args.slideCount !== confirmed.slideCount) || (args.style != null && args.style !== confirmed.style)) {
-      throw Error('Confirm the slide count and style in Hermes before opening the presentation.');
+      throw Error('Confirm the slide plan in Hermes before opening the presentation.');
     }
   }
   if (typeof session === "string" && name !== 'presentation_plan') {
@@ -190,7 +189,7 @@ const server=http.createServer(async(req,res)=>{
     if(u.pathname.startsWith('/control/')){
       if(req.method!=='POST'||req.headers.authorization!=='Bearer '+auth||req.headers.origin)throw fail('Local backend authentication required');
       const b=await body(req);
-      if(u.pathname==='/control/health')return answer(res,{ok:true,package:pkg,version:'1.0.5'});
+      if(u.pathname==='/control/health')return answer(res,{ok:true,package:pkg,version:'1.0.6',catalogUpdatesOnly:true});
       if(u.pathname==='/control/stop'){answer(res,{ok:true});void stop();return;}
       if(u.pathname==='/control/bind')return answer(res,await bind(b));
       if(u.pathname==='/control/tool')return answer(res,await tool(b.session,b.name,b.args??{},AbortSignal.timeout(180000),b.humanChoices,b.cwd));
@@ -225,15 +224,6 @@ const server=http.createServer(async(req,res)=>{
       const { seen } = await body(req);
       return answer(res,await wordDelivery(path.dirname(settings.workspace), scope.sessionId).pending(seen));
     }
-      if ((route==='local-update' || route==='local-update/archive') && req.method==='GET') {
-        const candidate=await localUpdate(path.dirname(settings.workspace),'1.0.5');
-        if(route==='local-update'){if(candidate)await candidate.fd.close();return answer(res,{version:candidate?.version || null});}
-        if(!candidate)return answer(res,{error:'No newer local package'},404);
-        res.setHeader('Content-Type','application/zip');
-        res.setHeader('Content-Disposition','attachment; filename="'+candidate.name+'"');
-        const bytes=candidate.fd.createReadStream({start:0,autoClose:true});
-        res.once('close',()=>bytes.destroy());bytes.once('error',()=>res.destroy());bytes.pipe(res);return;
-      }
       if(route==='open-card' && req.method==='POST') {
         const {id}=await body(req);
         const file=await cardPath(path.dirname(settings.workspace),scope.sessionId,id);
@@ -323,9 +313,8 @@ const server=http.createServer(async(req,res)=>{
       if(route==='rpc'&&req.method==='POST'){
         const {name,args={}}=await body(req);
         if(!Object.hasOwn(methods,name)||args.workspaceFileScopeId!==scope.sessionId)throw fail('Unknown method or conversation.');
-        if(name==='skillsCheckUpdates')throw fail('本地包通过离线安装器更新。','unsupported-operation');
-        if(name==='updatePlugin')throw fail('Install the next Hermes local package with install.command.','unsupported-operation');
-        if(name==='updateStatus')return answer(res,{ok:true,value:{current:'1.0.5',latest:'1.0.5',canUpdate:false}});
+        if(name==='skillsCheckUpdates' || name==='updatePlugin')throw fail('Use the Hermes plugin manager to update OfficeSDK.','unsupported-operation');
+        if(name==='updateStatus')return answer(res,{ok:true,value:{current:'1.0.6',latest:'1.0.6',canUpdate:false}});
         const abort=new AbortController();res.on('close',()=>abort.abort());
         if(name==='agentNext')item.panelPollAt=Date.now();
         const value=await office[name](scope,...methods[name].map(k=>args[k]),abort.signal);
@@ -349,4 +338,3 @@ await writeFile(descriptor+'.'+process.pid,JSON.stringify({pid:process.pid,origi
 await rename(descriptor+'.'+process.pid,descriptor);
 setInterval(()=>{if(!busy && Date.now()-touched>180000)void stop();},30000).unref();
 process.on('SIGTERM',stop);process.on('SIGINT',stop);
-

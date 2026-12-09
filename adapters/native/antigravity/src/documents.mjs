@@ -53,11 +53,12 @@ export async function mount(s,{data,plugin,origin,blob,writable=true,count,style
       }
       if(ext==='.xlsx')creationArea='sheet';
       if(ext==='.pptx'){
+        if(s.designMode!=='template')style='default';
         if(!Number.isInteger(count)||count<1||count>30||!styles.includes(style))throw Error('请先确认页数和风格');
         if(style==='slide-000'&&count!==1)throw Error('空白演示原版为一页，请调整页数或选择通用演示');
         const guide=JSON.parse(await fs.readFile(path.join(plugin,'templates',style+'.json')));
         template=guide.flexible&&guide.fixedCount===count?style+'-'+count+'.pptx':style+'.pptx';
-        s.styleGuide={style:guide.style,palette:guide.palette,fonts:guide.fonts};
+        s.styleGuide=s.designMode!=='template'?{designMode:'content',layout:'blank'}:{style:guide.style,palette:guide.palette,fonts:guide.fonts};
       }
       await fs.copyFile(path.join(plugin,'templates',template),file,constants.COPYFILE_EXCL);s.created=true;
       s.generating=true;
@@ -68,7 +69,7 @@ export async function mount(s,{data,plugin,origin,blob,writable=true,count,style
     if(req.path!==file||await fs.realpath(file)!==file||!(await fs.lstat(file)).isFile())throw Error('原件路径已变化');
   };
   const {kit:kitDir,editor:editorDir}=JSON.parse(await fs.readFile(path.join(os.homedir(),'.officesdk','antigravity','settings.json'),'utf8'));
-  const kit=new KitProcess({binary:path.join(kitDir,'offline-kit-runtime'),work:path.join(data,'drafts',hash(file))});
+  const kit=new KitProcess({binary:path.join(kitDir,process.platform === 'win32' ? 'offline-kit-runtime.exe' : 'offline-kit-runtime'),work:path.join(data,'drafts',hash(file))});
   const docs=new KitDocuments({kit,exportRoot:path.join(data,'exports'),authorize:verify,
     stat:async()=>{const st=await fs.stat(file);return {absolutePath:file,version:[st.dev,st.ino,st.size,st.mtimeMs,st.ctimeMs].join(':')}},
     writeAccess:async()=>writable?'allowed':'denied'});
@@ -81,7 +82,7 @@ export async function mount(s,{data,plugin,origin,blob,writable=true,count,style
     if(s.generating&&s.wordMode&&!s.mounted)params.set('generation',s.wordMode);
     if(s.generating&&s.plan){
       params.set('generation','ppt-template');
-      params.set('slidePlan',JSON.stringify({slideCount:s.plan.count}));
+      params.set('slidePlan',JSON.stringify({slideCount:s.plan.count,...(s.designMode!=='template'&&{slideLayouts:Array(s.plan.count).fill('blank')})}));
       params.set('slideProgress',JSON.stringify({done:[...s.plan.done]}));
     }
     const handler=createKitHttpHandler({documents:docs,admit:()=>({peer}),allowedOrigin:o=>o===origin,prefix:s.prefix,

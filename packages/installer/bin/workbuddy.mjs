@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
+import {resourceFile} from './desktop.mjs';
 import os from 'node:os';
+import {terminal, verification, english} from './guidance.mjs';
 import path from 'node:path';
 import net from 'node:net';
 import {createHmac, randomBytes} from 'node:crypto';
@@ -32,24 +34,81 @@ async function closePreviousService(port) {
 function stateDirectory() {
   return process.env.OFFICESDK_WORKBUDDY_DATA || path.join(os.homedir(),'.officesdk/workbuddy/state');
 }
-export async function checkChatInstall(target, version) {
+export function matchesWorkBuddyTransport(installed, source, target, platform=process.platform) {
+  if (!installed || !source) return false;
+  if (platform !== 'win32') return installed.type==='http' && source.type==='http' &&
+    typeof source.url==='string' && source.url===installed.url;
+  const entry=path.win32.join(target,relativePlugin,'src/mcp.mjs');
+  return installed.type==='stdio' && source.type==='stdio' && typeof source.command==='string' && path.win32.isAbsolute(source.command) &&
+    installed.command===source.command && [source,installed].every(server =>
+      Array.isArray(server.args) && server.args.length===1 && server.args[0]===entry);
+}
+async function registeredEntry(profile,target,version) {
+  const read=async file=>JSON.parse(await fs.readFile(file,'utf8').catch(error=>{if(error.code==='ENOENT')return '{}';throw error;}));
+  const [registry,preferences,markets]=await Promise.all(['plugins/installed_plugins.json','settings.json','plugins/known_marketplaces.json']
+    .map(file=>read(path.join(profile,file))));
+  const local=markets[market];
+  if(!local || (local.source?.path!==target && local.installLocation!==target))return false;
+  const record=registry.plugins?.[plugin]?.find(row=>row.scope==='user' && row.version===version);
+  if(!record?.installPath || preferences.enabledPlugins?.[plugin]!==true)return false;
+  const [manifest,source]=await Promise.all([record.installPath,path.join(target,relativePlugin)]
+    .map(dir=>read(path.join(dir,'.workbuddy-plugin/plugin.json'))));
+  if(manifest.name!==market || source.name!==market || manifest.version!==version || source.version!==version ||
+     !matchesWorkBuddyTransport(manifest.mcpServers?.office,source.mcpServers?.office,target))return false;
+  if(process.platform==='win32'){
+    const {command,args}=manifest.mcpServers.office;
+    if(!await Promise.all([command,args[0]].map(file=>fs.stat(file).then(s=>s.isFile(),()=>false))).then(ok=>ok.every(Boolean)))return false;
+  }
+  return true;
+}
+// WorkBuddy can provide npm only to its own chat. Keep the temporary PATH change
+// inside the command the user chooses to run in a separate PowerShell window.
+export function windowsInstallCommand(node, version, assetDir) {
+  const quote=s=>"'"+s.replaceAll("'","''")+"'";
+  const dir=path.win32.dirname(node);
+  if((assetDir && /[\r\n]/.test(assetDir))||!path.win32.isAbsolute(node)||/[;\r\n]/.test(dir)||!/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version))return;
+  // WorkBuddy can insert whitespace into long terminal output. Emit each
+  // directory once and use the same literal for PATH and the executable.
+  if(assetDir && !path.win32.isAbsolute(assetDir))return;
+  const assets=assetDir ? '$assets='+quote(assetDir)+'; ' : '';
+  const args=assetDir ? '--package="$assets\\officesdk-officesdk-plugin-'+version+'.tgz" officesdk-plugin --asset-dir $assets' :
+    '@officesdk/officesdk-plugin@'+version;
+  return '& { $nodeDir='+quote(dir)+'; '+assets+"$oldPath=$env:Path; try { $env:Path=$nodeDir+';'+$oldPath; "+
+    '& "$nodeDir\\npx.cmd" --yes '+args+' --host workbuddy } finally { $env:Path=$oldPath } }';
+}
+export function workBuddyRegistered(version) {
+  return registeredEntry(process.env.WORKBUDDY_CONFIG_DIR || path.join(os.homedir(),'.workbuddy'),
+    path.join(os.homedir(),'.officesdk/workbuddy/marketplace'),version);
+}
+export async function checkChatInstall(target, version, localAssets=false) {
   if (!/^(1|true)$/i.test(process.env.CODEBUDDY_DISABLE_PLUGIN_INSTALLS || '')) return false;
   const profile=process.env.WORKBUDDY_CONFIG_DIR || path.join(os.homedir(),'.workbuddy');
-  const read=async file=>JSON.parse(await fs.readFile(file,'utf8').catch(error=>{if(error.code==='ENOENT')return '{}';throw error;}));
-  const registry=await read(path.join(profile,'plugins/installed_plugins.json'));
-  const preferences=await read(path.join(profile,'settings.json'));
-  const record=registry.plugins?.[plugin]?.find(row=>row.scope==='user' && row.version===version);
-  if(record?.installPath && preferences.enabledPlugins?.[plugin]===true){
-    const manifest=await read(path.join(record.installPath,'.workbuddy-plugin/plugin.json'));
-    const source=await read(path.join(target,relativePlugin,'.workbuddy-plugin/plugin.json'));
-    if(manifest.name===market && manifest.version===version && source.version===version &&
-       manifest.mcpServers?.office?.type==='http' && source.mcpServers?.office?.url===manifest.mcpServers.office.url){
-      await run(process.execPath,[path.join(target,relativePlugin,'src/ensure-service.mjs')],{timeout:10000});
-      console.log('OfficeSDK '+version+' is already enabled in WorkBuddy and the editor is ready. Open a new chat to load its tools.');
-      return true;
-    }
+  if(await registeredEntry(profile,target,version)){
+    await run(process.execPath,[path.join(target,relativePlugin,'src/ensure-service.mjs')],{timeout:15000});
+    console.log('WorkBuddy already lists OfficeSDK '+version+' as enabled. No new installation was performed. Open a new chat to verify the OfficeSDK editor. 检测到已有登记，本次未重新安装。请在新对话中核对右侧 OfficeSDK 编辑器。');
+    return true;
   }
-  throw Error('WorkBuddy has disabled plugin installation in this chat. Run npx --yes @officesdk/officesdk-plugin@'+version+' --host workbuddy in your desktop terminal, then reopen WorkBuddy. 当前对话限制安装插件，请在系统终端执行上述命令，然后重新打开 WorkBuddy。');
+  const copy=english?'Paste the following line and press Enter.':'复制下一行，粘贴并按回车。';
+  let next=localAssets ? (english?'Run the same local installer.':'运行同一份本地安装包。') :
+    copy+'\n'+(process.platform==='win32'?'npx.cmd':'npx')+' --yes @officesdk/officesdk-plugin@'+version+' --host workbuddy';
+  if(process.platform!=='win32' && typeof localAssets==='string'){
+    const dir=path.resolve(localAssets), file=path.join(dir,'officesdk-officesdk-plugin-'+version+'.tgz');
+    const quote=value=>"'"+value.replaceAll("'","'\\''")+"'";
+    if(!/[\r\n]/.test(dir) && await fs.stat(file).then(s=>s.isFile(),()=>false))
+      next=copy+'\nnpx --yes --package='+quote(file)+' officesdk-plugin --asset-dir '+quote(dir)+' --host workbuddy';
+  }
+  if(process.platform==='win32'){
+    const dir=typeof localAssets==='string'?path.resolve(localAssets):undefined;
+    const exists=async file=>fs.stat(file).then(s=>s.isFile(),()=>false);
+    const havePackage=!localAssets || (dir && await exists(path.join(dir,'officesdk-officesdk-plugin-'+version+'.tgz')));
+    const command=havePackage && await exists(path.join(path.dirname(process.execPath),'npx.cmd')) &&
+      windowsInstallCommand(process.execPath,version,dir);
+    if(command)next=copy+'\n'+command;
+  }
+  throw Error('OfficeSDK '+version+' was not installed. WorkBuddy has disabled plugin installation in this chat. 当前对话禁止安装插件，本次未安装。\n1. '+terminal(english)+' '+next+
+    '\n2. '+(english?'Wait for registration before reopening WorkBuddy. If blocked by organization policy, ask your administrator.':
+    '看到「已完成插件登记」后，保存工作并完全退出再重开 WorkBuddy。如组织策略仍禁止安装，请联系管理员。')+
+    '\n3. '+verification(english));
 }
 export async function prepareMarket(staging,target,settings,version) {
   // Let the host launch its own transport. The service is local to the user's
@@ -70,14 +129,37 @@ export async function prepareMarket(staging,target,settings,version) {
   const keyPath=path.join(state,'connector.key');
   try {await fs.writeFile(keyPath,randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});}
   catch(error){if(error.code!=='EEXIST')throw error;}
-  const key=await fs.readFile(keyPath,'utf8');
-  const header=createHmac('sha256',key).update('workbuddy-mcp-http-v1').digest('hex');
-  entry.mcpServers.office={type:'http',url:'http://127.0.0.1:'+settings.port+'/mcp',headers:{Authorization:'Bearer '+header},defer_loading:false};
+  // WorkBuddy catalogs panel tools before SessionStart. A stopped HTTP service
+  // would otherwise leave a new Windows session with no editor or file card.
+  if (process.platform === 'win32') {
+    entry.mcpServers.office = {type:'stdio',command:process.execPath,
+      args:[path.join(target,relativePlugin,'src/mcp.mjs')],defer_loading:false};
+  } else {
+    const key=await fs.readFile(keyPath,'utf8');
+    const header=createHmac('sha256',key).update('workbuddy-mcp-http-v1').digest('hex');
+    entry.mcpServers.office={type:'http',url:'http://127.0.0.1:'+settings.port+'/mcp',headers:{Authorization:'Bearer '+header},defer_loading:false};
+  }
   // Persist the Node executable selected by the installer; GUI sessions need not inherit PATH.
   const hooksFile=path.join(staging,'hooks/hooks.json');
   const hooks=JSON.parse(await fs.readFile(hooksFile,'utf8'));
   const shellQuote=value=>"'"+value.replaceAll("'","'\\''")+"'";
   const start={type:'command',command:shellQuote(process.execPath)+' '+shellQuote(path.join(target,relativePlugin,'src/ensure-service.mjs')),timeout:10};
+  if (process.platform === 'win32') {
+    const python = resourceFile('WorkBuddy','vendor/python/python.exe');
+    if (python) settings.python = python;
+    else delete settings.python;
+    // Session hooks run in a shell, so encode literal paths for PowerShell instead of interpolating them into cmd.
+    const literal = value => "'" + value.replaceAll("'","''") + "'";
+    const command = script => 'powershell.exe -NoProfile -NonInteractive -EncodedCommand '+Buffer.from(script,'utf16le').toString('base64');
+    const node = literal(process.execPath);
+    const startup = literal('"'+path.join(target,relativePlugin,'src/ensure-service.mjs')+'"');
+    // A detached editor must not retain the host's hook pipes. Wait only for the startup probe.
+    start.command = command("$ErrorActionPreference='Stop'; $p=Start-Process -FilePath "+node+
+      " -ArgumentList "+startup+" -WindowStyle Hidden -PassThru; $p.WaitForExit(); exit $p.ExitCode");
+    const context = literal(path.join(target,relativePlugin,'hooks/office-context.mjs'));
+    hooks.hooks.UserPromptSubmit[0].hooks[0].command = command(
+      '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); & '+node+' '+context+'; exit $LASTEXITCODE');
+  }
   hooks.hooks.SessionStart=[{hooks:[start]}];
   await fs.writeFile(hooksFile,JSON.stringify(hooks,null,2)+'\n');
   await fs.writeFile(path.join(staging,'.workbuddy-plugin/plugin.json'),JSON.stringify(entry,null,2)+'\n');
@@ -92,10 +174,7 @@ export async function prepareMarket(staging,target,settings,version) {
 export async function marketManager(target) {
   const home=os.homedir();
   const profile=process.env.WORKBUDDY_CONFIG_DIR || path.join(home,'.workbuddy');
-  const cli='Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs';
-  const candidates=[path.join(home,'Applications/WorkBuddy.app',cli),path.join('/Applications/WorkBuddy.app',cli)];
-  let entry;
-  for(const option of candidates)if(await fs.access(option).then(()=>true,()=>false)){entry=option;break;}
+  const entry=resourceFile('WorkBuddy','app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs');
   if(!entry)throw Error('WorkBuddy is required to register the native plugin');
   async function manage(...args) {
     const {stdout}=await run(process.execPath,[entry,'plugin',...args],{cwd:path.dirname(target),timeout:65000,maxBuffer:4*1024*1024,
@@ -132,7 +211,8 @@ export async function marketManager(target) {
         rows=await list();
       }
       if(!isActive(rows))throw Error('WorkBuddy loaded the OfficeSDK local source but did not confirm version '+version+' as enabled for this user.');
-      await run(process.execPath,[path.join(target,relativePlugin,'src/ensure-service.mjs')],{timeout:10000});
+      if(!await registeredEntry(profile,target,version))throw Error('WorkBuddy registration does not match the OfficeSDK tool entry. Check the plugin source, runtime and enabled version.');
+      await run(process.execPath,[path.join(target,relativePlugin,'src/ensure-service.mjs')],{timeout:15000});
       if(legacy){await manage('disable',legacy.id,'--scope','user');disabled=true;}
     },
     async rollback() {

@@ -1,6 +1,4 @@
-import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
-const run=promisify(execFile);
+import {runPython} from './python.mjs';
 // The first cell can be a large title. Use the workbook's built-in Normal style.
 export async function workbookFontPoints(file) {
   if(!/\.xlsx$/i.test(file??''))return;
@@ -16,7 +14,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     fonts=root.findall('{*}fonts/{*}font')
     print(fonts[int(xf.get('fontId','0'))].find('{*}sz').get('val'))`;
   try{
-    const {stdout}=await run('python3',['-c',script,file],{timeout:3000,maxBuffer:16384});
+    const {stdout}=await runPython(['-c',script,file],{timeout:3000,maxBuffer:16384});
     const points=Number(stdout);if(points>0&&points<=409)return points;
   }catch{/* The editor's selected font is the fallback for files without a Normal style. */}
 }

@@ -1,7 +1,7 @@
 {
   "name": "officesdk-plugin-grok",
   "displayName": "OfficeSDK",
-  "description": "Live Word, Excel and PowerPoint editing in Grok Build on Apple Silicon.",
+  "description": "Live Word, Excel and PowerPoint editing in Grok Build.",
   "version": "0.1.0",
   "publisher": "officesdk",
   "license": "SEE LICENSE IN LICENSE",

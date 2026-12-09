@@ -22,20 +22,45 @@ export const SHEET_LABELS = {
   en: { editing: 'AI editing', step: (n, total) => `AI is editing step ${n} of ${total}`, marks: { add: 'Agent · Writing', edit: 'Agent · Editing', delete: 'Agent · Deleting' } },
 };
 
+// The Sheet SDK can exclude formula-only cells from getUsedRange after reopening.
+// Probe the visible data band with a bounded read. Only extend to real content,
+// never to a blank formatted grid. A full-width read must not displace known rows.
+function workbookBounds(worksheet, maxCells) {
+  const used = worksheet.getUsedRange?.();
+  const hasUsed = used?.rowCount > 0 && used?.columnCount > 0;
+  const row = hasUsed ? used.row : 0, column = hasUsed ? used.column : 0;
+  let rows = hasUsed ? used.rowCount : 0, columns = hasUsed ? used.columnCount : 0;
+  const width = Math.min(maxCells, worksheet.columnCount - column);
+  if (!(width > columns) || !worksheet.getRange) return used;
+  const height = Math.min(worksheet.rowCount - row, Math.floor(maxCells / width));
+  if (!(height > 0)) return used;
+  const start = columns;
+  const data = plain(worksheet.getRange({type:'cells', row, column:column+start,
+    rowCount:height, columnCount:width-start}).getData()) ?? [];
+  for (const [r, line] of data.entries()) for (const [c, cell] of (line ?? []).entries()) {
+    if (!cell?.formula && !cell?.text && cell?.value?.value == null) continue;
+    columns = Math.max(columns, start+c+1);
+    rows = Math.max(rows, r+1);
+  }
+  return columns > start ? worksheet.getRange({type:'cells', row, column, rowCount:rows, columnCount:columns}) : used;
+}
+
 /**
  * Workbook as the page reads it: worksheets with size and the used range's cells (shown text and formula). Big sheets
  * are read only up to `maxCells` per sheet (whole rows from the top): every read crosses postMessage.
  */
 export function inspectWorkbook(sheetApi, { maxCells = XLSX_LIMITS.maxReadCells } = {}) {
   const sheets = Array.from(sheetApi.workbook.getWorksheets() ?? [], worksheet => {
-    const used = worksheet.getUsedRange?.();
+    const used = workbookBounds(worksheet, maxCells);
     let cells;
     if (used && used.rowCount > 0 && used.columnCount > 0) {
       const usedRange = { row: used.row, column: used.column, rowCount: used.rowCount, columnCount: used.columnCount };
-      const rows = Math.max(1, Math.min(used.rowCount, Math.floor(maxCells / used.columnCount)));
-      const read = rows < used.rowCount ? worksheet.getRange({ type: 'cells', ...usedRange, rowCount: rows }) : used;
+      const columns = Math.min(maxCells, used.columnCount);
+      const rows = Math.min(used.rowCount, Math.floor(maxCells / columns));
+      const clipped = rows < used.rowCount || columns < used.columnCount;
+      const read = clipped ? worksheet.getRange({ type: 'cells', ...usedRange, rowCount: rows, columnCount: columns }) : used;
       const data = plain(read.getData()) ?? [];
-      cells = { range: { ...usedRange, rowCount: rows }, ...(rows < used.rowCount && { used: usedRange }),
+      cells = { range: { ...usedRange, rowCount: rows, columnCount: columns }, ...(clipped && { used: usedRange }),
         rows: data.map(row => (row ?? []).map(cell => ({ text: String(cell?.text ?? (cell?.value && typeof cell.value === 'object' ? cell.value.value ?? '' : '')), ...(cell?.formula && { formula: String(cell.formula) }) }))) };
     }
     return { id: String(worksheet.id), name: String(worksheet.name), active: worksheet.isActive === true, rowCount: Number(worksheet.rowCount), columnCount: Number(worksheet.columnCount), ...(cells && { cells }) };
@@ -100,6 +125,15 @@ async function writeGenerationValues(sheet, step, {signal, select, finish, wait,
   } finally { bands.forEach((_,i)=>finish(i)); }
 }
 
+// The SDK inserts to the right of an existing anchor. Passing the first missing index can lock the editor.
+function ensureColumnCount(sheet, required) {
+  const current = sheet.columnCount;
+  if (required - current > XLSX_LIMITS.maxInsert) throw agentError('invalid-edit', `Append at most ${XLSX_LIMITS.maxInsert} new columns per operation.`);
+  if (required <= current) return false;
+  sheet.addColumns(current - 1, required - current, 'right');
+  return true;
+}
+
 /**
  * Runs validated steps one at a time; `onStep(number, range?, worksheet?, tone)` draws where it acts. With `rowByRow`,
  * values go in a row at a time, or a cell at a time when the range has at most `cellByCell` cells (spec 261109 §4B).
@@ -118,6 +152,12 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
   const stopped = () => { if (signal?.aborted) throw agentError('cancelled', 'Stopped by the user.'); };
   for (const [number, step] of steps.entries()) {
     stopped();
+    if (['setValues', 'setFormula', 'formatRange', 'setColumnWidth'].includes(step.op)) {
+      const sheet = worksheet(step.sheet);
+      await show(sheet);
+      const end = step.range ? step.range.column + step.range.columnCount : step.column + step.count;
+      if (ensureColumnCount(sheet, end)) track.partial = number;
+    }
     // v1.1: the step's range is selected (the agent's gesture) before anything is written into it.
     if (creationTracks && step.op === 'setValues') {
       const sheet=worksheet(step.sheet);
@@ -227,7 +267,13 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
       case 'activateSheet': await book().setActiveWorksheet(worksheet(step.sheet).id); break;
       case 'insertRows': { const sheet = worksheet(step.sheet); await show(sheet); sheet.addRows(step.row, step.count); break; }
       case 'deleteRows': { const sheet = worksheet(step.sheet); await show(sheet); sheet.deleteRows(step.row, step.count); tone = 'delete'; break; }
-      case 'insertColumns': { const sheet = worksheet(step.sheet); await show(sheet); sheet.addColumns(step.column, step.count); break; }
+      case 'insertColumns': {
+        const sheet = worksheet(step.sheet);
+        await show(sheet);
+        if (step.column === sheet.columnCount) ensureColumnCount(sheet, sheet.columnCount + step.count);
+        else sheet.addColumns(step.column, step.count, 'left');
+        break;
+      }
       case 'deleteColumns': { const sheet = worksheet(step.sheet); await show(sheet); sheet.deleteColumns(step.column, step.count); tone = 'delete'; break; }
       case 'setColumnWidth': {
         const sheet = worksheet(step.sheet);
@@ -250,6 +296,7 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
         break;
       }
     }
+    track.partial = undefined;
     track.done = number + 1;
     if (!local && target) { try { target.select(); } catch {} }
     onStep(number, target, tone);
@@ -291,6 +338,9 @@ export function createKitSheetAgent({ editor, document, animate = () => true, lo
       const sheets = Array.from(api().workbook.getWorksheets());
       const sheet = sheets.find(item => item.isActive) ?? sheets[0];
       const planned = parseRange(area);
+      if (planned && planned.column + planned.columnCount <= Math.min(XLSX_LIMITS.maxColumns, sheet.columnCount + XLSX_LIMITS.maxInsert)) {
+        ensureColumnCount(sheet, planned.column + planned.columnCount);
+      }
       const first = sheet.getRange({type:'cells',row:0,column:0,rowCount:1,columnCount:1});
       const target = planned && sheet.getRange({type:'cells',...planned});
       return creation.start(()=>{

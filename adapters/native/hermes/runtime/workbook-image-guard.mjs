@@ -14,7 +14,7 @@ async function fingerprint(file){
 export async function checkedWorkbookExport(source,target,save) {
   if(typeof source!=="string"||path.extname(source).toLowerCase()!==".xlsx")return save(target);
   try {
-    await execute("/usr/bin/python3",[processor,"check",source],{timeout:15000});
+    await execute(process.platform==='win32' ? (process.env.OFFICESDK_PYTHON || 'python.exe') : '/usr/bin/python3',[processor,"check",source],{timeout:15000});
     return save(target);
   } catch(e) {
     if(e.code!==2)throw Error("无法核验工作簿图片，未写入目标。");
@@ -26,7 +26,7 @@ export async function checkedWorkbookExport(source,target,save) {
     const staged=path.join(dir,path.basename(target));
     const result=await save(staged);
     if(result?.ok===false||result?.success===false||result?.error)throw Error("编辑引擎未能导出工作簿。");
-    await execute("/usr/bin/python3",[processor,"merge",source,staged],{timeout:60000});
+    await execute(process.platform==='win32' ? (process.env.OFFICESDK_PYTHON || 'python.exe') : '/usr/bin/python3',[processor,"merge",source,staged],{timeout:60000});
     if(await fingerprint(source)!==original||await fingerprint(target)!==before)throw Error("磁盘文件已变化，保存已中止。");
     if(before)await fs.chmod(staged,(await fs.stat(target)).mode&0o777);
     if(before)await fs.rename(staged,target);else await fs.link(staged,target);

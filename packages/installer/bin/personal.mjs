@@ -14,6 +14,19 @@ const readJson=async f=>JSON.parse(await fs.readFile(f,'utf8'));
 const load=async relative=>import(pathToFileURL(path.join(installer,relative)));
 export async function preparePersonalImports({assets,destination,hosts}) {
   if(hosts?.length !== 1 || !['kimi','qwen','doubao'].includes(hosts[0]))throw Error('Select a supported personal host');
+  // Verify the interpreter before downloading the renderer. Desktop sessions can have a different PATH.
+  const windows = process.platform === 'win32';
+  const candidates = windows ? [['python.exe'],['python3.exe'],['py.exe','-3']] : [['python3']];
+  let python, launcher;
+  for(const [program,...prefix] of candidates){
+    try{
+      const result = execFileSync(program,[...prefix,'-X','utf8','-IBc',
+        'import os, sys, zipfile; __import__("msvcrt" if os.name=="nt" else "fcntl"); print(os.path.abspath(sys.executable)); sys.exit(sys.version_info < (3, 8))',
+      ],{encoding:'utf8',windowsHide:true,timeout:10000,stdio:['ignore','pipe','pipe']}).trim();
+      if(path.isAbsolute(result)){python=result;launcher=program;break;}
+    }catch{/* Try the next installed Python launcher. */}
+  }
+  if(!python)throw Error('OfficeSDK for '+hosts[0]+' requires Python 3.8 or later. 安装后请在同一终端运行 '+(windows?'py -3':'python3')+' --version，再重新执行安装命令。');
   const {version}=await readJson(path.join(installer,'package.json'));
   const route=(await readJson(path.join(installer,'routes.json'))).hermes;
   const {assetBytes,prepareEngine}=await load('bin/file-host.mjs');
@@ -59,12 +72,28 @@ export async function preparePersonalImports({assets,destination,hosts}) {
     await fs.mkdir(path.join(profile,'file-zoom'),{recursive:true,mode:0o700});
     for(const shared of ['settings.json','file-zoom']){
       const target=path.join('..','..',shared),link=path.join(service,shared);
+      if(windows && shared==='settings.json'){
+        // A regular file does not require Developer Mode or a privileged file symlink.
+        const copy=path.join(temp,'service.json');
+        await fs.copyFile(settings,copy);
+        await fs.rename(copy,link);
+        continue;
+      }
+      if(windows){
+        const folder=path.join(profile,shared);
+        try{await fs.symlink(folder,link,'junction');}
+        catch(error){
+          if(error.code!=='EEXIST'||!(await fs.lstat(link)).isSymbolicLink()||
+            await fs.realpath(link)!==await fs.realpath(folder))throw error;
+        }
+        continue;
+      }
       try{await fs.symlink(target,link);}
       catch(error){if(error.code!=='EEXIST'||await fs.readlink(link)!==target)throw error;}
     }
     destination??=path.join(base,'imports',version+'-'+runtimeId.slice(0,16),hosts.join('-'));
     await fs.mkdir(destination,{recursive:true,mode:0o700});
-    execFileSync('python3',[path.join(source,'build-imports.py'),destination,relative,version,path.join(runtime,'editor/LICENSE'),'--hosts',...hosts],{stdio:'inherit'});
+    execFileSync(python,['-X','utf8','-IB',path.join(source,'build-imports.py'),destination,relative,version,path.join(runtime,'editor/LICENSE'),'--hosts',...hosts],{stdio:'inherit',env:{...process.env,OFFICESDK_PY_LAUNCHER:launcher}});
     return {version,runtime:relative,rendererSHA256:route.sha256,prepared:hosts,destination,status:'awaiting-native-import'};
   }finally{try{await fs.rm(temp,{recursive:true,force:true});}finally{await lock.release();}}
 }

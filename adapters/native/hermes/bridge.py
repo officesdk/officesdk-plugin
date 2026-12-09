@@ -1,5 +1,4 @@
 """One local Node/Kit service per installed Hermes profile, shared across Python workers."""
-import fcntl
 import importlib.util
 import json
 import os
@@ -40,15 +39,27 @@ def existing():
 
 def ensure():
     if not (guard.ordinary_plugin_enabled() or guard.guarded()):
+        if os.name == "nt":
+            raise RuntimeError("本机编辑器需要允许本机回环、禁止外网的隔离进程。请由管理员在客户端配置此运行环境后重开客户端。")
         raise RuntimeError("请使用隔离启动入口 launch-local.command。")
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (DATA / "startup.lock").open("a+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
         desc = existing()
         if desc:
             return desc
-        settings = json.loads((DATA / "settings.json").read_text())
+        settings = json.loads((DATA / "settings.json").read_text(encoding="utf-8"))
         env = {k: os.environ[k] for k in ("HOME","PATH","LANG","TMPDIR") if k in os.environ}
+        if os.name == "nt":
+            import sys
+            env.update({key:os.environ[key] for key in ("SystemRoot","USERPROFILE","TEMP","TMP","LOCALAPPDATA") if key in os.environ})
+            env["OFFICESDK_PYTHON"] = sys.executable
         env["OFFICESDK_DATA"] = str(DATA)
         with (DATA / "service.log").open("ab") as log:
             child = subprocess.Popen((["/usr/bin/sandbox-exec", "-f", str(Path(__file__).resolve().parent / "runtime" / "local-office.sb")] + list([settings["node"], str(ROOT / "runtime/server.mjs")]) if guard.ordinary_plugin_enabled() else [settings["node"], str(ROOT / "runtime/server.mjs")]), cwd=ROOT,

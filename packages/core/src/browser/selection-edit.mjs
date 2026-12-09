@@ -1,7 +1,7 @@
 import { rebaseChangeText, sameChangeAnchor } from './change-history.mjs';
 import {chatTarget, needsSuiteTools} from '../agent/chat-edit-target.mjs';
 import { selectionHighlightBounds } from './writer-selection-highlight.mjs';
-import { SELECTION_LIMITS, cpLength, planDocRevert, selectedText, planDocRewrite, planSheetRevert, planSheetRewrite, sheetAddress, cellKey } from '../agent/selection.mjs';
+import { SELECTION_LIMITS, cpLength, planDocRevert, selectedText, planDocRewrite, planSheetRevert, planSheetRewrite, sheetAddress, cellKey, valueKey } from '../agent/selection.mjs';
 import { checkDocxToken, docxReadToken } from '../agent/docx.mjs';
 import { agentLabel } from './agent-status.mjs';
 import { inspectDocument } from './document-agent.mjs';
@@ -354,6 +354,8 @@ export function docSelectionMethods(env) {
     const now = await inspectDocument(word, env.document);
     const texts = now.paragraphs.map(paragraph => paragraph.text);
     const [first, last] = plan.after.paragraphs;
+    if (last >= texts.length || selectedText(texts, plan.after) !== plan.afterText)
+      throw agentError('write-unverified', 'The edited passage could not be verified. Check the document before saving or retrying.');
     if (!prepared) await selectDocRange(word, plan.after, texts);
     return { plan, now, previousId, view: { first, texts: texts.slice(first, last + 1) } };
   };
@@ -585,6 +587,11 @@ export function sheetSelectionMethods(env) {
           catch { return false; }
         });
         await write(anchor, step, signal, [], true);
+        // A resolved SDK call is not evidence that this selection actually changed.
+        const live = readSheetCells(env.api(), anchor).cells;
+        if (step.values.some((row,r) => row.some((value,c) => cellKey(live[r]?.[c]) !== valueKey(value)))) {
+          throw agentError('write-unverified', 'The selected cells do not match the requested edit. Check the range in the editor before saving or retrying. Do not report the edit as complete.');
+        }
         return {
           previousId:previous?.id,
           reply: { applied: true, range: `${anchor.sheet}!${sheetAddress(anchor)}`, before: cells.map(row => row.map(cell => cell.formula ? `=${cell.formula}` : cell.text)), after: step.values },

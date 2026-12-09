@@ -6,7 +6,23 @@ import {randomUUID} from 'node:crypto';
 import {readFile,realpath,writeFile,link,rm} from 'node:fs/promises';
 
 const run=promisify(execFile);
-async function nativeChoice(script,initial){
+export async function windowsChoice(mode, initial){
+  if(!['open','save','write'].includes(mode))throw Error('Unknown file dialog');
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)',
+    '$value=$env:OFFICESDK_DIALOG_VALUE',
+    mode==='write'
+      ? 'if([Windows.Forms.MessageBox]::Show(("允许 OfficeSDK 保存回原件？" + [Environment]::NewLine + $value),"OfficeSDK","YesNo","Question","Button2") -eq "Yes"){Write-Output "allowed"}'
+      : '$d=New-Object System.Windows.Forms.'+(mode==='save'?'Save':'Open')+'FileDialog; try{$d.FileName=$value; $d.RestoreDirectory=$true; if($d.ShowDialog() -eq "OK"){Write-Output $d.FileName}} finally{$d.Dispose()}'
+  ].join(';');
+  const {stdout}=await run('powershell.exe',['-NoProfile','-STA','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],
+    {env:{...process.env,OFFICESDK_DIALOG_VALUE:initial},windowsHide:true});
+  return stdout.trim() || undefined;
+}
+async function nativeChoice(script,initial,mode='save'){
+  if(process.platform==='win32')return windowsChoice(mode,initial);
   try{return (await run('/usr/bin/osascript',['-e',script,initial])).stdout.trim()}
   catch(e){if(/-128\)/.test(e.stderr||''))return;throw e}
 }
@@ -22,7 +38,7 @@ export async function revealOriginal(original,{opaque=false,name=osPath.basename
   let file=original;
   if(opaque){
     const script='on run argv\nreturn POSIX path of (choose file with prompt ("宿主未提供原件路径。请选中 " & item 1 of argv & " 以在访达中显示。"))\nend run';
-    const picked=await nativeChoice(script,name);
+    const picked=await nativeChoice(script,name,"open");
     if(!picked)return {cancelled:true};
     file=await realpath(picked);
     if(osPath.basename(file)!==name||!(await readFile(original)).equals(await readFile(file)))throw Error('所选文件与当前原件不一致');
@@ -87,10 +103,7 @@ async function selectNewFile(proposed) {
   if (process.platform === 'darwin') {
     return nativeChoice('on run argv\nreturn POSIX path of (choose file name with prompt "OfficeSDK：新建文件" default name (item 1 of argv))\nend run', proposed);
   }
-  if (process.platform === 'win32') {
-    const script = 'Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.SaveFileDialog; $d.FileName=$env:OFFICESDK_NEW_FILENAME; if ($d.ShowDialog() -eq "OK") { [Console]::OutputEncoding=[Text.Encoding]::UTF8; Write-Output $d.FileName }';
-    return (await run('powershell.exe',['-NoProfile','-STA','-Command',script],{env:{...process.env,OFFICESDK_NEW_FILENAME:proposed}})).stdout.trim();
-  }
+  if (process.platform === 'win32') return windowsChoice('save',proposed);
   try { return (await run('zenity',['--file-selection','--save','--title=OfficeSDK · 新建文件','--filename='+proposed])).stdout.trim(); }
   catch (e) { if (e.code === 1) return; throw e; }
 }

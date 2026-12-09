@@ -41,5 +41,5 @@ export async function buildCodex({repo,scratch,layer,output,version,build,shipNo
   const asset='officesdk-codex-'+version+'.tar.gz',archive=path.join(output,asset);
   execFileSync('python3',[path.join(repo,'tooling/suite/native-archive.py'),dest,archive]);
   const bytes=await fs.readFile(archive);
-  return {kind:'codex-market',asset,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),manifest:'.codex-plugin/plugin.json',name:'officesdk',platforms:['darwin-arm64']};
+  return {kind:'codex-market',asset,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),manifest:'.codex-plugin/plugin.json',name:'officesdk'};
 }

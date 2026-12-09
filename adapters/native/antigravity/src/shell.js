@@ -119,7 +119,7 @@ window.addEventListener('message',guard(async e=>{
       if(data.type==='theme')updateTheme(data.appearance);
       else outerCalls.get(data.id)?.(data.ok,data.message);
     };
-    if(m.plan){$('count').value=m.count??5;$('style').value=m.style||'default';$('plan').hidden=false;return}
+    if(m.plan){$('count').value=m.count??5;$('style').parentElement.hidden=m.designMode!=='template';$('style').value=m.style||'default';$('plan').hidden=false;return}
     await mount();return;
   }
   if(!view||e.source!==frame.contentWindow||e.origin!==location.origin||m?.v!==1||m.id!==view.id||m.revision!==1)return;

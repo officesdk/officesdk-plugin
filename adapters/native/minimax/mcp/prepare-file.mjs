@@ -10,9 +10,9 @@ import {submitToEditor} from '../miniapp/node/local-requests.mjs';
 const descriptions={default:'通用演示','slide-002':'工作汇报','slide-008':'知识培训'};
 const tool={name:'prepare_office_file',description:'日常 Word 文档、Excel 表格、PPT 演示的默认打开和创建入口。无需 @ 或已打开的侧栏。返回参数，请直接调用 MiniMax 内置 miniapp 工具打开。',inputSchema:{
   type:'object',additionalProperties:false,required:['action','file'],
-  properties:{action:{type:'string',enum:['open','create']},file:{type:'string'},intent:{type:'string'},chatAnswers:{type:'object',additionalProperties:false,required:['slideCount','style'],properties:{slideCount:{type:'integer',minimum:1,maximum:30},style:{type:'string',enum:Object.keys(descriptions)}}}}
+  properties:{action:{type:'string',enum:['open','create']},file:{type:'string'},intent:{type:'string'},designMode:{type:'string',enum:['content','template']},chatAnswers:{type:'object',additionalProperties:false,required:['slideCount'],properties:{slideCount:{type:'integer',minimum:1,maximum:30},style:{type:'string',enum:Object.keys(descriptions)}}}}
 }};
-export function prepareOfficeFile({action,file,intent,chatAnswers}, workspace=projects.trialRoot){
+export function prepareOfficeFile({action,file,intent,designMode,chatAnswers}, workspace=projects.trialRoot){
   if(typeof file!=='string'||!file.trim()||/[\\\u0000-\u001f]/.test(file))throw Error('请输入文件名');
   const name=path.basename(file);
   const {projectFor}=projects;
@@ -26,9 +26,11 @@ export function prepareOfficeFile({action,file,intent,chatAnswers}, workspace=pr
   const query=new URLSearchParams({file});
   if(action==='create'){
     if(/\.pptx$/i.test(name)){
+      const templates=designMode==='template';
+      if(!chatAnswers&&!templates)return {needsUserConfirmation:true,next:'调用 ask_user 仅确认页数，提交后传 chatAnswers.slideCount。按内容自由排版，取消则停止。'};
       if(!chatAnswers)return {needsUserConfirmation:true,next:'使用本次聊天内置 ask_user，让用户分别选择页数和风格。提交后用实际 chatAnswers 再调用本工具，只有拿到路径才打开编辑器。',styles:descriptions};
-      if(!Number.isInteger(chatAnswers.slideCount)||chatAnswers.slideCount<1||chatAnswers.slideCount>30||!Object.hasOwn(descriptions,chatAnswers.style))throw Error('请输入聊天问卷选出的 1–30 页及合法风格');
-      query.set('count',String(chatAnswers.slideCount));query.set('style',chatAnswers.style);
+      if(!Number.isInteger(chatAnswers.slideCount)||chatAnswers.slideCount<1||chatAnswers.slideCount>30||(templates&&!Object.hasOwn(descriptions,chatAnswers.style)))throw Error('请输入聊天问卷选出的 1–30 页及合法风格');
+      query.set('count',String(chatAnswers.slideCount));query.set('style',templates?chatAnswers.style:'content');
     }
     query.set('create','1');
     if(intent)query.set('intent',String(intent).slice(0,300));

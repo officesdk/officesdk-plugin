@@ -55,7 +55,7 @@ export async function makeEngine(plugin, workspace) {
     if (style === 'slide-000' && count !== 1) throw Error('空白单页风格只支持 1 页');
     const id = randomUUID();
     plans.set(id, { file, count, style });
-    return { planId: id, count, style, confirmationRequired: true };
+    return { planId: id, count, ...(style ? {designMode:'template',style} : {designMode:'content'}), confirmationRequired: true };
   }
   async function prepare(args) {
     const file = await checked(args.path, { existing: !args.create });
@@ -63,7 +63,7 @@ export async function makeEngine(plugin, workspace) {
     if (args.create) {
       const choice = plans.get(args.planId);
       if (/\.pptx$/i.test(file) && (!args.confirmed || choice?.file !== file))
-        throw Error('请先确认此文件的页数和风格');
+        throw Error('请先确认此文件的演示方案');
       const { bytes, ...settings } = await template(plugin, scratch, file, args, choice);
       await publish(file, bytes);
       generation = settings;
@@ -86,7 +86,7 @@ export async function makeEngine(plugin, workspace) {
     const key = cap(),
       dir = await mkdtemp(path.join(scratch, 'view-'));
     const kit = new KitProcess({
-      binary: path.join(JSON.parse(await readFile(path.join(homedir(),'.officesdk/codex/settings.json'),'utf8')).kit,'offline-kit-runtime'),
+      binary: path.join(JSON.parse(await readFile(path.join(homedir(),'.officesdk/codex/settings.json'),'utf8')).kit,process.platform === 'win32' ? 'offline-kit-runtime.exe' : 'offline-kit-runtime'),
       work: path.join(dir, 'work'),
     });
     const peer = { id: randomUUID(), principal: 'owner', signal: new AbortController().signal };

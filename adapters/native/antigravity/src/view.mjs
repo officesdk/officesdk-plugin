@@ -57,11 +57,12 @@ async function mount(reply,focusMode=false){
   if(reply.isError)throw Error(reply.content?.[0]?.text||'打开失败');
   if(s?.deliveryFiles){
     info.hidden=true;picker.hidden=true;
-    showDeliveryStrips(s.deliveryFiles,{open:async(f,focus)=>{
+    const showFile=async(f,focus)=>{
       const view=reply._meta.deliveryViews.find(v=>v.structuredContent.session===f.session);
       await app.requestDisplayMode({mode:'fullscreen'});
       await mount(view,focus);
-    },reveal:async f=>{
+    };
+    showDeliveryStrips(s.deliveryFiles,{open:showFile,focusWorkspace:f=>showFile(f,true),reveal:async f=>{
       const r=await app.callServerTool({name:'office_delivery_reveal',arguments:{session:f.session}});
       if(r.isError)throw Error(r.content?.[0]?.text||'打开所在文件夹失败');
     },report:e=>notice(e.message),resize:height=>app.sendSizeChanged({height})});return;
@@ -113,7 +114,7 @@ async function mount(reply,focusMode=false){
           channel.port1.postMessage({id:m.id,ok:true});
         }catch(e){channel.port1.postMessage({id:m.id,ok:false,message:e.message})}
       };
-      view.loaded=true;frame.contentWindow.postMessage({type:'office:init',canMessage:Boolean(app.getHostCapabilities()?.message?.text),focusMode,fontSize:app.getHostContext()?.styles?.variables?.['--font-text-md-size']||getComputedStyle(document.body).fontSize,appearance:updateTheme(app.getHostContext()?.theme),name:s.name,blob,writable:!meta.hostFile||!!caps?.write,plan:meta.plan,count:meta.count,style:meta.style,ancestors:[window.origin,...(location.ancestorOrigins||[])]},url.origin,[channel.port2]);
+      view.loaded=true;frame.contentWindow.postMessage({type:'office:init',canMessage:Boolean(app.getHostCapabilities()?.message?.text),focusMode,fontSize:app.getHostContext()?.styles?.variables?.['--font-text-md-size']||getComputedStyle(document.body).fontSize,appearance:updateTheme(app.getHostContext()?.theme),name:s.name,blob,writable:!meta.hostFile||!!caps?.write,plan:meta.plan,count:meta.count,designMode:meta.designMode,style:meta.style,ancestors:[window.origin,...(location.ancestorOrigins||[])]},url.origin,[channel.port2]);
     }catch(e){notice(e.message)}
   };
   frame.src=url.href;

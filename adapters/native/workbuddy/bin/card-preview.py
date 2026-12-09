@@ -156,6 +156,8 @@ def workbook(book):
 
 
 def slide_images(book, order, root, slide_list, wanted):
+    if sys.platform != "darwin":
+        return {}
     if sum(e.file_size for e in book.infolist()) > MAX_DECK:
         return {}
     images = {}
@@ -204,6 +206,8 @@ def presentation(book, visible):
 
 
 def word_thumbnail(file):
+    if sys.platform != "darwin":
+        return None
     with tempfile.TemporaryDirectory(prefix='officesdk-paper-') as folder:
         try:
             subprocess.run(['/usr/bin/qlmanage', '-t', '-s', '768', '-o', folder, str(file)],

@@ -32,7 +32,7 @@ const officeLabels = {
     version:'Version', update:'Update', copy:'Save As', reveal:'Open File Location', feedback:'Feedback',
     docx:'Blank document', xlsx:'Blank workbook', pptx:'Blank Presentation', dirty:'Unsaved', manual:'Saved', auto:'Saved automatically',
     website:'OfficeSDK website', updateTitle:'Update OfficeSDK', updateTo:'Update to', files:'Files',
-    preview:'Preview in side panel', focus:'Focus', noResponse:'The app did not respond', openError:'Could not open the file'
+    preview:'Preview in side panel', focus:'Focus mode', noResponse:'The app did not respond', openError:'Could not open the file'
   }
 };
 

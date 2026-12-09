@@ -37,13 +37,14 @@ OfficeSDK 是一款 AI Agent 插件。打开工作区里的一份文件，你可
 
 ## 🚀 快速开始
 
-在配备 Apple 芯片的 Mac 上安装 **OfficeSDK 1.0.5**，需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
+在 macOS 或 Windows 上安装 **OfficeSDK 1.0.6**，需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
 
 <details>
 <summary>复制给 AI Agent，让它安装插件并打开第一份文件</summary>
 
 ```text
-请按 https://github.com/officesdk/officesdk-plugin 的说明，为当前客户端安装并启用 OfficeSDK 1.0.5。
+请按 https://github.com/officesdk/officesdk-plugin 的说明，为当前客户端安装并启用 OfficeSDK 1.0.6。
+请运行 npx --yes @officesdk/officesdk-plugin@1.0.6。如果平台限制安装，请告诉我当前进度、下一步点哪里或复制哪条命令。等我操作后再验证，不能仅凭下载或登记就说安装成功。
 用 OfficeSDK 打开我指定的文件。如果我没有指定文件，请把下面的示例下载到当前工作区并打开。
 https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixtures/sample.pptx
 如果需要我导入插件或点击文件卡片，请告诉我点哪里。打开后，告诉我文件名和编辑器里显示的内容；如果你看不到编辑器，请让我确认画面。
@@ -56,7 +57,7 @@ https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixture
 把下面的命令发给正在使用的 AI Agent，请它在当前客户端运行。
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.5
+npx --yes @officesdk/officesdk-plugin@1.0.6
 ```
 
 <a id="desktop-install"></a>
@@ -67,12 +68,16 @@ npx --yes @officesdk/officesdk-plugin@1.0.5
 安装器通常能识别当前客户端。如果它提示选择客户端，用表中括号里的标识指定目标。下面以在系统终端安装 WorkBuddy 插件为例。
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.5 --host workbuddy
+npx --yes @officesdk/officesdk-plugin@1.0.6 --host workbuddy
 ```
+
+如果 WorkBuddy 提示当前对话禁止安装，请打开系统终端（Windows 用 PowerShell，Mac 用「终端」），复制安装器单独列出的整行命令。看到「已完成插件登记」后，保存工作并完全退出再重开 WorkBuddy。组织策略禁止安装时，请联系管理员。
+
+在上方命令末尾加 `--guide` 可只看步骤。加 `--check` 可只读检查 WorkBuddy 的版本、来源和启用状态。最后在新对话发送「请用 OfficeSDK 新建一个 Excel 文件，在 A1 写入 OK」，确认可编辑的表格中 A1 显示 OK。
 
 | 客户端（安装器标识） | 接下来怎么做 |
 | --- | --- |
-| DeepSeek Harness（`dsh`）、Codex（`codex`）、Antigravity（`antigravity`）、MiniMax Code（`minimax`）、ZCode（`zcode`） | 按安装器提示完成安装后，在该客户端打开文件。 |
+| DeepSeek Harness（`dsh`）、Codex（`codex`）、Antigravity（`antigravity`）、MiniMax Code（`minimax`）、ZCode（`zcode`） | 使用终端安装 DSH 前，先打开一次再完全退出。其他客户端按提示在插件管理中启用，重开客户端。 |
 | WorkBuddy（`workbuddy`） | 如果对话中限制安装，运行上方的终端命令，然后重新打开 WorkBuddy。 |
 | Hermes Agent（`hermes`） | 在「设置 → 插件」中启用 OfficeSDK，再新建会话。 |
 | Cursor（`cursor`）、Grok Build（`grok`） | 在要编辑文件的项目中运行安装命令，接着在同一项目里打开文件。 |
@@ -114,7 +119,7 @@ npx --yes @officesdk/officesdk-plugin@1.0.5 --host workbuddy
 
 - Word 支持选中文字发起改写，Excel 支持选中最多 200 个连续单元格发起改写。
 - PowerPoint 支持整批撤销一次 AI 修改。Word 或 Excel 的任务中途停止时，已经完成的修改会保留，保存前请核对。
-- 新建 Word 文稿时，内置技能可以按会议纪要、周报或正式信函等版式起草。新建 PowerPoint 时，选好页数和风格后，可以在编辑器里逐页查看。
+- 新建 Word 文稿时，内置技能可以按会议纪要、周报或正式信函等版式起草。在 DeepSeek Harness 里新建 PowerPoint 时，默认只需确认页数。OfficeSDK 会根据内容逐页排版。想沿用现有模板时，可以直接说出模板名称或要求比较模板。
 
 </details>
 

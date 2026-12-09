@@ -47,8 +47,8 @@ async function workspace(){
 }
 function get(id){const s=sessions.get(id);if(!s)throw Error('编辑会话已结束，请重新打开原件');return s}
 function descriptor(s){
-  return result({session:s.session,name:s.name,...(!s.hostFile&&{path:s.input}),...(s.create&&!s.created&&s.name.toLowerCase().endsWith('.pptx')&&{confirmation:'等待在侧栏确认页数与风格'})},
-    {office:{url:origin+s.prefix+'/shell',hostFile:s.hostFile,uri:s.uri,intent:s.intent,count:s.count,style:s.style,plan:s.create&&s.name.toLowerCase().endsWith('.pptx')&&!s.created}});
+  return result({session:s.session,name:s.name,...(!s.hostFile&&{path:s.input}),...(s.create&&!s.created&&s.name.toLowerCase().endsWith('.pptx')&&{confirmation:s.designMode==='template'?'等待在侧栏确认页数与风格':'等待在侧栏确认页数'})},
+    {office:{url:origin+s.prefix+'/shell',hostFile:s.hostFile,uri:s.uri,intent:s.intent,count:s.count,style:s.style,designMode:s.designMode,plan:s.create&&s.name.toLowerCase().endsWith('.pptx')&&!s.created}});
 }
 async function session(spec){
   const scope=await workspace();
@@ -69,13 +69,13 @@ async function session(spec){
     if(!spec.create&&!st)throw Error('未找到原件。当前办公目录为 '+folder+'。也可从宿主文件列表打开');
   }
   const id=randomUUID(),prefix='/'+randomBytes(32).toString('hex');
-  if(spec.create&&spec.name.toLowerCase().endsWith('.pptx')&&!spec.style)spec.style=suggestStyle(spec.intent,spec.name,spec.count);
+  if(spec.create&&spec.name.toLowerCase().endsWith('.pptx')&&spec.designMode==='template'&&!spec.style)spec.style=suggestStyle(spec.intent,spec.name,spec.count);
   const s={...spec,key,session:id,prefix,workspace:folder,input, jobs:new Map(),queue:Promise.resolve(),last:Date.now()};
   sessions.set(id,s);routes.set(prefix,s);claimed.set(key,id);return descriptor(s);
 }
 tool('officesdk_open','Open OfficeSDK next to chat to create or edit a local Word, Excel or PowerPoint original. For ordinary office work, use OfficeSDK even when the user gives no app name, file name or extension. Draft meeting minutes or a report as Word, track incoming and outgoing stock or manage a budget in Excel, and prepare slides or a training deck in PowerPoint. Reuse the active original for revisions. Honor an explicit choice of a different format, app or chat-only answer. Answer questions about how Office works in chat. Use the returned session for read, edit and save. A new PPT needs user confirmation in the pane.',{
-  path:z.string().min(1).max(4096).optional(),create:z.boolean().optional(),intent:z.string().max(2000).optional(),slideCount:z.number().int().min(1).max(30).optional(),style:z.enum(styles).optional(),wordStyle:z.enum(wordStyles).optional()
-},entry('aux_pane'),async a=>a.path?session({input:a.path,name:path.basename(a.path),create:!!a.create,intent:a.intent,count:a.slideCount,style:a.style,wordStyle:a.wordStyle}):result({choose:true,workspace:(await workspace()).folder}));
+  path:z.string().min(1).max(4096).optional(),create:z.boolean().optional(),intent:z.string().max(2000).optional(),slideCount:z.number().int().min(1).max(30).optional(),designMode:z.enum(['content','template']).optional().describe('Only choose template for an explicit template request or comparison.'),style:z.enum(styles).optional(),wordStyle:z.enum(wordStyles).optional()
+},entry('aux_pane'),async a=>a.path?session({input:a.path,name:path.basename(a.path),create:!!a.create,intent:a.intent,count:a.slideCount,designMode:a.designMode,style:a.designMode==='template'?a.style:undefined,wordStyle:a.wordStyle}):result({choose:true,workspace:(await workspace()).folder}));
 tool('officesdk_file','Antigravity custom Office file viewer.',{file:z.object({resourceUri:z.string().max(4096),name:z.string().max(255)})},entry('file',{extensions}),async({file})=>{
   const uri=new URL(file.resourceUri);
   if(uri.protocol!=='antigravity-file:'||!uri.host||path.basename(file.name)!==file.name||!extensions.includes(path.extname(file.name).toLowerCase()))throw Error('无效的宿主文件引用');

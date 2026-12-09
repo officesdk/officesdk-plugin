@@ -50,9 +50,10 @@ test('Chinese package overview describes all three editors, with short summaries
   }
   // The details dropped from the tools text live in the README.
   const readme = read('../../../README.md');
-  assert.match(readme, /^### Review and undo AI edits$/m);
-  assert.match(readme, /asks for confirmation before applying changes/);
-  assert.match(readme, /does not automatically undo edits/);
+  assert.match(readme, /<summary>Tool settings, selections, and undo<\/summary>/);
+  assert.match(readme, /follow the client.s confirmation prompt if one appears, then review the changes/);
+  assert.match(readme, /In PowerPoint, you can undo a batch of AI edits in one step/);
+  assert.match(readme, /stop a Word or Excel task midway through, completed edits stay in the file/);
 });
 
 test('the document tab header is titled OfficeSDK in both languages', () => {
@@ -73,6 +74,6 @@ test('docs name the plugin and its skills component as OfficeSDK; the changelog 
   for (const old of OLD) assert.doesNotMatch(changelog, old);
   assert.doesNotMatch(read('../whats-new.json'), /石墨|Shimo/i);
   for (const manifest of ['../package.json', '../../core/package.json']) assert.doesNotMatch(JSON.parse(read(manifest)).description, /石墨|\bShimo\b/, manifest);
-  assert.match(read('../../../README.md'), /OfficeSDK · Default style skills/);
+  assert.match(read('../../../README.md'), /The built-in Word skill.*In DeepSeek Harness, confirm the slide count.*design the slides around your content.*ask to compare the available templates/);
   assert.doesNotMatch(read('../../../README.md'), /石墨|\bShimo\b/);
 });

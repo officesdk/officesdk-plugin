@@ -13,6 +13,8 @@ import path from 'node:path';
  */
 export const PLATFORMS = Object.freeze({
   'darwin-arm64': Object.freeze({ os: 'darwin', cpu: 'arm64', triple: 'aarch64-apple-darwin', exe: '', gitattributes: false }),
+  'darwin-x64': Object.freeze({ os: 'darwin', cpu: 'x64', triple: 'x86_64-apple-darwin', exe: '', gitattributes: false }),
+  'win32-arm64': Object.freeze({ os: 'win32', cpu: 'arm64', triple: 'aarch64-pc-windows-msvc', exe: '.exe', gitattributes: true }),
   'win32-x64': Object.freeze({ os: 'win32', cpu: 'x64', triple: 'x86_64-pc-windows-msvc', exe: '.exe', gitattributes: true }),
 });
 export const DEFAULT_PLATFORM = 'darwin-arm64';

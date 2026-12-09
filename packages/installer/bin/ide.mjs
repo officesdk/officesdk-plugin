@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {resourceFile} from './desktop.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import {execFile} from 'node:child_process';
@@ -22,7 +23,9 @@ async function registerProject(project, folder, host) {
   const previous=servers['OfficeSDK Project'];
   if(previous && !previous.args?.includes('--cursor-project'))throw Error('The OfficeSDK Project name is already in use in this project');
   const rule=await fs.readFile(path.join(folder,'cursor/office-tasks.mdc'),'utf8');
-  const skill=await fs.readFile(path.join(folder,'cursor/skills/officesdk/SKILL.md'),'utf8');
+  const skill=(await fs.readFile(path.join(folder,'cursor/skills/officesdk/SKILL.md'),'utf8')).trimEnd()+
+    '\n\nFor slide planning, review PPT Skill v1.0 at '+path.join(folder,'styles/shimo-pptx/SKILL.md')+
+    '. Preserve this client’s native confirmation and delivery steps. Use basic live slides if advanced dependencies are unavailable.\n';
   const files=host==='cursor'?[[rulesFile,rule],[skillFile,skill]]:[[rulesFile,rule]];
   for(const [file,bytes] of files){
     const current=await optional(file);
@@ -36,19 +39,14 @@ async function registerProject(project, folder, host) {
 export async function installExtension({host,route,version,values}) {
   const project=await fs.realpath(values.project||process.cwd());
   const projectEligible=project!==os.homedir() && project!==path.parse(project).root && (await fs.stat(project)).isDirectory();
-  if(!projectEligible && (host==='cursor' || values.project))throw Error('Choose the target workspace using --project <directory>');
+  if(!projectEligible && (host==='cursor' || values.project))throw Error('Choose the target workspace using --project <directory>. 请在目标项目目录执行，或用 --project 指定项目路径。');
   const name=host==='cursor'?'cursor':'grok-build';
-  let command=name;
-  const appName=host==='cursor'?'Cursor.app':'Grok Build.app';
-  for(const applications of [path.join(os.homedir(),'Applications'),'/Applications']) {
-    const bundled=path.join(applications,appName,'Contents/Resources/app/bin',name);
-    if(await fs.access(bundled,fs.constants.X_OK).then(()=>true,()=>false)) {
-      command=bundled;
-      break;
-    }
-  }
+  const app=host==='cursor'?'Cursor':'Grok Build';
+  // Launch the JS installer with the selected Node executable on Windows. The .cmd shim needs cmd.exe.
+  const entry = process.platform === 'win32' && resourceFile(app,'app/out/cli.js');
+  const command = entry ? process.execPath : resourceFile(app,'app/bin/'+name) || name;
   const root=path.resolve(values['extensions-dir']||path.join(os.homedir(),'.cursor/extensions'));
-  const args=['--extensions-dir',root];
+  const args=[...(entry?[entry]:[]),'--extensions-dir',root];
   if(values['user-data-dir'])args.push('--user-data-dir',path.resolve(values['user-data-dir']));
   const bytes=await assetBytes(route,version,values['asset-dir']);
   let tmp;
@@ -67,6 +65,6 @@ export async function installExtension({host,route,version,values}) {
     const manifest=JSON.parse(await fs.readFile(path.join(folder,'package.json'),'utf8'));
     if(manifest.publisher+'.'+manifest.name!==route.name || manifest.version!==version)throw Error('Installed extension identity mismatch');
     if(projectEligible)await registerProject(project,folder,host);
-    console.log('Installed OfficeSDK '+version+' for '+host+'. Reopen the workspace to activate the extension.');
+    console.log('Installed OfficeSDK '+version+' for '+host+'. Reopen the workspace to activate the extension. 请重开同一项目以激活扩展。');
   } finally { try{if(tmp)await fs.rm(tmp,{recursive:true,force:true});}finally{await lock.release();} }
 }

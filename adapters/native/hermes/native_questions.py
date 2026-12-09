@@ -11,8 +11,11 @@ def form(args):
     names = {"default": "Blue Brand" if english else "品牌蓝", "slide-002": "Team report" if english else "团队汇报", "slide-008": "Training" if english else "培训演示", "slide-000": "Blank" if english else "空白演示"}
     pages = {str(item["slideCount"]): int(item["slideCount"]) for item in args.get("pages", []) if 1 <= int(item["slideCount"]) <= 100}
     styles = {names[item["style"]]: item["style"] for item in args.get("styles", []) if item.get("style") in names}
-    if not args.get("path") or not pages or not styles:
+    templates = args.get("designMode") == "template"
+    if not args.get("path") or not pages or (templates and not styles):
         raise ValueError("Provide the destination, suggested page counts and installed styles.")
+    if not templates:
+        return [{"question": "How many slides?" if english else "这份 PPT 做多少页？", "choices": list(pages)}], pages, {}
     return [{"question": "How many slides?" if english else "这份 PPT 做多少页？", "choices": list(pages)}, {"question": "Which style?" if english else "用哪种模板风格？", "choices": list(styles)}], pages, styles
 
 def selected(entry, result):
@@ -21,12 +24,14 @@ def selected(entry, result):
     if not isinstance(result, dict) or result.get("outcome") != "submitted":
         return None
     rows = result.get("responses", [])
-    if len(rows) != 2:
+    if len(rows) != len(entry["questions"]):
         return None
     for row, question in zip(rows, entry["questions"]):
         if row.get("status") != "answered" or row.get("question") != question["question"] or row.get("choices_offered") != question["choices"]:
             return None
     count = entry["pages"].get(str(rows[0]["user_response"]))
+    if count and not entry["styles"]:
+        return {"slideCount": str(count)}
     style = entry["styles"].get(str(rows[1]["user_response"]))
     if count and style:
         return {"slideCount": str(count), "style": style}
@@ -45,9 +50,9 @@ def prepare(session, args, agent):
         from tools.clarify_tool import clarify_tool
         choices = selected(item, clarify_tool(questions, callback))
         if not choices:
-            raise ValueError("The user did not confirm both choices.")
+            raise ValueError("The user did not confirm the plan.")
         return choices, None
-    return None, {"status":"awaiting_user","nextTool":"clarify","arguments":{"questions":questions},"next":"Call the Hermes clarify tool now, with exactly these questions and choices. After both answers are submitted, create the original at the planned path."}
+    return None, {"status":"awaiting_user","nextTool":"clarify","arguments":{"questions":questions},"next":"Call the Hermes clarify tool now, with exactly these questions and choices. After the plan is confirmed, create the original at the planned path."}
 
 def observe(tool_name=None, args=None, result=None, session_id=None, **kwargs):
     if tool_name != "clarify" or not session_id:

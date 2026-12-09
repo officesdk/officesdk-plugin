@@ -26,6 +26,7 @@ export function publicSkillFile(name, rel) {
   if (!rule) return false;
   if (rule.drop.includes(rel)) return false;
   const parts = rel.split('/');
+  if (parts.includes('__pycache__') || /\.py[co]$/i.test(rel)) return false;
   if (parts[0] === 'styles' && parts.length > 1) return Boolean(rule.styles?.includes(parts[1]));
   if (parts[0] === 'templates' && parts.length === 2) {
     const stem = parts[1].replace(/\.[^.]+$/, '');

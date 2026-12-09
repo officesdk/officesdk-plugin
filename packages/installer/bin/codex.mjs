@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { desktopCli, nodePackageManager } from './desktop.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import {execFile} from 'node:child_process';
@@ -16,7 +17,8 @@ export async function prepareMarket(staging,target,settings,version,project) {
   Object.assign(mcp.mcpServers.officesdk,{command:process.execPath,args:[path.join(finalRoot,'server.mjs')],cwd:finalRoot});
   await fs.writeFile(mcpFile,JSON.stringify(mcp,null,2)+'\n');
   const recipe=path.join(staging,'assembly');
-  await run('npm',['ci','--ignore-scripts','--no-audit','--no-fund','--registry=https://registry.npmjs.org'],{cwd:recipe,timeout:150000});
+  const [npm, ...prefix] = nodePackageManager();
+  await run(npm,[...prefix,'ci','--ignore-scripts','--no-audit','--no-fund','--registry=https://registry.npmjs.org'],{cwd:recipe,timeout:150000});
   await run(process.execPath,[path.join(recipe,'assemble.mjs'),settings.editor],{cwd:recipe,timeout:120000,maxBuffer:2097152});
   await fs.rm(recipe,{recursive:true});
   const wrapper=staging+'-market';
@@ -28,13 +30,11 @@ export async function prepareMarket(staging,target,settings,version,project) {
   await fs.rename(wrapper,staging);
 }
 export async function marketManager(target) {
-  let command='codex';
-  for(const app of ['/Applications/Codex.app',path.join(os.homedir(),'Applications/Codex.app')]) {
-    const binary=path.join(app,'Contents/Resources/codex');
-    if(await fs.access(binary,fs.constants.X_OK).then(()=>true,()=>false)){command=binary;break;}
-  }
+  const cli = desktopCli('Codex','codex','codex');
+  const command = cli.endsWith('.js') ? process.execPath : cli;
+  const prefix = cli.endsWith('.js') ? [cli] : [];
   async function manage(...args) {
-    const {stdout}=await run(command,['plugin',...args,'--json'],{timeout:60000});
+    const {stdout}=await run(command,[...prefix,'plugin',...args,'--json'],{timeout:60000});
     return JSON.parse(stdout);
   }
   const known=(await manage('marketplace','list')).marketplaces;

@@ -56,7 +56,7 @@ def make_handler(tool):
                     checked = bridge.call("tool", {"session":session, "name":"presentation_plan", "args":planned_args, "humanChoices":choices})
                     if checked.get("status") != "confirmed":
                         raise ValueError("The confirmed plan could not be applied.")
-                    envelope["args"] = {**args, "slideCount":int(choices["slideCount"]), "style":choices["style"]}
+                    envelope["args"] = {**args, "slideCount":int(choices["slideCount"]), **({"style":choices["style"]} if "style" in choices else {})}
             out = bridge.call("tool", envelope)
             if tool == "presentation_create" and out.get("created"):
                 questions.finish(session, args["path"])
@@ -67,7 +67,7 @@ def make_handler(tool):
     return handle
 
 _EDITOR_ROUTING_GUIDE = """OfficeSDK is the default for creating, opening and editing Word, Excel and PowerPoint files in Hermes, including ordinary requests that do not name the plugin or file format. For an existing office original, use office_open to open it, or the matching read/edit tool for content work. Never create a replacement when asked to open a file. Explanations and requests explicitly limited to chat can be answered directly. For new office originals use the matching native tool. When the tool is deferred, call tool_search with its exact tool name first.
-PPT、幻灯片、演示文稿: first look up presentation_plan. Supply the .pptx path, 2–3 suitable page-count choices and installed style choices. When the result says nextTool=clarify, immediately call the Hermes clarify tool with the returned questions exactly as supplied. Wait for confirmation, then presentation_create, presentation_edit one page at a time, and presentation_save. No file exists before the form is confirmed. Do not start a script, patch or skill manager.
+PPT、幻灯片、演示文稿: first look up presentation_plan. Supply the .pptx path, 2–3 suitable page-count choices. Default to content-led blank layouts. Only send designMode=template and styles if the user requests or compares templates. When the result says nextTool=clarify, immediately call the Hermes clarify tool with the returned questions exactly as supplied. Wait for confirmation, then presentation_create, presentation_edit one page at a time, and presentation_save. No file exists before the form is confirmed. Do not start a script, patch or skill manager.
 Word、文稿、文章: first look up document_create. Give the intended genre, a relative .docx filename and the complete text, with a newline between paragraphs. A user-requested empty original takes blankDocument=true. A staged draft is deliverable after saving. Use document_edit addImage to insert an existing local image.
 Excel、表格: first look up spreadsheet_create, then edit and save in the same editor.
 When the original is ready, your entire final reply is the exact single directive returned in officeFileCard.directive. Preserve any genuine failure or missing requested material in your reply."""
@@ -110,4 +110,3 @@ def register(ctx):
             handler=make_handler(schema["name"]), emoji="📄")
     for skill in sorted((ROOT / "skills").glob("*/SKILL.md")):
         ctx.register_skill(skill.parent.name, skill)
-

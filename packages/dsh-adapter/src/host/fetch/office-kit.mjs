@@ -20,22 +20,29 @@ export function readManifest(packageRoot) {
 /**
  * The sources one item tries, in the order its profile lists them (download-sources.json, spec 261111-npm-publish-prep
  * §6): `mirror` (`OFFICESDK_KIT_MIRROR`, a directory with office-kit's release layout; only when set), `release` (the
- * manifest's own sources: office-kit's GitHub release), `npm` (the editor only: the manifest's `editor.npm`).
+ * published sources, with the website first for the official desktop Kits), `npm` (the editor's `editor.npm`).
  */
-function sourcesOf(ids, manifest, { mirror, npm, log }) {
+function sourcesOf(ids, manifest, { mirror, npm, log, platform }) {
   const version = manifest.officeKit.version;
   const out = [];
   for (const entry of ids) {
     if (entry.id === 'mirror') { if (mirror) out.push({ id: 'mirror', kind: 'url', base: `${mirror.replace(/\/+$/, '')}/${version}/` }); }
-    else if (entry.id === 'release') out.push(...manifest.sources);
+    else if (entry.id === 'release') {
+      // The website mirrors the published desktop archives. Custom manifests keep their own sources.
+      const officialRelease = 'https://github.com/officesdk/officesdk-core/releases/download/v' + version + '/';
+      if (/^(darwin|win32)-(arm64|x64)$/.test(platform) && manifest.sources.some(source => source.base === officialRelease)) {
+        out.push({ id: 'officesdk.com', kind: 'url', base: 'https://officesdk.com/downloads/core/' + version + '/', attempts: 1 });
+      }
+      out.push(...manifest.sources);
+    }
     else if (entry.id === 'npm') { const source = editorNpmSource(manifest, npm, log, entry); if (source) out.push(source); }
   }
   return out;
 }
 
 /** The Kit's sources (the default profile unless `profile` says otherwise). */
-export function kitSources(manifest, { mirror, profile = selectProfile(DEFAULT_SOURCES) } = {}) {
-  return sourcesOf(profile.kit, manifest, { mirror });
+export function kitSources(manifest, { mirror, platform = platformKey(), profile = selectProfile(DEFAULT_SOURCES) } = {}) {
+  return sourcesOf(profile.kit, manifest, { mirror, platform });
 }
 
 /**
@@ -88,7 +95,7 @@ export function officeKitItems(manifest, { root, packageRoot, host = {}, mirror,
   const platform = platformKey(host);
   const version = manifest.officeKit.version;
   const kit = manifest.kit?.[platform];
-  const sources = sourcesOf(profile.kit, manifest, { mirror, log });
+  const sources = sourcesOf(profile.kit, manifest, { mirror, log, platform });
   // The editor: in its profile's order (a mirror when set, then npm). The Kit never comes from npm.
   const editorSources = sourcesOf(profile.editor, manifest, { mirror, npm, log });
   const editor = {

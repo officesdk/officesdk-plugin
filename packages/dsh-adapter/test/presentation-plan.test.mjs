@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { apply } from '../src/tools/index.mjs';
 
 const options = {
-  path: '咖啡介绍.pptx', pages: [{ slideCount: 8, reason: '介绍产地、工艺和风味' }, { slideCount: 5, reason: '保留三项核心内容' }],
+  designMode: 'template', path: '咖啡介绍.pptx', pages: [{ slideCount: 8, reason: '介绍产地、工艺和风味' }, { slideCount: 5, reason: '保留三项核心内容' }],
   styles: [{ style: 'default', reason: '图文介绍' }, { style: 'slide-008', reason: '适合讲解流程' }],
 };
 const packs = [
@@ -62,4 +62,31 @@ test('custom count and style alias override suggestions; skipped, invalid and ca
   await assert.rejects(run('presentation_create', { path: options.path, slideCount: 8 }), /presentation_plan/);
   await run('presentation_read', { path: 'existing.pptx' });
   assert.equal(calls.length, 1, 'reading existing slides is independent of planning');
+});
+
+
+test('ordinary plans ask only for length, including callers still sending old style suggestions', async () => {
+  for (const styles of [undefined, options.styles]) {
+    const { run, calls } = fixture(async ({ questions }) => {
+      assert.deepEqual(questions.map(q => q.id), ['slideCount']);
+      return { answers: [{ id: 'slideCount', custom: '4 页' }] };
+    });
+    const { path, pages } = options;
+    assert.deepEqual(await run('presentation_plan', {path, pages, ...(styles && {styles})}), {status:'confirmed', path, slideCount:4, designMode:'content'});
+    await assert.rejects(run('presentation_create', {path, slideCount:4, style:'default'}), /omit style/);
+    assert.equal(calls.length, 0);
+    await run('presentation_create', {path, slideCount:4});
+    assert.deepEqual(calls[0][2], {path, slideCount:4, designMode:'content'});
+  }
+});
+
+test('skipping a content plan or giving an invalid count never creates a file', async () => {
+  for (const custom of ['', '0']) {
+    const { run, calls } = fixture(async () => ({answers:[{id:'slideCount', custom}]}));
+    const { path, pages } = options;
+    const plan = await run('presentation_plan', {path, pages});
+    assert.equal(plan.status, custom ? 'needs-clarification' : 'skipped');
+    await assert.rejects(run('presentation_create', {path, slideCount:6}), /presentation_plan/);
+    assert.equal(calls.length, 0);
+  }
 });

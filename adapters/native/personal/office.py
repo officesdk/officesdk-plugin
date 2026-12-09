@@ -1,6 +1,6 @@
 """Use the installed editor from a native desktop extension or skill."""
 import argparse
-import fcntl
+import tempfile
 import json
 import os
 from pathlib import Path
@@ -14,8 +14,8 @@ import bridge
 from native_questions import form
 
 HOST_NAMES = {"kimi": "Kimi Work", "qwen": "千问办公", "doubao": "豆包工作"}
-VERSION = json.loads((ROOT / "editor/package.json").read_text())["version"]
-TOOLS = json.loads((ROOT / "editor/runtime/tools.json").read_text())
+VERSION = json.loads((ROOT / "editor/package.json").read_text(encoding="utf-8"))["version"]
+TOOLS = json.loads((ROOT / "editor/runtime/tools.json").read_text(encoding="utf-8"))
 
 
 def visible(value):
@@ -32,7 +32,7 @@ def visible(value):
 def execute(host, action, request):
     base = ROOT.parent.parent / "profiles" / host
     bridge.DATA = base / "services" / ROOT.name
-    workspace = Path(json.loads((base / "settings.json").read_text())["workspace"])
+    workspace = Path(json.loads((base / "settings.json").read_text(encoding="utf-8"))["workspace"])
     if action == "version":
         return {"host": HOST_NAMES[host], "version": VERSION}
     if action == "list":
@@ -45,7 +45,7 @@ def execute(host, action, request):
         # An explicit task directory is allowed; never confer a system or home-wide grant.
         if (not root.is_dir() or root in (Path("/"), Path.home()) or
             not any(parent in root.parents or root == parent for parent in
-                    (Path.home(), Path("/private/tmp"), Path(os.environ.get("TMPDIR", "/private/tmp")).resolve()))):
+                    (Path.home(), Path(tempfile.gettempdir()).resolve()))):
             raise ValueError("Choose a task folder inside your home or temporary workspace.")
         (base / "sessions").mkdir(exist_ok=True, mode=0o700)
         with (base / "sessions" / session).open("x") as f:
@@ -64,11 +64,11 @@ def execute(host, action, request):
         choices = request.get("confirmedChoices")
         if not choices:
             return {"status": "awaiting_user", "questions": questions}
-        if str(choices.get("slideCount")) not in pages or choices.get("style") not in styles.values():
-            raise ValueError("Use the slide count and style confirmed by the user.")
-        choices = {"slideCount": str(choices["slideCount"]), "style": choices["style"]}
+        if str(choices.get("slideCount")) not in pages or (styles and choices.get("style") not in styles.values()):
+            raise ValueError("Use the plan confirmed by the user.")
+        choices = {"slideCount": str(choices["slideCount"]), **({"style": choices["style"]} if styles else {})}
     with (base / "sessions" / session).open("r+") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+        bridge.lock_file(f)
         record = json.load(f)
         body = {"session": session, "cwd": record["workspace"]}
         if name != "presentation_plan":

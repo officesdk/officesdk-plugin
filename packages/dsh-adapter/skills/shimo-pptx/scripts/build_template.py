@@ -16,6 +16,10 @@ import re
 import sys
 from pathlib import Path
 
+# Isolated Python (-I) omits the script directory. Load helpers only from this pack.
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from lxml import etree
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -242,7 +246,8 @@ def build(name, root=None):
     restyle_theme(prs, style)
     style_layouts(prs, style)
     out = root / name / filename
-    prs.save(out)
+    from package_metadata import save_new
+    save_new(prs, out)
     names = [layout.name for layout in prs.slide_master.slide_layouts]
     print(f'{name}/{filename}: {len(prs.slides)} slides, layouts {names}')
 

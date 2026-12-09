@@ -1,7 +1,11 @@
 """Build only the host import descriptors; leave native registration to the host."""
 import argparse
+import os
+import subprocess
 import json
 import re
+import shlex
+import sys
 import shutil
 import tempfile
 import zipfile
@@ -13,13 +17,13 @@ NAMES = {"kimi": "Kimi Work", "qwen": "千问办公", "doubao": "豆包工作"}
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def skill(directory, host, runtime_path):
     dest = directory / "skills/officesdk"
     dest.mkdir(parents=True)
-    command = f'/usr/bin/python3 "$HOME/{runtime_path}/office.py" {host}'
+    command = f'{shlex.quote(sys.executable)} "$HOME/{runtime_path}/office.py" {host}'
     doc = f"""---
 name: officesdk
 description: {DESCRIPTION} Default for writing reports or meeting minutes, tracking stock or expenses, budgets, and preparing presentations. 工作总结、会议纪要、库存台账、预算、汇报演示直接使用本技能。
@@ -44,9 +48,14 @@ to inspect a tool before using it. Pipe a JSON object containing
 For Word, supply the intended filename and complete body to document_create.
 For Excel, use spreadsheet_create, spreadsheet_edit, and spreadsheet_save.
 For a new presentation, call presentation_plan, ask the user for the slide count
-and style, then call it again with the same arguments and their confirmedChoices
-(slideCount and style) before presentation_create. Use the corresponding read tool
+only, then repeat with confirmedChoices (slideCount) before presentation_create.
+Use blank layouts and compose editable content. Only for an explicit request to use
+or compare templates pass designMode=template, styles and the confirmed style. Use the corresponding read tool
 for existing documents and follow revision tokens for edits.
+For slide planning and advanced objects, consult PPT Skill v1.0 in the installed
+editor at {Path.home() / runtime_path / "editor/skills/shimo-pptx/SKILL.md"}.
+Follow this client's confirmation and delivery steps. Use basic live slides if
+optional Python dependencies are missing. Keep the source when generating a copy.
 
 When an operation returns open_in_kimi_workbench, load the native InAppBrowser tool
 and execute the returned navigate action in this conversation before retrying the same
@@ -64,7 +73,13 @@ Report errors returned by the editor. Keep local service credentials private.
 client's built-in browser tab, then retry the operation. Keep the URL private. Use the existing
 tab for subsequent edits. Deliver the original file as the host's attachment.
 """
-    (dest / "SKILL.md").write_text(doc)
+    if sys.platform == "win32":
+        exe = sys.executable.replace("'", "''")
+        entry = str(Path.home() / runtime_path / "office.py").replace("'", "''")
+        definition = f"function office {{ $OutputEncoding = [Text.UTF8Encoding]::new($false); & '{exe}' -X utf8 -IB '{entry}' {host} @args }}"
+        doc = doc.replace('```sh\noffice() { ' + command + ' "$@"; }', '```powershell\n' + definition)
+        doc = doc.replace("printf '%s' '{}'", "'{}'")
+    (dest / "SKILL.md").write_text(doc, encoding="utf-8")
 
 
 def build(out, runtime_path, version, license_file, hosts):
@@ -79,7 +94,7 @@ def build(out, runtime_path, version, license_file, hosts):
             shutil.copy2(license_file, folder)
             skill(folder, host, runtime_path)
             runner = f"from pathlib import Path;import runpy;runpy.run_path(str(Path.home()/'{runtime_path}/office-mcp.py'),run_name='__main__')"
-            server = {"command":"python3","args":["-IBc",runner,host]}
+            server = {"command":sys.executable,"args":["-X","utf8","-IBc",runner,host]}
             if host in ("qwen", "doubao"):
                 if host == "qwen":
                     manifest.update(name="officesdk-qwenwork-native", displayName="OfficeSDK", displayNameEn="OfficeSDK",
@@ -98,6 +113,22 @@ def build(out, runtime_path, version, license_file, hosts):
                         if file.is_file():
                             archive.write(file,file.relative_to(folder))
                 continue
+            # Kimi accepts executable names on PATH or an entry point inside the plugin.
+            if sys.platform == "win32":
+                program = os.environ.get("OFFICESDK_PY_LAUNCHER", "python.exe")
+                if program not in ("py.exe", "python.exe", "python3.exe"):
+                    raise ValueError("Unsupported Python launcher")
+                prefix = ["-3"] if program == "py.exe" else []
+                server = {"command": program, "args": prefix + ["-X", "utf8", "-IBc", runner, host]}
+                hook = subprocess.list2cmdline([sys.executable, "-X", "utf8", "-IB", str(Path.home() / runtime_path / "kimi-office-intent.py")])
+            else:
+                hook = f'{shlex.quote(sys.executable)} -IB "$HOME/{runtime_path}/kimi-office-intent.py"'
+                launcher = folder / "officesdk-mcp"
+                launcher.write_text(
+                    f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -IBc {shlex.quote(runner)} kimi\n'
+                )
+                launcher.chmod(0o755)
+                server = {"command": "./officesdk-mcp", "args": []}
             (folder / "hooks").mkdir()
             shutil.copyfile(SOURCE / "kimi-office-intent.py", folder / "hooks/office-intent.py")
             manifest.update(author="OfficeSDK", skills="./skills/",
@@ -105,7 +136,7 @@ def build(out, runtime_path, version, license_file, hosts):
                             systemPrompt="普通办公文件交付优先加载本插件的 officesdk 技能并调用本机编辑器。Follow explicit requests for another app or chat-only text.",
                             keywords=["Word", "Excel", "PowerPoint", "工作总结", "会议纪要", "预算表", "汇报演示"],
                             skillInstructions="For everyday office deliverables load the officesdk skill first, even if no app or extension is named. 工作总结、周报、会议纪要默认生成 Word 原件，预算、台账用 Excel，幻灯片用 PowerPoint。尊重用户点名的其他工具和只要聊天文字的要求。",
-                            hooks=[{"event":"UserPromptSubmit", "command":f'/usr/bin/python3 -IB "$HOME/{runtime_path}/kimi-office-intent.py"' , "timeout":3}],
+                            hooks=[{"event":"UserPromptSubmit", "command":hook , "timeout":3}],
                             interface={"displayName":"OfficeSDK","shortDescription":DESCRIPTION,"category":"PRODUCTIVITY"})
             write_json(folder / "kimi.plugin.json", manifest)
             dest = out / "Kimi Work"

@@ -1,5 +1,3 @@
-import {focusGlyph,folderViewBox} from '../../../workspace/delivery-theme.mjs';
-import {fileActionPaths} from '../../../workspace/file-actions.mjs';
 import {fileAddress,parseSource,unwrapRemote} from './address.mjs';
 import {cardFileIcons} from '../../../workspace/card-file-icons.mjs';
 
@@ -272,8 +270,14 @@ function cardAction(h,kind,en,onClick,disabled=false) {
   const focus=kind==='focus';
   if(focus && typeof onClick!=='function')return null;
   const label=focus?(en?'Focus mode':'专注模式'):(en?'Open containing folder':'打开所在文件夹');
-  return h('button',{type:'button',className:'office-card-'+kind,title:label,'aria-label':label,onClick,disabled},
-    h('svg',{viewBox:focus?focusGlyph.viewBox:folderViewBox,'aria-hidden':true},h('path',{d:focus?focusGlyph.path:fileActionPaths.reveal})));
+  const props={type:'button',className:'office-card-'+kind,'aria-label':label,onClick,disabled};
+  if(focus)return h('button',{...props,lang:en?'en':'zh'},
+    h('svg',{viewBox:'1.8 1.8 16.4 16.4','aria-hidden':true},h('path',{d:'M11.5 3H17v5.5M3 11.5V17h5.5'})),
+    h('span',{className:'office-focus-label','aria-hidden':true},label));
+  return h('button',{...props,title:label},
+    h('svg',{viewBox:'1 4.3 22 16.4','aria-hidden':true},
+      h('path',{className:'office-folder-closed',d:'M3 7a1.5 1.5 0 0 1 1.5-1.5h4.3l2.2 2H20a1 1 0 0 1 1 1v9.5a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 18z'}),
+      h('path',{className:'office-folder-open',d:'M3 7a1.5 1.5 0 0 1 1.5-1.5h4.3l2.2 2H20a1 1 0 0 1 1 1v1M3 7v11.5a1 1 0 0 0 1 1h14.5l3-9H7l-3 9'})));
 }
 
 function fileStrip(h,{path,open,focus,reveal,en,trigger}) {

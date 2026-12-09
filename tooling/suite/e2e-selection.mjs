@@ -33,6 +33,8 @@ addEventListener('message', event => {
   const name = m.type.replace('officesdk:', '');
   if (name === 'ready') window.ready = true;
   if (name === 'failed') window.failed = m;
+  if (name === 'document-ui' && 'chatSelection' in m) window.target = m.chatSelection;
+  if (name === 'document-ui' && m.draftState) window.review = m.draftState;
   if (name === 'selection-request') window.requests.push(m);
   if (name === 'selection-update') window.updates.push(m);
   if (name === 'agent-result') { pending.get(m.requestId)?.(m); pending.delete(m.requestId); }
@@ -79,16 +81,16 @@ async function environment(browser, suite) {
   };
   const agent = (op, args) => page.evaluate(([o, a]) => window.agent(o, a), [op, args]);
   const frame = () => page.frames().find(f => f.url().includes('/kit/static/page/'));
-  const shown = mark => frame().evaluate(m => { const node = document.querySelector(`[data-shimo-selection="${m}"]`); return Boolean(node && node.style.display !== 'none'); }, mark);
+  const shown = mark => ['pending','result'].includes(mark)
+    ? page.evaluate(m=>!!window.review?.[m==='result'?'changes':m]?.length,mark)
+    : frame().evaluate(m => { const node = document.querySelector(`[data-shimo-selection="${m}"]`); return Boolean(node && node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden'); }, mark);
   const waitShown = async (mark, on = true, ms = 4000) => { for (let waited = 0; waited < ms; waited += 100) { if (await shown(mark) === on) return true; await page.waitForTimeout(100); } return false; };
   const click = mark => frame().evaluate(m => document.querySelector(`[data-shimo-selection="${m}"]`)?.click(), mark);
   const requests = () => page.evaluate(() => window.requests.slice());
-  /** Waits until the Keep / Undo bar says `text` (the undo finished, with its animation). */
-  const resultSays = async (text, ms = 15_000) => { for (let waited = 0; waited < ms; waited += 200) { if (await frame().evaluate(t => document.querySelector('[data-shimo-selection="result"]')?.textContent?.includes(t), text)) return true; await page.waitForTimeout(200); } return false; };
   const shot = async name => { if (values.shots) { mkdirSync(values.shots, { recursive: true }); await page.screenshot({ path: path.join(values.shots, `${suite}-${name}.png`) }); } };
   const frameBox = async () => page.locator('iframe').boundingBox();
   const dispose = async () => { await page.close(); server.close(); await docs.dispose(); rmSync(base, { recursive: true, force: true }); };
-  return { page, open, agent, frame, shown, waitShown, click, requests, resultSays, shot, frameBox, errors, dispose };
+  return { page, open, agent, frame, shown, waitShown, click, requests, shot, frameBox, errors, dispose };
 }
 
 /** Sends the request typed into the box, answers it as the DSH tab does, and returns it. */
@@ -106,8 +108,9 @@ async function sendRequest(env, instruction, id) {
     throw error;
   });
   const request = (await env.requests()).at(-1);
-  await env.agent('selectionStatus', { requestId: request.requestId, ok: true, id });
-  return request;
+  const ref = request.references[0];
+  await env.agent('selectionStatus', { requestId: request.requestId, ok: true, ids:[{number:ref.number,id}], independent:true });
+  return {...request,...ref};
 }
 
 async function documentSuite(browser) {
@@ -148,10 +151,9 @@ async function documentSuite(browser) {
     const after = await read();
     const expected = `${text}${Array.from(original[0]).slice(4).join('')}`;
     check(suite, 'selection_rewrite replaces only the selected text', rewrite.ok && after[0] === expected && after.slice(1).join('\n') === original.slice(1).join('\n'), { rewrite, first: after[0] });
-    check(suite, 'Keep / Undo is offered after the rewrite and the waiting mark is gone', await env.waitShown('result') && !(await env.shown('pending')));
+    check(suite, 'A change record is available for Keep / Undo after the rewrite and the waiting mark is gone', await env.waitShown('result') && !(await env.shown('pending')));
     await env.shot('4-rewritten');
-    await env.click('revert');
-    await env.resultSays('已撤回');
+    check(suite,'the recorded change can be undone', (await env.agent('changeDetail',{id:'sel-0000a001',action:'remove'})).result?.removed);
     const reverted = await read();
     check(suite, 'Undo puts the original text back', reverted[0] === original[0], reverted[0]);
     check(suite, 'the tab hears which selection was undone', (await env.page.evaluate(() => window.updates.map(update => `${update.selection}:${update.state}`))).includes('sel-0000a001:reverted'));
@@ -165,7 +167,7 @@ async function documentSuite(browser) {
     const [one, two] = [await at(1), await at(2)];
     await env.page.mouse.move(frame.x + one.x + 1, frame.y + one.y + one.h / 2);
     await env.page.mouse.down();
-    await env.page.mouse.move(frame.x + two.x + 9, frame.y + two.y + two.h / 2, { steps: 8 });
+    await env.page.mouse.move(frame.x + two.x + 5, frame.y + two.y + two.h / 2, { steps: 8 });
     await env.page.mouse.up();
     await env.waitShown('chip');
     await env.click('chip');
@@ -176,8 +178,7 @@ async function documentSuite(browser) {
     const parts = await read();
     check(suite, 'new text with line breaks becomes paragraphs; the rest stays', split.ok && parts.slice(from, from + 3).join('|') === '一|二|三56' && parts.length === original.length + 1 && parts.slice(from + 3).join('\n') === original.slice(from + 2).join('\n'), { split, parts: parts.slice(0, 6) });
     await env.shot('6-paragraphs');
-    await env.click('revert');
-    await env.resultSays('已撤回');
+    check(suite,'the recorded change can be undone', (await env.agent('changeDetail',{id:'sel-0000a003',action:'remove'})).result?.removed);
     const back = await read();
     check(suite, 'Undo puts the paragraphs back', back.join('\n') === original.join('\n'), back.slice(0, 6));
     check(suite, 'no page errors', env.errors.length === 0, env.errors);
@@ -197,11 +198,12 @@ async function sheetSuite(browser) {
     await env.page.keyboard.type('=2+3');
     await env.page.keyboard.press('Enter');
     await env.page.waitForTimeout(500);
-    // Click that cell, then extend to 2 rows × 3 columns with the keyboard.
-    await env.page.mouse.click(frame.x + 230, frame.y + 230);
+    // Enter moved down. Return by keyboard so the floating AI chip cannot intercept a click.
+    await env.page.keyboard.press('ArrowUp');
     await env.page.keyboard.press('Shift+ArrowRight');
     await env.page.keyboard.press('Shift+ArrowRight');
     await env.page.keyboard.press('Shift+ArrowDown');
+    await env.page.waitForFunction(()=>window.target?.anchor?.rowCount===2 && window.target.anchor.columnCount===3, null, {timeout:5000});
     check(suite, 'a block of cells shows the AI rewrite button', await env.waitShown('chip'));
     await env.shot('1-chip');
     await env.click('chip');
@@ -222,10 +224,9 @@ async function sheetSuite(browser) {
     };
     const written = await cells();
     check(suite, 'selection_rewrite writes exactly the block', rewrite.ok && JSON.stringify(written) === JSON.stringify([['Alpha', 'Beta', '7'], ['Gamma', '=1+2', 'Delta']]), { rewrite, written });
-    check(suite, 'Keep / Undo is offered', await env.waitShown('result'));
+    check(suite, 'A change record is available for Keep / Undo', await env.waitShown('result'));
     await env.shot('3-rewritten');
-    await env.click('revert');
-    await env.resultSays('已撤回');
+    check(suite,'the recorded change can be undone', (await env.agent('changeDetail',{id:'sel-0000b001',action:'remove'})).result?.removed);
     const back = await cells();
     const before = request.cells.map(row => row.map(cell => cell.formula ? `=${cell.formula}` : cell.text));
     check(suite, 'Undo puts the cells back', JSON.stringify(back) === JSON.stringify(before), { back, before });

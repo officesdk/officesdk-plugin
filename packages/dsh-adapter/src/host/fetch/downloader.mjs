@@ -25,7 +25,8 @@ import { extractTar } from './tar.mjs';
 export class DownloadError extends Error {
   constructor(item, failures) {
     const reasons = failures.map(failure => `${failure.source}: ${failure.message}`);
-    super(`${item.label ?? item.key} could not be downloaded (${reasons.join('; ') || 'no source'})`);
+    const resource = item.archive?.file ?? item.label ?? item.key;
+    super(`${resource} could not be downloaded (${reasons.join('; ') || 'no source'}). Check the source and retry. 请检查下载来源后重试。`);
     this.name = 'DownloadError';
     this.code = failures.length && failures.every(failure => failure.code === 'no-token' || failure.code === 'denied') ? 'denied' : 'download-failed';
     this.failures = failures;

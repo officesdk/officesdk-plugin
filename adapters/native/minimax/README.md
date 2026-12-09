@@ -1,7 +1,7 @@
 # OfficeSDK for MiniMax Code
 
 macOS Apple Silicon 本机试用版。安装完整离线试用包，然后在 MiniMax Code 的本地会话打开 OfficeSDK。本地项目的普通聊天直接说“打开预算表.xlsx”，编辑器读写当前项目里的原件。未指定项目的试用目录为 ~/Documents/OfficeSDK-MiniMax。试用时使用虚构文件。
-在聊天中可说「写一份工作周报，保存为星桥周报.docx，打开给我改」。右侧工具栏可保存、关闭，点文件列表里的卡片重开原件。新建 PPT 时，在聊天里的两步问卷选择页数和风格。提交后在右侧逐页写入。生成或修改完成并保存后，聊天回复会交付原件文件卡。点击文件卡进入 MiniMax 文件预览，继续编辑可回到右侧 OfficeSDK。
+在聊天中可说「写一份工作周报，保存为星桥周报.docx，打开给我改」。右侧工具栏可保存、关闭，点文件列表里的卡片重开原件。新建 PPT 时，默认在聊天中确认页数，按需选模板。提交后在右侧逐页写入。生成或修改完成并保存后，聊天回复会交付原件文件卡。点击文件卡进入 MiniMax 文件预览，继续编辑可回到右侧 OfficeSDK。
 插件自带 Skill、默认路由 Hook、普通 MCP 和托管 MCP。普通 MCP 与 Skill 的本地命令通过当前用户独占的临时请求目录，将编辑交给已打开的同一编辑器。本机引擎由外层安装器单独安装至 ~/Library/Application Support/OfficeSDK MiniMax/engine；Mini App 包内只含可移植文件。插件不读取账号凭据，也不主动发起外部网络请求。聊天模型和授权由 MiniMax Code 管理。
 
 ## Tested environment

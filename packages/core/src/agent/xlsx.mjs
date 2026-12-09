@@ -6,7 +6,7 @@ import { SuiteError } from '../errors.mjs';
  * Cells are named in A1 notation on a worksheet named by `sheet` (the active one without it).
  */
 export const XLSX_OPS = Object.freeze(['setValues', 'setFormula', 'formatRange', 'clearRange', 'addSheet', 'renameSheet', 'activateSheet', 'insertRows', 'deleteRows', 'insertColumns', 'deleteColumns', 'setColumnWidth', 'freezeRows', 'addChart']);
-export const XLSX_LIMITS = Object.freeze({ maxOps: 100, maxCells: 5_000, maxCellText: 2_000, maxText: 50_000, maxSheetName: 31, maxReadCells: 2_000, maxReadText: 60_000 });
+export const XLSX_LIMITS = Object.freeze({ maxColumns: 16384, maxInsert: 1000, maxOps: 100, maxCells: 5_000, maxCellText: 2_000, maxText: 50_000, maxSheetName: 31, maxReadCells: 2_000, maxReadText: 60_000 });
 export const XLSX_ALIGN = Object.freeze(['left', 'center', 'right']);
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const SHEET_NAME_BAD = /[\\/:?*[\]]/;
@@ -60,12 +60,21 @@ export function validateXlsxOps(ops, book) {
     if (typeof name !== 'string' || !sheets.has(name)) invalid(index, `there is no worksheet ${JSON.stringify(op[field])}; the worksheets are ${[...sheets.keys()].join(', ')}.`);
     return name;
   };
-  const rangeOf = (op, index, sheet, field = 'range') => {
-    const range = parseRange(op[field]);
-    if (!range) invalid(index, `${field} must be a cell like "B2" or a range like "B2:D5".`);
+  const checkColumns = (sheet, end, index, grow) => {
+    if (end > XLSX_LIMITS.maxColumns) invalid(index, 'the last Excel column is XFD.');
     const size = sheets.get(sheet);
-    if (size?.rowCount && range.row + range.rowCount > size.rowCount) invalid(index, `${op[field]} goes past row ${size.rowCount}, the last row of ${sheet}; add rows with insertRows first.`);
-    if (size?.columnCount && range.column + range.columnCount > size.columnCount) invalid(index, `${op[field]} goes past column ${columnLetters(size.columnCount - 1)}, the last column of ${sheet}; add columns with insertColumns first.`);
+    if (size.columnCount && end > size.columnCount) {
+      if (!grow) invalid(index, `the range goes past column ${columnLetters(size.columnCount - 1)}, the last column of ${sheet}.`);
+      if (end - size.columnCount > XLSX_LIMITS.maxInsert) invalid(index, `append at most ${XLSX_LIMITS.maxInsert} new columns per operation; extend the sheet in batches with insertColumns.`);
+      size.columnCount = end;
+    }
+  };
+  const rangeOf = (op, index, sheet, grow = false) => {
+    const range = parseRange(op.range);
+    if (!range) invalid(index, `range must be a cell like "B2" or a range like "B2:D5".`);
+    const size = sheets.get(sheet);
+    if (size?.rowCount && range.row + range.rowCount > size.rowCount) invalid(index, `${op.range} goes past row ${size.rowCount}, the last row of ${sheet}; add rows with insertRows first.`);
+    checkColumns(sheet, range.column + range.columnCount, index, grow);
     return range;
   };
   const count = (amount, index) => { cells += amount; if (cells > XLSX_LIMITS.maxCells) invalid(index, `the edit touches more than ${XLSX_LIMITS.maxCells} cells; split it.`); };
@@ -86,7 +95,7 @@ export function validateXlsxOps(ops, book) {
     if ([...sheets.keys()].some(name => name !== renaming && name.toLowerCase() === value.toLowerCase())) invalid(index, `there is already a worksheet named ${JSON.stringify(value)}.`);
     return value;
   };
-  const amount = (value, index, field) => { if (!Number.isInteger(value) || value < 1 || value > 1000) invalid(index, `${field} must be a whole number from 1 to 1000.`); return value; };
+  const amount = (value, index, field) => { if (!Number.isInteger(value) || value < 1 || value > XLSX_LIMITS.maxInsert) invalid(index, `${field} must be a whole number from 1 to ${XLSX_LIMITS.maxInsert}.`); return value; };
   const steps = ops.map((op, index) => {
     if (!op || typeof op !== 'object' || !XLSX_OPS.includes(op.op)) invalid(index, `unknown operation ${JSON.stringify(op?.op)}; the operations are ${XLSX_OPS.join(', ')}.`);
     switch (op.op) {
@@ -98,14 +107,14 @@ export function validateXlsxOps(ops, book) {
         const given = parseRange(op.range);
         if (!given) invalid(index, 'range must be a cell like "B2" (the top-left of the values) or a range like "B2:D5".');
         if ((given.rowCount > 1 || given.columnCount > 1) && (given.rowCount !== op.values.length || given.columnCount !== width)) invalid(index, `range ${op.range} is ${given.rowCount}×${given.columnCount} but values are ${op.values.length}×${width}.`);
-        const range = rangeOf({ range: rangeText({ ...given, rowCount: op.values.length, columnCount: width }) }, index, sheet);
+        const range = rangeOf({ range: rangeText({ ...given, rowCount: op.values.length, columnCount: width }) }, index, sheet, true);
         count(op.values.length * width, index);
         const values = op.values.map(row => row.map(value => cellValue(value, index)));
         return { op: 'setValues', sheet, range, values };
       }
       case 'setFormula': {
         const sheet = sheetOf(op, index);
-        const range = rangeOf({ range: op.cell }, index, sheet);
+        const range = rangeOf({ range: op.cell }, index, sheet, true);
         if (range.rowCount !== 1 || range.columnCount !== 1) invalid(index, 'cell must be one cell like "E5".');
         if (typeof op.formula !== 'string' || !op.formula.startsWith('=') || op.formula.length < 2 || op.formula.length > XLSX_LIMITS.maxCellText) invalid(index, 'formula must start with = (for example "=SUM(B2:B5)").');
         count(1, index);
@@ -113,7 +122,7 @@ export function validateXlsxOps(ops, book) {
       }
       case 'formatRange': {
         const sheet = sheetOf(op, index);
-        const range = rangeOf(op, index, sheet);
+        const range = rangeOf(op, index, sheet, true);
         const format = {};
         for (const key of FORMAT_KEYS) if (op[key] !== undefined) format[key] = op[key];
         if (!Object.keys(format).length) invalid(index, `set at least one of ${FORMAT_KEYS.join(', ')}.`);
@@ -171,6 +180,7 @@ export function validateXlsxOps(ops, book) {
         const column = columnIndex(match[1]);
         if (size?.columnCount && column > size.columnCount - (op.op === 'insertColumns' ? 0 : 1)) invalid(index, `column ${op.column} is past the last column of ${sheet}.`);
         const columns = amount(op.count ?? 1, index, 'count');
+        if (op.op === 'insertColumns' && Math.max(column, size.columnCount ?? 0) + columns > XLSX_LIMITS.maxColumns) invalid(index, 'the last Excel column is XFD.');
         if (op.op === 'deleteColumns' && size?.columnCount && (column + columns > size.columnCount || columns >= size.columnCount)) invalid(index, `those ${columns} columns are not all in ${sheet}, or would delete every column.`);
         if (size?.columnCount) size.columnCount += op.op === 'insertColumns' ? columns : -columns;
         if (op.op === 'deleteColumns') { danger = true; reasons.push(`deletes ${columns} column${columns === 1 ? '' : 's'}`); }
@@ -182,8 +192,7 @@ export function validateXlsxOps(ops, book) {
         if (!match) invalid(index, 'columns must be a column like "B" or columns like "B:D".');
         const from = columnIndex(match[1]), to = columnIndex(match[2] ?? match[1]);
         if (typeof op.width !== 'number' || !(op.width >= 10 && op.width <= 1000)) invalid(index, 'width must be a number of pixels from 10 to 1000.');
-        const size = sheets.get(sheet);
-        if (size?.columnCount && Math.max(from, to) >= size.columnCount) invalid(index, `columns ${op.columns} go past the last column of ${sheet}.`);
+        checkColumns(sheet, Math.max(from, to) + 1, index, true);
         return { op: 'setColumnWidth', sheet, column: Math.min(from, to), count: Math.abs(to - from) + 1, width: op.width };
       }
       case 'addChart': {
@@ -241,7 +250,7 @@ export function summarizeWorkbook(book, { maxCells = XLSX_LIMITS.maxReadCells, m
     const entry = { name: sheet.name, ...(sheet.active && { active: true }), rows: sheet.rowCount, columns: sheet.columnCount, used: used ? rangeText(used) : null };
     if (!sheet.cells?.rows?.length) return entry;
     // The page reads at most a capped part of a big sheet.
-    if (sheet.cells.used && sheet.cells.used.rowCount > sheet.cells.range.rowCount) truncated = true;
+    if (sheet.cells.used && (sheet.cells.used.rowCount > sheet.cells.range.rowCount || sheet.cells.used.columnCount > sheet.cells.range.columnCount)) truncated = true;
     const formulas = {};
     const values = [];
     for (const [r, row] of sheet.cells.rows.entries()) {

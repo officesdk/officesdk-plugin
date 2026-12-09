@@ -22,6 +22,10 @@ import sys
 import unicodedata
 from pathlib import Path
 
+# Isolated Python (-I) omits the script directory. Load helpers only from this pack.
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from lxml import etree
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
@@ -968,7 +972,8 @@ class Deck:
             if rules.get(end) and page.get('layout') != rules[end]:
                 self.warnings.append(rules.get('warnings', {}).get(end) or f'{"第 1 页" if end == "first" else "最后一页"}不是 {rules[end]}。')
         out.parent.mkdir(parents=True, exist_ok=True)
-        self.prs.save(str(out))
+        from package_metadata import save_new
+        save_new(self.prs, out)
         check = Presentation(str(out))
         return {'output': str(out.resolve()), 'slides': len(check.slides), 'style': STYLE_ID, 'palette': self.palette_id,
                 'layouts': report, 'logo': 'included' if self.logo else 'omitted',

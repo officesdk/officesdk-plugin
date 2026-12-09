@@ -1,3 +1,7 @@
+// The native page owns its transport. Use the same edit, readback and undo engines as the other hosts.
+export {createKitDocumentAgent as documentAgent} from '../../../packages/core/src/browser/document-agent.mjs';
+export {createKitSheetAgent as sheetAgent} from '../../../packages/core/src/browser/sheet-agent.mjs';
+export {createKitPresentationAgent as slideAgent} from '../../../packages/core/src/browser/kit-agent.mjs';
 import {startWriterWithoutRulers} from '../../../packages/core/src/browser/writer-start.mjs';
 import {installWriterOutline} from '../../../packages/core/src/browser/writer-outline.mjs';
 

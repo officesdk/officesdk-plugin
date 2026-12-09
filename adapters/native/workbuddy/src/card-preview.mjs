@@ -1,10 +1,8 @@
-import {execFile} from 'node:child_process';
+import {runPython} from './python.mjs';
 import {unlink} from 'node:fs/promises';
 import path from 'node:path';
-import {promisify} from 'node:util';
 import {project} from './common.mjs';
 
-const run = promisify(execFile);
 const cache = new Map();
 const inflight = new Map();
 
@@ -21,7 +19,7 @@ export function readCardPreview(key, snapshot, visibleSlides) {
   const job = (async () => {
     const source = await snapshot();
     try {
-      const {stdout} = await run('/usr/bin/python3', [
+      const {stdout} = await runPython([
         path.join(project, 'bin/card-preview.py'), source.file, JSON.stringify(visibleSlides)
       ], {timeout: 35000, maxBuffer: 2 * 1024 * 1024});
       const result = JSON.parse(stdout);

@@ -4,9 +4,10 @@ import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
-export const requestFolder=path.join(os.homedir(),'Library/Application Support/OfficeSDK MiniMax/requests');
+export const supportRoot=path.join(os.homedir(),process.platform==='win32'?'.officesdk/minimax':'Library/Application Support/OfficeSDK MiniMax');
+export const requestFolder=path.join(supportRoot,'requests');
 const idPattern=/^[0-9a-f-]{36}\.pending$/;
-const allowed=new Set(['office_read','office_edit','office_save']);
+const allowed=new Set(['office_read','selection_rewrite','office_edit','office_save']);
 async function privateFolder(folder){
   await fs.mkdir(folder,{recursive:true,mode:0o700});
   const stat=await fs.lstat(folder);

@@ -54,7 +54,11 @@ export async function template(root, temp, filename, args, plan) {
         }[style] ?? 'template';
       return { bytes: await readFile(out), creationArea: 'page', initialBlank, style };
     }
-    if (!plan) throw Error('先在聊天中确认演示文稿的页数和风格');
+    if (!plan) throw Error('先在聊天中确认演示文稿的页数');
+    if (!plan.style) return {
+      bytes: await readFile(path.join(root,'styles/shimo-pptx/styles/default/template.pptx')),
+      prepare:plan.count, count:plan.count, slideLayouts:Array(plan.count).fill('blank'), designMode:'content',
+    };
     const base = path.join(root, 'styles/shimo-pptx'),
       styleDir = path.join(base, 'styles', plan.style);
     const spec = JSON.parse(await readFile(path.join(styleDir, 'style.json')));

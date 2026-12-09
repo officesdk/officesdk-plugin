@@ -10,9 +10,11 @@ const bundledSkills = fileURLToPath(new URL('../../skills/', import.meta.url));
 
 /** Resolve the interpreter once per invocation; only bundled helpers run in the host. */
 export async function runTemplateScript(skill, script, args, { cwd, signal }) {
-  const runtime = join(homedir(), '.dsh', 'dsh-runtimes', 'dsh-primary-runtime', 'dependencies', 'python');
+  const runtime = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'dsh-runtimes', 'dsh-primary-runtime', 'dependencies', 'python');
   const interpreters = process.platform === 'win32'
-    ? [[join(runtime, 'python.exe')], ['py', '-3'], ['python']]
+    ? [[join(runtime, 'python.exe')],
+       ...(process.resourcesPath ? [[join(process.resourcesPath,'runtime','primary-runtime','dependencies','python','python.exe')]] : []),
+       ['py', '-3'], ['python']]
     : [[join(runtime, 'bin', 'python3')], ['python3']];
   const file = join(bundledSkills, skill, 'scripts', script);
   for (const [binary, ...prefix] of interpreters) {

@@ -1496,7 +1496,7 @@ var string = { type: "string" };
 var file = { type: "string", description: "Office file in the current workspace; include its extension." };
 var tool = (name, description, properties, required) => ({ name, description, inputSchema: { type: "object", properties: { file, ...properties }, required: ["file", ...required], additionalProperties: false } });
 var tools = [
-  tool("office_open", "Open an existing Office original in the desktop editor, or create a new Word, Excel or PowerPoint. Use for ordinary office writing requests. For ordinary office work, use OfficeSDK even when the user gives no app name, file name or extension. Draft meeting minutes or a report as Word, track incoming and outgoing stock or manage a budget in Excel, and prepare slides or a training deck in PowerPoint. Reuse the active original for revisions. Honor an explicit choice of a different format, app or chat-only answer. Answer questions about how Office works in chat. For a new PPT the host asks the user for the count and style first.", { create: { type: "boolean" }, intent: string, template: { type: "string", enum: word }, slideCount: { type: "integer", minimum: 1, maximum: 400 }, style: { type: "string", enum: Object.keys(styles) } }, []),
+  tool("office_open", "Open an existing Office original in the desktop editor, or create a new Word, Excel or PowerPoint. Use for ordinary office writing requests. For ordinary office work, use OfficeSDK even when the user gives no app name, file name or extension. Draft meeting minutes or a report as Word, track incoming and outgoing stock or manage a budget in Excel, and prepare slides or a training deck in PowerPoint. Reuse the active original for revisions. Honor an explicit choice of a different format, app or chat-only answer. Answer questions about how Office works in chat. For a new PPT the host confirms only the slide count and uses a free layout. Set designMode=template only for explicit template requests or comparisons.", { create: { type: "boolean" }, intent: string, template: { type: "string", enum: word }, slideCount: { type: "integer", minimum: 1, maximum: 400 }, designMode: { type: "string", enum: ["content","template"] }, style: { type: "string", enum: Object.keys(styles) } }, []),
   tool("office_read", "Read current paragraphs and readToken, spreadsheet cells or slide and shape IDs from the visible editor.", { sheet: string, range: string }, []),
   tool("office_edit", "Apply localized edits to the live editor. Word: setText or insertParagraph, zero-based paragraph, text; addImage with workspace PNG/JPEG path. Excel: setValues with sheet, range, values. PPT: setText with slideId, shapeId and text, or addTextBox with slideId, left, top, width, height, text. For a new deck, submit one slide per call and finish it with completeSlide=true.", { ops: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", properties: { op: string, paragraph: { type: "integer" }, text: string, slideId: string, shapeId: string, sheet: string, range: string, path: string, values: { type: "array", items: { type: "array" } } }, required: ["op"], additionalProperties: true } }, readToken: string, completeSlide: { type: "boolean" } }, ["ops"]),
   tool("office_save", "Flush changes and save to the original file. An external edit causes a conflict.", {}, [])
@@ -1624,7 +1624,6 @@ async function bounded(promise, ms, message) {
 }
 async function activate(ctx) {
   if (!vscode.workspace.isTrusted) return;
-  if (process.platform !== "darwin" || process.arch !== "arm64") throw Error("\u6B64\u672C\u673A\u5305\u7528\u4E8E Apple Silicon macOS");
   const plugin = ctx.extensionPath, data = ctx.storageUri?.fsPath;
   if (!data) return;
   await import_promises5.default.mkdir(data, { recursive: true, mode: 448 });
@@ -1674,6 +1673,7 @@ async function activate(ctx) {
       validateInput: value => /^[1-9][0-9]{0,2}$/.test(value) && Number(value) <= 400 ? null : (en ? "Enter a number from 1 to 400." : "请输入 1–400 页")
     });
     if (!input) throw Error(en ? "Creation canceled" : "已取消建稿");
+    if (a.designMode !== "template") return { slideCount:Number(input), designMode:"content", style:"default" };
     const labels = en ? {default:"General presentation","slide-000":"Blank slide","slide-002":"Team update","slide-008":"Training"} : styles;
     const options = Object.keys(styles).filter(id => id !== "slide-000" || Number(input) === 1).sort((a,b)=>Number(b===a.style)-Number(a===a.style)).map(id=>({label:labels[id],id}));
     const choice = await vscode.window.showQuickPick(options, {
@@ -1745,6 +1745,10 @@ async function activate(ctx) {
         return JSON.parse(stdout);
       }
       const doc=await open(file);doc.panel?.reveal(undefined,false);
+      if(args.focused===true && !doc.focus){
+        await doc.command("documentUi",{focusMode:true});
+        doc.focus=true;
+      }
       return {opened:true};
     }
     const result=await perform(name,args);
@@ -1785,7 +1789,7 @@ async function activate(ctx) {
     const plan = plans.get(doc.file);
     if (doc.view.mode === "edit" && plan && plan.done.length < plan.slideCount) {
       entry.searchParams.set("generation", "ppt-template");
-      entry.searchParams.set("slidePlan", JSON.stringify({ slideCount: plan.slideCount }));
+      entry.searchParams.set("slidePlan", JSON.stringify({ slideCount: plan.slideCount, ...(plan.designMode==="content" && {slideLayouts:Array(plan.slideCount).fill("blank")}) }));
       entry.searchParams.set("slideProgress", JSON.stringify({ done: plan.done, partial: [] }));
     }
     const web = doc.panel.webview;

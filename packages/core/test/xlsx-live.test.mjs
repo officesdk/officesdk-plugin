@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { columnIndex, columnLetters, describeXlsxSteps, parseRange, rangeText, summarizeWorkbook, validateXlsxOps, xlsxProgress } from '../src/index.mjs';
+import { sheetSelectionMethods } from '../src/browser/selection-edit.mjs';
 import { chartPosition, createKitSheetAgent, inspectWorkbook, runXlsxSteps } from '../src/browser/sheet-agent.mjs';
 
 /** A stand-in for the patched `editor.api.sheet`: worksheets of cells `{ value?, formula?, ...format }`, calls recorded. */
@@ -26,7 +27,7 @@ function fakeSheet({ sheets = [{ name: 'Sheet1', rows: 50, columns: 10 }], failO
     rename(name) { calls.push(['rename', sheet.name, name]); sheet.name = name; },
     addRows(row, count) { sheet.rowCount += count; calls.push(['addRows', sheet.name, row, count]); },
     deleteRows(row, count) { sheet.rowCount -= count; calls.push(['deleteRows', sheet.name, row, count]); },
-    addColumns(column, count) { sheet.columnCount += count; calls.push(['addColumns', sheet.name, column, count]); },
+    addColumns(column, count, direction) { assert.ok(column >= 0 && column < sheet.columnCount); sheet.columnCount += count; calls.push(['addColumns', sheet.name, column, count, direction]); },
     deleteColumns(column, count) { sheet.columnCount -= count; calls.push(['deleteColumns', sheet.name, column, count]); },
     setColumnsWidth(list) { calls.push(['widths', sheet.name, list]); },
     setFrozenRowCount(count) { calls.push(['freeze', sheet.name, count]); },
@@ -58,7 +59,7 @@ test('validation turns away bad batches before anything is written', () => {
   bad([{ op: 'chart' }], /unknown operation/);
   bad([{ op: 'setValues', range: 'A1', values: [[1, 2], [3]] }], /same number/);
   bad([{ op: 'setValues', range: 'A1:B1', values: [[1, 2, 3]] }], /1×2 but values are 1×3/);
-  bad([{ op: 'setValues', range: 'E20', values: [[1, 2]] }], /past column E/);
+  bad([{ op: 'setValues', range: 'XFD20', values: [[1, 2]] }], /last Excel column is XFD/);
   bad([{ op: 'setValues', range: 'A20', values: [[1], [2]] }], /past row 20/);
   bad([{ op: 'setValues', sheet: 'Nope', range: 'A1', values: [[1]] }], /no worksheet "Nope"/);
   bad([{ op: 'setFormula', cell: 'A1', formula: 'SUM(A2)' }], /start with =/);
@@ -70,7 +71,7 @@ test('validation turns away bad batches before anything is written', () => {
   bad([{ op: 'addSheet', name: 'a/b' }], /without/);
   bad([{ op: 'insertColumns', column: 'B:C' }], /column letter/);
   bad([{ op: 'setColumnWidth', columns: 'B', width: 5 }], /width/);
-  bad([{ op: 'setColumnWidth', columns: 'E:F', width: 50 }], /past the last column/);
+  bad([{ op: 'setColumnWidth', columns: 'XFD:XFE', width: 50 }], /last Excel column is XFD/);
   bad([{ op: 'setValues', range: 'A1', values: [['=']] }], /not a formula/);
   bad([{ op: 'setValues', range: 'A1', values: [['== 备注']] }], /not a formula/);
   bad([{ op: 'addSheet', name: 'sheet1' }], /already a worksheet/);
@@ -101,6 +102,30 @@ test('validation follows sheets added, renamed and grown in the same batch, and 
   assert.equal(danger, true);
   assert.deepEqual(reasons, ['deletes 1 row', 'clears A1']);
   assert.deepEqual(describeXlsxSteps(steps).map(row => [row.op, row.where]), [['insertRows', 'Sheet1!4'], ['setValues', 'Sheet1!A5:B5'], ['addSheet', '汇总'], ['setValues', '汇总!A1'], ['renameSheet', 'Sheet1'], ['formatRange', '明细!A1:C1'], ['deleteRows', '明细!2'], ['clearRange', '汇总!A1']]);
+});
+
+test('AI appends missing columns on the target sheet before selection and writes, including a sheet added in the batch', async () => {
+  const fake = fakeSheet({ sheets: [{ name: 'Source', rows: 50, columns: 18 }] });
+  const ops = [
+    { op: 'setValues', range: 'R1', values: [[18, 19, 20, 21]] },
+    { op: 'setFormula', cell: 'AA1', formula: '=U1' },
+    { op: 'formatRange', range: 'AA1:AB1', bold: true },
+    { op: 'setColumnWidth', columns: 'AA:AC', width: 90 },
+    { op: 'clearRange', range: 'AC2' },
+    { op: 'addSheet', name: 'Other' },
+    { op: 'setValues', range: 'K1', values: [[11]] },
+  ];
+  const { steps } = validateXlsxOps(ops, inspectWorkbook(fake.api));
+  await runXlsxSteps(fake.api, steps, { onSelect: async (_, range, step) => {
+    if (range) assert.ok(range.column + range.columnCount <= fake.book.find(s => s.name === step.sheet).columnCount);
+  } });
+  assert.deepEqual(fake.calls.filter(c => c[0] === 'addColumns').map(c => c.slice(1)), [
+    ['Source', 17, 3, 'right'], ['Source', 20, 6, 'right'], ['Source', 26, 1, 'right'], ['Source', 27, 1, 'right'], ['Other', 9, 1, 'right'],
+  ]);
+  assert.equal(fake.book[0].cells.get('0,20').value.value, 21);
+  assert.equal(fake.book[0].cells.get('0,26').formula, '=U1');
+  assert.equal(fake.book[0].rowCount, 50);
+  assert.throws(() => validateXlsxOps([{ op: 'clearRange', sheet: 'Source', range: 'AD1' }], inspectWorkbook(fake.api)), /past column/);
 });
 
 test('the workbook summary lists sheets, shown values and formulas, and cuts long reads', () => {
@@ -275,4 +300,31 @@ test('261109: the agent fills cell by cell only with motion; a stop between cell
   await assert.rejects(agent.apply({ ops: [{ op: 'setValues', range: 'A1', values: [[1, 2], [3, 4]] }] }, abort.signal),
     error => error.code === 'cancelled' && /Step 1 was partly applied \(part of it is written\)/.test(error.message));
   assert.ok(moving.book[0].cells.size >= 1 && moving.book[0].cells.size < 4, 'cells already written stay');
+});
+
+test('summary finds formula-only sheets, respects right-edge and read limits', () => {
+  const {api,book}=fakeSheet({sheets:[{name:'Data',rows:10000,columns:30}]});
+  const ws=api.workbook.getWorksheets()[0];
+  api.workbook.getWorksheets=()=>[ws];
+  book[0].cells.set('1,26',{formula:'=V2+R1'});
+  const get=ws.getRange;
+  ws.getRange=r=>{assert.ok(r.rowCount*r.columnCount<=2000);return get(r)};
+  for (const count of [0,22]) {
+    ws.getUsedRange=()=>count?get({type:'cells',row:0,column:0,rowCount:2,columnCount:count}):null;
+    const summary=summarizeWorkbook(inspectWorkbook(api)).sheets[0];
+    assert.equal(summary.used,'A1:AA2');
+    assert.equal(summary.formulas.AA2,'=V2+R1');
+  }
+  ws.getUsedRange=()=>get({type:'cells',row:0,column:0,rowCount:1,columnCount:30});
+  const clipped=summarizeWorkbook(inspectWorkbook(api,{maxCells:4}));
+  assert.equal(clipped.truncated,true);
+  assert.equal(clipped.sheets[0].values[0].length,4);
+});
+
+test('selection rewrite refuses to acknowledge an SDK write that did not change the grid',async()=>{
+  const {api,book}=fakeSheet();
+  book[0].cells.set('0,0',{value:'Windows106'});
+  const editor=sheetSelectionMethods({api:()=>api,locked:fn=>fn(),apply:async()=>{}});
+  const anchor={sheet:'Sheet1',row:0,column:0,rowCount:1,columnCount:1};
+  await assert.rejects(editor.rewriteSelection({anchor,cells:[[{text:'Windows106',raw:'Windows106'}]],values:[['expanded']]}),{code:'write-unverified'});
 });

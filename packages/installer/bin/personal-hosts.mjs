@@ -3,14 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {resourceFile} from './desktop.mjs';
 const run=promisify(execFile);
-async function appTool(name,file) {
-  for(const base of ['/Applications',path.join(os.homedir(),'Applications')]){
-    const p=path.join(base,name+'.app/Contents/Resources',file);
-    if(await fs.access(p,fs.constants.X_OK).then(()=>true,()=>false))return p;
-  }
-  throw Error('The installed '+name+' client does not provide its native installer');
-}
 export async function installPersonalHost(host,prepared) {
   if (host === 'qwen' || host === 'doubao') {
     const qwen = host === 'qwen';
@@ -23,14 +17,20 @@ export async function installPersonalHost(host,prepared) {
   }
   if (host !== 'kimi') throw Error('Unsupported personal host: ' + host);
   const result={...prepared,importFile:path.join(prepared.destination,'Kimi Work')};
-  const cli=process.env.DAIMON_RUNTIME_BINARY_PATH || await appTool('Kimi','resources/daimon-bundle/bin/kimi-daimon');
-  const share=process.env.KIMI_SHARE_DIR || path.join(os.homedir(),'Library/Application Support/kimi-desktop/daimon-share');
+  const binary = process.platform === 'win32' ? 'kimi-daimon.exe' : 'kimi-daimon';
+  const cli = process.env.DAIMON_RUNTIME_BINARY_PATH || resourceFile('Kimi','resources/daimon-bundle/bin/'+binary,'daimon-bundle/bin/'+binary);
+  if (!cli) throw Error('Kimi Work native installer not found. Set DAIMON_RUNTIME_BINARY_PATH to the bundled '+binary+'.');
+  const appData = process.platform === 'win32'
+    ? process.env.APPDATA || path.join(os.homedir(),'AppData/Roaming')
+    : path.join(os.homedir(),'Library/Application Support');
+  const share = process.env.KIMI_SHARE_DIR || path.join(appData,'kimi-desktop','daimon-share');
   const entry=path.join(share,'daimon/plugin-market/personal/officesdk.json');
   const market=await fs.stat(entry).then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e;});
   // Use the same registry the desktop app owns, including for users who first installed from Personal.
   let node=process.env.DAIMON_BUNDLE_NODE_BIN||process.env.DAIMON_NODE_BIN;
   if(!node){
-    const candidates=[path.join(path.dirname(cli),'node'),path.join(share,'daimon/runtime/tool-node/bin/node')];
+    const executable = process.platform === 'win32' ? 'node.exe' : 'node';
+    const candidates=[path.join(path.dirname(cli),executable),path.join(share,'daimon/runtime/tool-node/bin',executable)];
     for(const candidate of candidates){
       if(await fs.access(candidate,fs.constants.X_OK).then(()=>true,()=>false)){node=candidate;break;}
     }

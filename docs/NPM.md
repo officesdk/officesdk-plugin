@@ -61,7 +61,7 @@ dsh plugin --profile desktop add @officesdk/officesdk-plugin-dsh@alpha
 来源顺序与超时在包根的 `download-sources.json`，改它不用改代码；环境变量照旧覆盖：`OFFICESDK_KIT_MIRROR`、
 `OFFICESDK_EDITOR_NPM`、`OFFICESDK_SKILLS_BASE`（skill 镜像基址，只在 `download-sources.json` 写了 `public` 来源时有用，演练用）。
 
-安装包内的 `capabilities.json` 和 `skills-catalog.json` 列出随包风格与模板。新建 PPT 时先确认页数和风格。Word 普通文章使用 A4 空白版式，兼容旧的 `basic` 请求。已有自定义模板按其名称选用。需要红头公文且缺少 `redhead` 模板时，工具可用 `gongwen` 起草，并说明版式差异。Excel 可通过 `spreadsheet_create` 新建空白工作簿。
+安装包内的 `capabilities.json` 和 `skills-catalog.json` 列出随包风格与模板。在 DSH 新建 PPT 时，默认只确认页数，按内容自由排版。用户点名、选取或要求比较已安装模板时，再确认模板风格。Word 普通文章使用 A4 空白版式，兼容旧的 `basic` 请求。已有自定义模板按其名称选用。需要红头公文且缺少 `redhead` 模板时，工具可用 `gongwen` 起草，并说明版式差异。Excel 可通过 `spreadsheet_create` 新建空白工作簿。
 
 editor 首次使用下载（spec 261113-bundle-public-skills §6，撤回 261112-bundle-editor）：editor 页面包 `offline-editor.js`
 （office-kit 0.3.0-rc.1 起 `@officesdk/officesdk-core-editor` 自带的 `dist/bundle/offline-editor.js`，K1/K16/K18 已在其中）与

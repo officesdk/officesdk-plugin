@@ -61,7 +61,12 @@ test('the committed whats-new.json is what CHANGELOG.md makes (run node scripts/
 test('published versions show the right notes for upgrades and new installs', async () => {
   const notes = JSON.parse(await readFile(join(adapter, 'whats-new.json'), 'utf8'));
   const manifest = JSON.parse(await readFile(join(adapter, 'package.json'), 'utf8'));
-  assert.equal(notes.latestReleased, manifest.version);
+  const draft = notes.entries.find(entry => entry.version === 'unreleased');
+  if (draft) {
+    assert.ok(compareVersions(manifest.version, notes.latestReleased) > 0);
+    assert.deepEqual(notesBetween(notes, notes.latestReleased, manifest.version), [{...draft, version:manifest.version}]);
+    assert.equal(draft.highlightsEn.length, draft.highlights.length);
+  } else assert.equal(notes.latestReleased, manifest.version);
   const releases = new Map(notes.entries.map(entry => [entry.version, entry]));
   const { highlights: points, highlightsEn: pointsEn } = releases.get('0.0.1-rc.1');
   assert.equal(points.length, 2);

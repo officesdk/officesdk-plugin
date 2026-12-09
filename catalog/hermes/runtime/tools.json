@@ -1,7 +1,7 @@
 [
   {
     "name": "presentation_plan",
-    "description": "For every new PowerPoint file, including redesigns saved as a new copy, call presentation_plan first. Offer content-based slide counts and relevant installed styles together, best first, with short reasons in the user’s language. Keep any explicitly requested count or style as its single option. Wait for both user choices before opening the target preview, creating a file, drafting slides or sourcing images. For edits to the current file, continue editing directly. This tool itself asks both questions in Hermes. Wait for status confirmed and use its exact path, slideCount and style. A skip stops creation. Do not ask the same questions separately. If nextTool is clarify, call Hermes clarify with the exact returned arguments. Wait for both native selections before creating the requested path.",
+    "description": "Plan a new presentation before creating it. Confirm only the slide count and compose editable slides from the material. Set designMode=template and supply styles only for explicit template requests or comparisons. Stop on cancellation.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -59,18 +59,24 @@
               "reason"
             ]
           }
+        },
+        "designMode": {
+          "type": "string",
+          "enum": [
+            "content",
+            "template"
+          ]
         }
       },
       "required": [
         "path",
-        "pages",
-        "styles"
+        "pages"
       ]
     }
   },
   {
     "name": "presentation_create",
-    "description": "Create a new .pptx from a style pack of the shimo-pptx skill and open it in the side panel next to this conversation, so the user can watch it being built. Only after presentation_plan returns confirmed for this path. The result includes the reserved slides and their shapes in deck.slides. All slides are created together in the sorter. Check the selected style and the global layout rules in shimo-pptx/references/style.md. Give each slide one reading task, align visible edges and keep the theme type scale. For general decks use timeline, KPI, comparison or visual layouts as appropriate. Use title-only or blank interior layouts with editable shapes and text boxes for these designs. Fill those slideIds as each page is ready, using setText on returned placeholders or adding shapes by slideId. Each touched slide is marked finished unless completedSlideIds limits the finished pages of this call. Use [] for an intermediate batch. The editor returns to the first slide once all are complete. Go straight to the tools without narrating progress. While you build a file you created, your edits apply without asking the user each time; the chat can interrupt a running generation. style: the pack name (folder under the skill's styles/); its display name or an alias works too. Pass an explicit style when requested. The report and training themes support flexible lengths; use the original text slots only when the result includes fixedDeck. Use the pack and count confirmed by the user; intent describes the requested output. An unknown name fails and lists the packs there are. Layouts are told apart by their placeholders: title+subtitle = cover, title+body = content, title = title only, body = closing page, none = blank. Fails if the file exists. Save with presentation_save when done. Result: the same fields as presentation_read, plus created: true, style (its name, palette colours, fonts and text sizes in pt) and styleSource (given, workspace or default).",
+    "description": "Create a presentation only after presentation_plan is confirmed. Pass the confirmed slide count. Omit style for content-led slides. Keep the original intact when creating a copy.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -183,7 +189,7 @@
   },
   {
     "name": "presentation_suggest_styles",
-    "description": "Recommend 2–4 style packs of the shimo-pptx skill for a new presentation, shown to the user as cards with thumbnails above the input box (plus \"use the default\" and \"see all styles\"). Use only for an explicit request to browse style thumbnails. End your turn and wait for the choice. For a new deck use presentation_plan to confirm its count and style together.",
+    "description": "Recommend 2–4 style packs of the shimo-pptx skill for a new presentation, shown to the user as cards with thumbnails above the input box (plus \"use the default\" and \"see all styles\"). Use only for an explicit request to browse style thumbnails. End your turn and wait for the choice. Use presentation_plan with designMode=template only for a requested template.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
