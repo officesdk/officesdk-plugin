@@ -776,7 +776,7 @@ export default class ShimoPreview extends TypertRemoteService {
    * workspace only with `approve`), then opened beside the conversation. The file is the model's to generate:
    * its edits apply without a card per batch until the user stops it or the budget runs out.
    */
-  async aiCreate(sessionId, { path, style, intent, slideCount, slideLayouts, reportingData, designMode }, { approve, signal } = {}) {
+  async aiCreate(sessionId, { path, style, intent, slideCount, slideLayouts, reportingData, designMode }, { approve, signal, uniquePath = false } = {}) {
     const scope = await this.scopeOf(sessionId);
     if (typeof path !== 'string' || !/\.pptx$/i.test(path)) throw new SuiteError('invalid-path', 'presentation_create makes .pptx files; give a path ending in .pptx.');
     if (slideCount === undefined && Array.isArray(slideLayouts)) slideCount = slideLayouts.length;
@@ -811,12 +811,19 @@ export default class ShimoPreview extends TypertRemoteService {
     const data = fixed ? await blankExistingDeck({ stylesRoot: styleRoot, style: summary.name, dataRoot: this.dataRoot, signal, reportingData }) : template;
     if (fixed && fixed.textSlots === 'text-slots.json') summary.textSlots=readJson(join(styleRoot,summary.name,'text-slots.json'));
     let created;
-    try { created = await this.writer.create(scope, path, data, signal ?? AbortSignal.timeout(30_000)); }
-    catch (error) {
-      if (error?.code !== 'sandbox-denied' || !error.details?.outside) throw error;
-      const outcome = await approve?.(`Create ${path} (outside the workspace) for a new presentation`);
-      if (outcome !== 'allowed-once') throw new SuiteError('sandbox-denied', `The user did not allow creating ${path} outside the workspace (${outcome ?? 'no approval channel'}). Create it inside the workspace instead.`, { outside: true });
-      created = await this.writer.create(scope, path, data, signal ?? AbortSignal.timeout(30_000), { approved: true });
+    const requestedPath = path;
+    for (let number = 1; !created; number++) {
+      if (number > 1) path = requestedPath.replace(/\.pptx$/i, ext => ` (${number})${ext}`);
+      const writeSignal = signal ?? AbortSignal.timeout(30_000);
+      try {
+        created = await this.writer.create(scope, path, data, writeSignal);
+      } catch (error) {
+        if (error?.code === 'exists' && uniquePath && number < 1000) continue;
+        if (error?.code !== 'sandbox-denied' || !error.details?.outside) throw error;
+        const outcome = await approve?.(`Create ${path} (outside the workspace) for a new presentation`);
+        if (outcome !== 'allowed-once') throw new SuiteError('sandbox-denied', `The user did not allow creating ${path} outside the workspace (${outcome ?? 'no approval channel'}). Create it inside the workspace instead.`, { outside: true });
+        created = await this.writer.create(scope, path, data, writeSignal, { approved: true });
+      }
     }
     // The writer resolved the target before writing; the window is that path, as long as it stays this regular file.
     const real = created.absolutePath;
@@ -829,7 +836,7 @@ export default class ShimoPreview extends TypertRemoteService {
     // A style is settled once a deck exists: the recommendation strip has nothing left to ask.
     this.styleSuggestions.dismiss(sessionId);
     const read = await this.agents.request(sessionId, { kind: 'read', path:sidebarPath(scope,path), ...(fixed ? {initialBlank:'ppt-template'} : slideCount ? {slideCount, slideLayouts} : {}) }, signal);
-    return { created: true, style: summary, styleSource: source, ...read, generating: windowed };
+    return { created: true, style: summary, styleSource: source, ...read, path: sidebarPath(scope, path), generating: windowed };
   }
 
   /** AI tool: a new Word document from a shimo-docx template, generated live like presentation_create (host/document.mjs). */
@@ -891,12 +898,27 @@ export default class ShimoPreview extends TypertRemoteService {
   }
 
   /** AI tool: open the document beside the conversation and describe it. `callId` lets the Client label the chat row. */
-  async aiRead(sessionId, path, signal,  { callId, editTarget, previewPhase } = {}) {
+  async vacantPresentationTarget(sessionId, path, signal) {
+    const scope = await this.scopeOf(sessionId);
+    try { await this.ctx.workspaceFiles.stat(scope, path, signal); }
+    catch (error) { return ['ENOENT','workspace-file/not-found'].includes(error?.code); }
+    return false;
+  }
+
+  async aiRead(sessionId, path, signal,  { callId, editTarget, previewPhase, resumeCount } = {}) {
     const scope = await this.scopeOf(sessionId);
     if (previewPhase) {
       if (!['prepare','ready'].includes(previewPhase) || typeof path !== 'string' || !/\.pptx$/i.test(path)) throw new SuiteError('invalid-path','Presentation preview requires a .pptx target.');
       if (previewPhase === 'ready') await this.suite.source.stat(scope,path,signal);
       return this.agents.request(sessionId,{kind:'read',path:sidebarPath(scope,path),previewPhase},signal);
+    }
+    if (Number.isInteger(resumeCount) && resumeCount > 0 && resumeCount <= PPTX_LIMITS.maxPlannedSlides && /\.pptx$/i.test(path)) {
+      // Only a cancelled create with its untouched zero-slide seed can reinitialize the live canvas.
+      const seed = readFileSync(join(packageRoot, 'skills', 'shimo-pptx', 'styles', DEFAULT_STYLE, 'template.pptx'));
+      const original = await this.suite.source.readBytes(scope, path, {range:{offset:0, length:seed.length + 1}}, signal);
+      if (Buffer.from(original.data).equals(seed) && original.eof) {
+        return this.agents.request(sessionId, { kind:'read', path, callId, resumePlan:{slideCount:resumeCount, slideLayouts:Array(resumeCount).fill('blank')} }, signal);
+      }
     }
     return this.agents.request(sessionId, { kind: 'read', path, ...(callId && { callId }), ...(editTarget && { editTarget }) }, signal);
   }

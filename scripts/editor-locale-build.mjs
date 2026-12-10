@@ -6,17 +6,19 @@ import {readFile,writeFile} from 'node:fs/promises';
 
 import { officeRibbonTerms } from '../packages/core/src/browser/ribbon-terms.mjs';
 
+export const upstreamEditorSha256='b25477cf3920ff192ade20bbb9fe12dc8ffe37adf1dd2d661b412889dee888f2';
+
 export function enableSheetLocales(source) {
   const from='e.language!=="zh-CN"', to='!["zh-CN","en-US"].includes(e.language)';
-  const previous=source.split(to).length===3 && source.includes('const g=e.language;if(e.mode==="readonly"');
+  const previous=source.split(to).length===3 && source.includes('const v=e.language;if(e.mode==="readonly"');
   if (!previous) {
-    if(createHash('sha256').update(source).digest('hex')!=='ce10f56dbca8acf0b33e6bd0a58595d9fce8cdc1640a31578958edf8efdc5de7')throw Error('Unrecognized Office Kit adapter');
+    if(createHash('sha256').update(source).digest('hex')!==upstreamEditorSha256)throw Error('Unrecognized Office Kit adapter');
     if(source.split(from).length!==3)throw Error('Unrecognized Sheet locale options');
-    source=source.replaceAll(from,to).replace('const g="zh-CN";if(e.mode==="readonly"','const g=e.language;if(e.mode==="readonly"');
+    source=source.replaceAll(from,to).replace('const v="zh-CN";if(e.mode==="readonly"','const v=e.language;if(e.mode==="readonly"');
   }
   source=installSheetRangeGeometry(source);
   if(source.includes('doc.__officeEnglishRibbon')) return installSheetFormulaCache(source);
-  const hook='function qn(e,t,n){';
+  const hook='function _r(e,t,n){';
   if(source.split(hook).length!==2)throw Error('Missing Office Kit locale initialization');
   return installSheetFormulaCache(source.replace(hook,()=>officeRibbonTerms.toString()+'\n'+hook+'officeRibbonTerms(e,t);')); 
 }

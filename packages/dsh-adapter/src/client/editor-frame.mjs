@@ -11,17 +11,38 @@ export function createEditorFrame(container, { printable, title }) {
   container.appendChild(frame);
   const host = doc.defaultView;
   const systemTheme = host.matchMedia('(prefers-color-scheme: dark)');
-  const syncTheme = () => {
+  let websiteLink;
+  let websiteInView = false;
+  let brandStyle;
+  const syncAppearance = () => {
     if (!frame.hasAttribute('src')) return;
     const scheme = host.getComputedStyle(frame).getPropertyValue('--office-scheme').trim() || (systemTheme.matches ? 'dark' : 'light');
     const target = new URL(frame.src, doc.baseURI).origin;
     frame.contentWindow?.postMessage({ type: 'officesdk:workspace-theme', scheme }, target);
+    const editor = frame.contentDocument;
+    if (!editor?.getElementById('editor-root')) return;
+    const headerBrandVisible = websiteInView && websiteLink?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+      (!doc.fullscreenElement || doc.fullscreenElement.contains(websiteLink));
+    // DSH uses its own visible OfficeSDK link for attribution in the file toolbar.
+    if (headerBrandVisible && (brandStyle?.ownerDocument !== editor || !brandStyle.isConnected)) {
+      brandStyle = editor.createElement('style');
+      brandStyle.media = 'screen';
+      brandStyle.textContent = 'html:not(:has(:fullscreen)) #editor-root [data-officesdk-community-badge] { display:none }';
+      editor.head.append(brandStyle);
+    } else if (!headerBrandVisible) {
+      brandStyle?.remove();
+    }
   };
-  const themeChanges = new MutationObserver(syncTheme);
+  const websiteVisibility = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.target === websiteLink) websiteInView = entry.intersectionRatio === 1;
+    syncAppearance();
+  }, { threshold: [0, 1] });
+  const themeChanges = new MutationObserver(syncAppearance);
   themeChanges.observe(doc.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
   themeChanges.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-ds-theme-source'] });
-  frame.addEventListener('load', syncTheme);
-  systemTheme.addEventListener('change', syncTheme);
+  frame.addEventListener('load', syncAppearance);
+  doc.addEventListener('fullscreenchange', syncAppearance);
+  systemTheme.addEventListener('change', syncAppearance);
   let parking;
   let lastSize = container.getBoundingClientRect();
   const sizes = new ResizeObserver(entries => {
@@ -31,6 +52,13 @@ export function createEditorFrame(container, { printable, title }) {
   sizes.observe(container);
   return {
     frame,
+    setWebsiteLink(link) {
+      websiteVisibility.disconnect();
+      websiteLink = link;
+      websiteInView = false;
+      if (link) websiteVisibility.observe(link);
+      syncAppearance();
+    },
     update(view) {
       frame.inert = view.reconnecting === true;
       const allow = "clipboard-read 'none'; clipboard-write " + (view.mode === 'edit' ? "'self'" : "'none'");
@@ -61,8 +89,10 @@ export function createEditorFrame(container, { printable, title }) {
     dispose() {
       sizes.disconnect();
       themeChanges.disconnect();
-      frame.removeEventListener('load', syncTheme);
-      systemTheme.removeEventListener('change', syncTheme);
+      websiteVisibility.disconnect();
+      frame.removeEventListener('load', syncAppearance);
+      doc.removeEventListener('fullscreenchange', syncAppearance);
+      systemTheme.removeEventListener('change', syncAppearance);
       frame.remove();
       parking?.remove();
     },

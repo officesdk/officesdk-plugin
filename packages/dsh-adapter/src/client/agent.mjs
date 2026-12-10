@@ -154,10 +154,10 @@ export class AgentBridge {
       try {
         follow();
         opening.throwIfAborted();
-        if (['docx', 'pptx'].includes(format) && command?.kind === 'read' && command.initialBlank && !this.controllers.byAddress.has(address)) {
-          this.controllers.reserveCreation(address, command.initialBlank === true ? 'project' : command.initialBlank);
+        if (['docx', 'pptx'].includes(format) && command?.kind === 'read' && (command.initialBlank || command.resumePlan) && !this.controllers.byAddress.has(address)) {
+          this.controllers.reserveCreation(address, command.resumePlan ?? (command.initialBlank === true ? 'project' : command.initialBlank));
         }
-        const creating = format === 'pptx' && (command?.initialBlank || command?.slideCount);
+        const creating = format === 'pptx' && (command?.initialBlank || command?.slideCount || command?.resumePlan);
         // Reveal the confirmed target even when another document is currently in front.
         const reveal = () => this.openResource(address, {revealIfOpened:true});
         if (creating && this.controllers.byAddress.has(address)) await reveal();
@@ -200,7 +200,7 @@ export class AgentBridge {
       return {opened:true};
     }
     const { controller, format } = await this.document(sessionId, command.path, signal, command);
-    if (command.kind === 'read' && (command.creationArea || command.initialBlank || command.slideCount)) {
+    if (command.kind === 'read' && (command.creationArea || command.initialBlank || command.slideCount || command.resumePlan)) {
       controller.awaitingCreationEnd = true;
     }
     // selection_rewrite: the user's own request, so no approval card; the page checks the selection still holds.
@@ -241,7 +241,14 @@ export class AgentBridge {
     if (format === 'xlsx') return runSpreadsheetCommand(this, sessionId, command, controller, signal);
     if (command.kind === 'read') {
       if (command.slideCount && !controller.lease?.slidePlan) await controller.agent('apply', {prepareSlideCount:command.slideCount, slideLayouts:command.slideLayouts}, signal);
-      const deck = await controller.agent('inspect', {}, signal);
+      let deck = await controller.agent('inspect', {}, signal);
+      if (command.resumePlan && !deck.slides.length) {
+        controller.set({loading:true});
+        try {
+          await controller.agent('apply', {prepareSlideCount:command.resumePlan.slideCount, slideLayouts:command.resumePlan.slideLayouts}, signal);
+          deck = await controller.agent('inspect', {}, signal);
+        } finally { controller.set({loading:false}); }
+      }
       const result = { format, path: command.path, version: controller.savedVersion, unsaved: controller.state.dirty === true, editRevision: controller.editRevision, deck: summarizeDeck(deck) };
       // The chat row reads this when the result it shows was cut short.
       if (command.callId) this.views?.record([callKey(command.callId)], { outline: readOutline(result.deck), unsaved: result.unsaved });

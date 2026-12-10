@@ -195,7 +195,7 @@ def blank():
     sec.top_margin = sec.bottom_margin = Mm(19.05)
     sec.left_margin = sec.right_margin = Mm(20.32)
     for name, size, bold, before, after in (
-        ('Normal', 11, False, 0, 5), ('Title', 22, True, 0, 12),
+        ('Normal', 11, False, 0, 0), ('Title', 22, True, 0, 12),
         ('Subtitle', 13, False, 0, 8), ('Heading 1', 15, True, 10, 5),
         ('Heading 2', 13, True, 8, 4), ('Heading 3', 12, True, 6, 3),
         ('Quote', 11, False, 4, 5),

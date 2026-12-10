@@ -3,7 +3,7 @@ import {hostInteractions} from '../../../../packages/workspace/host-interactions
 import {bindPanelLanguage} from '../../../../packages/workspace/panel-language.mjs';
 import { applyHostContext } from './theme.mjs';
 import { startNative } from 'builtin-entry';
-import { rememberMedia, resolveMedia, releaseMedia } from './view-media.mjs';
+import { rememberMedia, resolveMedia, releaseMedia, viewBlob } from './view-media.mjs';
 import { createToolbar } from './editor.js';
 
 const notice = document.querySelector('#office-notice');
@@ -96,6 +96,7 @@ async function loadSuite(suite) {
   // Only the exact byte sequence named by this installed widget may run here.
   for (const js of code) {
     const tag = document.createElement('script');
+    if (suite === 'presentation') tag.officeViewBlob = viewBlob;
     tag.textContent = js;
     document.head.append(tag);
     tag.remove();
@@ -230,6 +231,8 @@ async function mount(r, focusMode = false) {
   if (!r?.structuredContent) return;
   if (r.structuredContent.deliveryFiles || document.documentElement.dataset.officeSurface === 'delivery') return;
   opening = true;
+  const loadingScreen = document.getElementById('office-editor-loading');
+  loadingScreen.hidden = false;
   try {
     if (r.structuredContent.file) {
       file = r.structuredContent.file;
@@ -275,6 +278,7 @@ async function mount(r, focusMode = false) {
     notice.hidden = true;
     console.info('[OfficeSDK] 已载入内置编辑器', BUILTIN_VERSION, state.suite);
   } finally {
+    loadingScreen.hidden = true;
     opening = false;
   }
 }

@@ -265,3 +265,12 @@ test('an in-paragraph rewrite replaces only the selection, in growing parts, cou
   assert.equal(state.text, 'A😀B中文加粗尾巴');
   await assert.rejects(replaceInParagraph(Word, { index: 0, start: 0, length: 1, text: 'x', signal: AbortSignal.abort() }), error => error.code === 'cancelled');
 });
+
+test('a chat edit that overlaps pending text returns to the composer without starting a second write', async () => {
+  const {feature,ui,selected,events,agent}=setup();
+  await feature.refresh();ui.handlers.open();ui.handlers.submit('扩写这一段');
+  agent.chatSelection=async()=>({...selected, original:'试字', anchor:{paragraphs:[0,0],start:1,end:3}});
+  assert.deepEqual(await feature.submitChatRegion({instruction:'继续扩写'}),{handled:false});
+  assert.equal(events.filter(e=>e.name==='selection-request').length,1);
+  feature.dispose();
+});

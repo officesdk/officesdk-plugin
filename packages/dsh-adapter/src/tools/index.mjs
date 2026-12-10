@@ -68,7 +68,7 @@ const sessionOf = exec => {
   return id;
 };
 
-const PLAN = 'Use OfficeSDK by default for presentations. For a new deck or redesign saved as a copy, load shimo-pptx and call presentation_plan before creating or opening the target. Default to content design. Infer the audience and story, propose slide counts with short reasons in the user’s language, and ask only for the slide count. If specified, offer that count alone. Omit styles. Design the visuals and editable layouts from the topic. Only set designMode to template when the user explicitly selects, names or asks to compare installed templates. A subject, audience, colour, or genre is not a template request. Wait for confirmation before drafting slides or sourcing images. Edit existing files directly.';
+const PLAN = 'Use OfficeSDK by default for presentations. For a new deck or redesign saved as a copy, load shimo-pptx and call presentation_plan before creating or opening the target. Default to content design. Infer the audience and story, propose slide counts with short reasons in the user’s language, and ask only for the slide count. If specified, offer that count alone. Omit styles. Design the visuals and editable layouts from the topic. Only set designMode to template when the user explicitly selects, names or asks to compare installed templates. A subject, audience, colour, or genre is not a template request. Wait for confirmation before drafting slides or sourcing images. Treat each request to make a deck as new, even after an interrupted request with the same subject. Never reuse the earlier count, inspect its unfinished output, or append slides to it unless the user explicitly asks to continue. Read explicitly requested source material as needed. Edit existing files directly when asked.';
 const GENERATE = 'All slides are created together in the sorter. For content design, compose each blank slide using editable objects and a visual direction tailored to the material. Use the actual canvas dimensions returned. Apply shimo-pptx/references/editorial.md and references/style.md. Give each slide one reading task, align visible edges and keep the theme type scale. For general decks use timeline, KPI, comparison or visual layouts as appropriate. Use title-only or blank interior layouts with editable shapes and text boxes for these designs. Fill those slideIds as each page is ready, using setText on returned placeholders or adding shapes by slideId. Each touched slide is marked finished unless completedSlideIds limits the finished pages of this call. Use [] for an intermediate batch. The editor returns to the first slide once all are complete. Go straight to the tools without narrating progress.';
 
 /** Runtime context entry naming the workspace's remembered PPT style; DSH's own entries sit at 100–210. */
@@ -77,6 +77,7 @@ export const STYLE_CONTEXT = Object.freeze({ name: 'officesdk-ppt-style', order:
 export function apply(ctx, _config, environment = {}) {
   const service = ctx.shimoPreview;
   const plans = presentationPlans(ctx);
+  const creating = new WeakSet();
   const skills = 'packagedSkills' in environment ? environment.packagedSkills : packagedSkills();
   // The Word templates its catalog names; undefined means every built-in one.
   const docTemplates = skills ? [].concat(skills['shimo-docx'] ?? [])[0]?.templates ?? [] : undefined;
@@ -137,9 +138,13 @@ export function apply(ctx, _config, environment = {}) {
     async execute(args, exec) {
       try {
         const plan = plans.require(exec, args.path, args);
-        const created = await service.aiCreate(sessionOf(exec), { path: args.path, ...plan, ...(args.intent && {intent:args.intent}), ...(args.reportingData !== undefined && { reportingData: args.reportingData }), ...(args.slideLayouts && {slideLayouts:args.slideLayouts}) }, { approve: approvalFor(exec, `在工作区外新建演示文稿：${args.path}`), signal: exec.signal });
-        plans.finish(exec, args.path, plan);
-        return created;
+        if (creating.has(plan)) throw new Error('Already creating the confirmed presentation. Wait for its result.');
+        creating.add(plan);
+        try {
+          const created = await service.aiCreate(sessionOf(exec), { path: args.path, ...plan, ...(args.intent && {intent:args.intent}), ...(args.reportingData !== undefined && { reportingData: args.reportingData }), ...(args.slideLayouts && {slideLayouts:args.slideLayouts}) }, { approve: approvalFor(exec, `在工作区外新建演示文稿：${args.path}`), signal: exec.signal, uniquePath: true });
+          plans.finish(exec, args.path, plan, created.path);
+          return created;
+        } finally { creating.delete(plan); }
       } catch (error) { throw failure(error); }
     },
   }));
@@ -176,7 +181,12 @@ export function apply(ctx, _config, environment = {}) {
           plans.require(exec, args.path);
           return {preparing:false, next:'Call presentation_create for this confirmed path.'};
         }
-        return await service.aiRead(sessionOf(exec), args.path, exec.signal, { callId: exec.callId, ...(args.previewPhase && {previewPhase:args.previewPhase}) }); }
+        plans.checkExisting(exec, args.path, true);
+        const resumeCount = !args.previewPhase && plans.resumeCount(exec, args.path);
+        const result = await service.aiRead(sessionOf(exec), args.path, exec.signal, { callId: exec.callId, ...(resumeCount && {resumeCount}), ...(args.previewPhase && {previewPhase:args.previewPhase}) });
+        plans.opened(exec,args.path);
+        return result;
+      }
       catch (error) { throw failure(error); }
     },
   }));
@@ -194,7 +204,7 @@ export function apply(ctx, _config, environment = {}) {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     async execute(args, exec) {
-      try { return await service.aiEdit(sessionOf(exec), { path: args.path, ops: args.operations, ...(args.completedSlideIds !== undefined && {completedSlideIds:args.completedSlideIds}), summary: args.summary, callId: exec.callId }, exec.signal); }
+      try { plans.checkExisting(exec, args.path); return await service.aiEdit(sessionOf(exec), { path: args.path, ops: args.operations, ...(args.completedSlideIds !== undefined && {completedSlideIds:args.completedSlideIds}), summary: args.summary, callId: exec.callId }, exec.signal); }
       catch (error) { throw failure(error); }
     },
   }));
@@ -207,7 +217,7 @@ export function apply(ctx, _config, environment = {}) {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     async execute(args, exec) {
-      try { return await service.aiUndo(sessionOf(exec), { path: args.path, editId: args.editId }, exec.signal); }
+      try { plans.checkExisting(exec, args.path); return await service.aiUndo(sessionOf(exec), { path: args.path, editId: args.editId }, exec.signal); }
       catch (error) { throw failure(error); }
     },
   }));
@@ -221,7 +231,7 @@ export function apply(ctx, _config, environment = {}) {
     },
     async execute(args, exec) {
       const approve = approvalFor(exec, `将演示文稿的修改写回工作区外的文件：${args.path}`);
-      try { return await service.aiSave(sessionOf(exec), args.path, { approve, signal: exec.signal }); }
+      try { plans.checkExisting(exec, args.path); return await service.aiSave(sessionOf(exec), args.path, { approve, signal: exec.signal }); }
       catch (error) { throw failure(error); }
     },
   }));

@@ -8,7 +8,7 @@ import {installWriterOutline} from '../../../packages/core/src/browser/writer-ou
 const outlines = new WeakMap();
 
 export async function start(editor, root, signal, locale) {
-  outlines.get(root)?.();
+  outlines.get(root)?.dispose();
   await startWriterWithoutRulers(editor, root, signal);
   if (signal.aborted) return;
   const document = root.ownerDocument;

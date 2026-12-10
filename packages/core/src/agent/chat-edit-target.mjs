@@ -7,7 +7,8 @@ export const isChatEdit=text=>typeof text==='string' && editVerb.test(text) &&
 // to the regular suite tools even when a cell or a text box happens to be selected.
 export const needsSuiteTools = instruction => /(?:字号|字体|加粗|斜体|字体颜色|背景色|底色|字色|设为.{0,2}色|变[红蓝绿黄黑白]色?|行高|列宽|合并单元格|拆分单元格|[删增插添][除加入添]?.{0,3}(?:行|列|工作表|幻灯片)|图表|动画|布局|\b(?:font|bold|italic|color|colour|layout|chart|animation|merge cells|insert (?:rows?|columns?|slides?))\b)/i.test(instruction);
 
-export const usesChatSelection=text=>!/(?:标题|第\s*[\d一二三四五六七八九十]+\s*(?:自然)?段|首段|末段|最后一段|全文|整篇|整份文档|整个文档|\btitle\b|\bparagraph\s+\d|(?:whole|entire) document|(?:first|last) paragraph)/i.test(text)
+const sectionAddress = /第\s*([一二三四五六七八九十\d]+)\s*(?:个\s*)?(?:部分|章节|章|节)|\b(?:section|part)\s+(\d+)\b|\b(first|second|third)\s+(?:section|part)\b/i;
+export const usesChatSelection=text=>!sectionAddress.test(text) && !/(?:标题|第\s*[\d一二三四五六七八九十]+\s*(?:自然)?段|首段|末段|最后一段|全文|整篇|整份文档|整个文档|\btitle\b|\bparagraph\s+\d|(?:whole|entire) document|(?:first|last) paragraph)/i.test(text)
   && !/[「“"‘]/.test(text.split(/改[成为]|替换[成为]|改写[成为]|\bto\b|\bwith\b/i)[0]);
 
 // A document ordinal is an address, not an instruction to search again inside the excerpt.
@@ -57,6 +58,23 @@ export function chatTarget(instruction,paragraphs,selection) {
     if(where.length!==1 || texts[where[0]].indexOf(needle)!==texts[where[0]].lastIndexOf(needle))return;
     const i=where[0], start=Array.from(texts[i].slice(0,texts[i].indexOf(needle))).length;
     return make(i,i,start,start+Array.from(needle).length);
+  }
+  const section = source.match(sectionAddress);
+  if (section) {
+    // If the scope is ambiguous or includes structure, the normal document tools read the outline.
+    if (/(?:参考|参照|按照|模仿|对照|based on|like)\s*$/i.test(source.slice(0,section.index)) ||
+        sectionAddress.test(source.slice(section.index + section[0].length)) ||
+        /(?:标题|第\s*[\d一二三四五六七八九十]+\s*(?:段|句)|末段|首段|小节|\b(?:title|heading|sentence|paragraph)\b)/i.test(source) || needsSuiteTools(instruction)) return;
+    const n = section[3] ? ['first','second','third'].indexOf(section[3].toLowerCase()) + 1 : ordinal(section[1] ?? section[2]);
+    const headings = usable.filter(i=>/^(?:Heading|标题)\s*1$/i.test(paragraphs[i].style ?? ''));
+    const heading = headings[n-1];
+    if (heading === undefined) return;
+    const limit = headings[n] ?? texts.length;
+    const content = usable.filter(i=>i>heading && i<limit);
+    if (!content.length) return;
+    const start=content[0], end=content.at(-1);
+    if (paragraphs.slice(heading+1,limit).some(p=>p.table || p.list || /(?:heading|title|标题)/i.test(p.style ?? ''))) return;
+    return make(start,end);
   }
   const body=usable.filter(i=>!/(?:heading|title|标题)/i.test(paragraphs[i].style??''));
   const index=instruction.match(/第\s*([一二三四五六七八九十\d]+)\s*(?:自然)?段|\bparagraph\s+(\d+)/i);

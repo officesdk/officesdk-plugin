@@ -13,6 +13,7 @@ export const port=Number(process.env.OFFICESDK_WORKBUDDY_PORT || runtime.port);
 export const origin='http://127.0.0.1:'+port;
 export const version=manifest.version;
 export const jsonFile=name=>JSON.parse(fs.readFileSync(path.join(project,name),'utf8'));
+export const engineVersion=jsonFile('vendor/kit-manifest.json').officeKit.version;
 export function secret(){
   fs.mkdirSync(data,{recursive:true,mode:0o700});
   const file=path.join(data,'connector.key');

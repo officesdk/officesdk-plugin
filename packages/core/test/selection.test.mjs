@@ -127,3 +127,18 @@ test('a PowerPoint rewrite carries only the chosen shape substring through the m
   assert.throws(()=>validateSelectionRequest({...ref,anchor:{...anchor,end:11}}),code('invalid-edit'));
   assert.throws(()=>validateSelectionRequest({...ref,anchor:{...anchor,shapeId:''}}),code('invalid-edit'));
 });
+
+test('Word section addresses ignore an old selection, exclude titles, and delegate complex sections', async()=>{
+  const {chatTarget,usesChatSelection}=await import('../src/agent/chat-edit-target.mjs');
+  const paragraphs=[{text:'导语'}, {style:'Heading1',text:'一、概述'}, {text:'正文甲'}, {text:'正文乙'},
+    {style:'Heading1',text:'二、计划'}, {style:'Heading2',text:'重点'}, {text:'计划正文'}];
+  const stale={kind:'docx',anchor:{paragraphs:[0,0],start:0,end:2},original:'导语'};
+  assert.equal(usesChatSelection('把第一部分扩写一下'),false);
+  for(const instruction of ['把第一部分扩写一下','Expand the first section']){
+    const ref=chatTarget(instruction,paragraphs,stale);
+    assert.deepEqual(ref.anchor,{paragraphs:[2,3],start:0,end:3});
+    assert.equal(ref.original,'正文甲\n正文乙');
+  }
+  assert.equal(chatTarget('把第二部分扩写一下',paragraphs,stale),undefined);
+  assert.equal(chatTarget('把第十二部分扩写一下',paragraphs,stale),undefined);
+});

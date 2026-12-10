@@ -5,6 +5,7 @@ export const workspaceSurfaces = `
 @media screen {
   :root[data-office-theme=dark] {color-scheme:dark;--office-panel:#232528;--office-workspace:#191b1e;--office-label:#ebedf0;--office-secondary:#bac1ca;--office-divider:#40444b;--office-hover:#363a41}
   html[data-office-theme=dark] body {background:var(--office-workspace)}
+  html[data-office-theme=dark] .ppt-shell__workspace:has(#ppt-editor-main[inert]) div:has(> [data-component="slide-thumbnail-list"]) {background-color:var(--office-panel)}
   html[data-office-theme=dark] :is(.writer-next-workbench__body,.writer-next-workbench__viewport,.writer-document-preview,.writer-document-preview__scroll,.writer-document-preview__render-surface,.ppt-shell__canvas,.ppt-shell__workspace) {background-color:var(--office-workspace)!important}
   html[data-office-theme=dark] :is(.toolbar-ribbon-header,.toolbar-ribbon-header__tabs,.toolbar-single-line,.toolbar-root,.editor-statusbar,.editor-left-panel,.writer-next-workbench__left-panel,.ppt-shell__navigator,.ppt-shell__statusbar) {background-color:var(--office-panel)!important;color:var(--office-label);border-color:var(--office-divider)}
   html[data-office-theme=dark] :is(.office-writer-outline,.ui-dialog,.ui-dropdown-menu) {background-color:var(--office-panel);color:var(--office-secondary);border-color:var(--office-divider)}
@@ -56,8 +57,8 @@ export const workspaceSurfaces = `
   /* Sheet samples these CSS classes before drawing its coordinate headers onto canvas. */
   html[data-office-theme=dark] :is(.sm-sheet-rowHeader-normal,.sm-sheet-columnHeader-normal) {--ui-color-background-frame-subtle:#f7f7f7}
   html[data-office-theme=dark] .sm-sheet-corner-triangle-normal {--ui-color-border-divider-light:rgba(65,70,75,.2)}
-  /* Keep the formula editor and sheet navigation in the worksheet's light palette. */
-  html[data-office-theme=dark] #editor-root :is(.fx-editor-wrap,.sm-sheet-footer) {
+  /* Keep the formula editor in the worksheet's light palette. */
+  html[data-office-theme=dark] #editor-root .fx-editor-wrap {
     color-scheme:light;
     --office-panel:#fff;--office-workspace:#f7f7f7;--office-label:#41464b;
     --office-secondary:rgba(65,70,75,.8);--office-disabled:rgba(65,70,75,.3);
@@ -74,8 +75,80 @@ export const workspaceSurfaces = `
     color:var(--office-label);
   }
   html[data-office-theme=dark] #editor-root :is(.fx-editor-wrap,.fx-main) {background-color:#fff!important}
-  html[data-office-theme=dark] #editor-root .sm-sheet-footer {background-color:#f7f7f7!important}
-  html[data-office-theme=dark] #editor-root .sm-sheet-footer :is(.sm-sheet-tab-buttons,.sm-sheet-status-bar-wrapper,.sm-sheet-status-bar-menu,.sm-sheet-status-bar-groups) {background-color:transparent!important;color:var(--office-label)}
+  html[data-office-theme=dark] #editor-root .ui-tabs__scroll-button {
+    --ui-tabs-scroll-button-background:var(--office-panel);
+    --ui-tabs-scroll-button-shadow-left:2px 0 4px #0003;
+    --ui-tabs-scroll-button-shadow-right:-2px 0 4px #0003;
+  }
+  html[data-office-theme=dark] #editor-root .toolbar-single-line .ui-select__trigger {
+    --ui-select-trigger-background-default:var(--office-panel);
+    --ui-select-trigger-background-hover:var(--office-hover);
+    --ui-select-trigger-background-active:var(--office-hover);
+    --ui-select-trigger-border-color-default:var(--office-divider);
+    --ui-select-trigger-border-color-hover:var(--office-secondary);
+    --ui-select-trigger-border-color-active:var(--office-focus);
+    --ui-select-trigger-color:var(--office-label);
+    --ui-select-icon-color:var(--office-secondary);
+  }
+  html[data-office-theme=dark] #editor-root .sm-sheet-footer {
+    background-color:var(--office-panel);
+    color:var(--office-label);
+    --ui-color-background-frame-white:var(--office-hover);
+    --ui-color-text-gray-medium:var(--office-label);
+    --ui-color-text-gray-secondary:var(--office-secondary);
+    --ui-color-border-divider-light:var(--office-divider);
+    --ui-palette-gray-alpha-5:#ffffff12;
+    --ui-palette-gray-alpha-10:#ffffff20;
+  }
+  html[data-office-theme=dark] #editor-root :is(.sm-sheet-footer .ui-button,.ui-tabs__scroll-button-control) {
+    --ui-tabs-scroll-button-icon-color-default:var(--office-secondary);
+    --ui-button-icon-color:var(--office-secondary);
+    --ui-button-icon-color-hover:var(--office-label);
+    --ui-button-icon-color-active:var(--office-label);
+    --ui-button-icon-color-disable:var(--office-disabled);
+    --ui-button-container-background-hover:var(--office-hover);
+    --ui-button-container-background-active:var(--office-divider);
+  }
+  /* The ribbon and portalled style list set their palette aliases inline. */
+  html[data-office-theme=dark] :is(.ui-preset-gallery-select,.ui-preset-gallery-select__dropdown-panel):has([data-role=style-preview-text]) {
+    --ui-preset-gallery-select-container-color-default:var(--office-panel)!important;
+    --ui-preset-gallery-select-container-color-hover:var(--office-panel)!important;
+    --ui-preset-gallery-select-container-border-color-default:var(--office-divider)!important;
+    --ui-preset-gallery-select-container-border-color-hover:var(--office-secondary)!important;
+    --ui-preset-gallery-select-item-color-default:transparent!important;
+    --ui-preset-gallery-select-item-color-hover:var(--office-hover)!important;
+    --ui-preset-gallery-select-item-color-active:var(--office-hover)!important;
+    --ui-preset-gallery-select-item-color-press:var(--office-divider)!important;
+    --ui-preset-gallery-select-item-border-color-hover:var(--office-secondary)!important;
+    --ui-preset-gallery-select-item-border-color-active:var(--office-focus,#91beff)!important;
+    --ui-preset-gallery-select-item-border-color-press:var(--office-focus,#91beff)!important;
+    --ui-preset-gallery-select-dropdown-trigger-color-default:var(--office-panel)!important;
+    --ui-preset-gallery-select-dropdown-trigger-color-hover:var(--office-hover)!important;
+    --ui-preset-gallery-select-dropdown-trigger-color-active:var(--office-hover)!important;
+    --ui-preset-gallery-select-dropdown-trigger-color-press:var(--office-divider)!important;
+    --ui-preset-gallery-select-dropdown-trigger-icon-color-default:var(--office-secondary)!important;
+  }
+  /* Writer supplies each run's document colour inline. Lift only the preview ink, retaining its hue and typography. */
+  html[data-office-theme=dark] .ui-preset-gallery-select__item [data-role=style-preview-text] {
+    -webkit-text-fill-color:var(--office-label);
+    -webkit-text-fill-color:oklch(from currentColor max(l, .84) c h);
+  }
+  html[data-office-theme=dark] .toolbar-font-select__search {
+    --ui-input-container-background-default:var(--office-panel);
+    --ui-input-container-background-hover:var(--office-hover);
+    --ui-input-container-background-focus:var(--office-panel);
+    --ui-input-container-border-color-default:var(--office-divider);
+    --ui-input-container-border-color-hover:var(--office-secondary);
+    --ui-input-container-border-color-focus:var(--office-focus,#91beff);
+    --ui-input-field-color-default:var(--office-label);
+    --ui-input-field-color-placeholder:var(--office-secondary);
+    --ui-input-field-color-selection:#355477;
+    --ui-input-affix-color:var(--office-secondary);
+    --ui-input-clear-button-background-default:var(--office-hover);
+    --ui-input-clear-button-background-hover:var(--office-divider);
+    --ui-input-clear-button-background-press:var(--office-divider);
+    --ui-input-clear-button-icon-color:var(--office-label);
+  }
   ${ribbonChrome} .ui-input-number {
     --ui-input-number-container-color-default:#2c2f34;
     --ui-input-number-container-color-hover:#34383e;

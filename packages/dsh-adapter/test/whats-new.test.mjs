@@ -63,8 +63,10 @@ test('published versions show the right notes for upgrades and new installs', as
   const manifest = JSON.parse(await readFile(join(adapter, 'package.json'), 'utf8'));
   const draft = notes.entries.find(entry => entry.version === 'unreleased');
   if (draft) {
-    assert.ok(compareVersions(manifest.version, notes.latestReleased) > 0);
-    assert.deepEqual(notesBetween(notes, notes.latestReleased, manifest.version), [{...draft, version:manifest.version}]);
+    const [major, minor, patch] = notes.latestReleased.split('.').map(Number);
+    const next = major + '.' + minor + '.' + (patch + 1);
+    assert.deepEqual(notesBetween(notes, notes.latestReleased, next + '-test.1'), [{...draft, version:next}]);
+    assert.deepEqual(notesBetween(notes, notes.latestReleased, notes.latestReleased), []);
     assert.equal(draft.highlightsEn.length, draft.highlights.length);
   } else assert.equal(notes.latestReleased, manifest.version);
   const releases = new Map(notes.entries.map(entry => [entry.version, entry]));
@@ -347,4 +349,12 @@ test('the card shows English points under an English interface and Chinese other
   assert.deepEqual([notesLanguage('EN'), notesLanguage('zh'), notesLanguage(null)], ['en', 'zh', 'zh']);
   const short = whatsNewView(notes, false, 1, 'en');
   assert.deepEqual([short.groups, short.hidden], [[{ version: '0.0.47', highlights: ['One'] }], 2]);
+});
+
+
+test('only a newer local test build may preview the bilingual unreleased notes', () => {
+  const notes = {latestReleased:'1.0.6',entries:[{version:'unreleased',highlights:['升级引擎'],highlightsEn:['Updated engine']}]};
+  assert.deepEqual(releasePreview(notes,'1.0.7-test.1').highlights, ['升级引擎']);
+  assert.throws(() => releasePreview(notes,'1.0.7'), /bilingual/);
+  assert.throws(() => releasePreview(notes,'1.0.5-test.1'), /bilingual/);
 });

@@ -169,8 +169,8 @@ header:has(#officeWebsite) #officeWebsite {order:3;margin-inline-start:auto}
   /* Sheet samples these CSS classes before drawing its coordinate headers onto canvas. */
   html[data-office-theme=dark] :is(.sm-sheet-rowHeader-normal,.sm-sheet-columnHeader-normal) {--ui-color-background-frame-subtle:#f7f7f7}
   html[data-office-theme=dark] .sm-sheet-corner-triangle-normal {--ui-color-border-divider-light:rgba(65,70,75,.2)}
-  /* Keep the formula editor and sheet navigation in the worksheet's light palette. */
-  html[data-office-theme=dark] #editor-root :is(.fx-editor-wrap,.sm-sheet-footer) {
+  /* Keep the formula editor in the worksheet's light palette. */
+  html[data-office-theme=dark] #editor-root .fx-editor-wrap {
     color-scheme:light;
     --office-panel:#fff;--office-workspace:#f7f7f7;--office-label:#41464b;
     --office-secondary:rgba(65,70,75,.8);--office-disabled:rgba(65,70,75,.3);
@@ -187,8 +187,40 @@ header:has(#officeWebsite) #officeWebsite {order:3;margin-inline-start:auto}
     color:var(--office-label);
   }
   html[data-office-theme=dark] #editor-root :is(.fx-editor-wrap,.fx-main) {background-color:#fff!important}
-  html[data-office-theme=dark] #editor-root .sm-sheet-footer {background-color:#f7f7f7!important}
-  html[data-office-theme=dark] #editor-root .sm-sheet-footer :is(.sm-sheet-tab-buttons,.sm-sheet-status-bar-wrapper,.sm-sheet-status-bar-menu,.sm-sheet-status-bar-groups) {background-color:transparent!important;color:var(--office-label)}
+  html[data-office-theme=dark] #editor-root .ui-tabs__scroll-button {
+    --ui-tabs-scroll-button-background:var(--office-panel);
+    --ui-tabs-scroll-button-shadow-left:2px 0 4px #0003;
+    --ui-tabs-scroll-button-shadow-right:-2px 0 4px #0003;
+  }
+  html[data-office-theme=dark] #editor-root .toolbar-single-line .ui-select__trigger {
+    --ui-select-trigger-background-default:var(--office-panel);
+    --ui-select-trigger-background-hover:var(--office-hover);
+    --ui-select-trigger-background-active:var(--office-hover);
+    --ui-select-trigger-border-color-default:var(--office-divider);
+    --ui-select-trigger-border-color-hover:var(--office-secondary);
+    --ui-select-trigger-border-color-active:var(--office-focus);
+    --ui-select-trigger-color:var(--office-label);
+    --ui-select-icon-color:var(--office-secondary);
+  }
+  html[data-office-theme=dark] #editor-root .sm-sheet-footer {
+    background-color:var(--office-panel);
+    color:var(--office-label);
+    --ui-color-background-frame-white:var(--office-hover);
+    --ui-color-text-gray-medium:var(--office-label);
+    --ui-color-text-gray-secondary:var(--office-secondary);
+    --ui-color-border-divider-light:var(--office-divider);
+    --ui-palette-gray-alpha-5:#ffffff12;
+    --ui-palette-gray-alpha-10:#ffffff20;
+  }
+  html[data-office-theme=dark] #editor-root :is(.sm-sheet-footer .ui-button,.ui-tabs__scroll-button-control) {
+    --ui-tabs-scroll-button-icon-color-default:var(--office-secondary);
+    --ui-button-icon-color:var(--office-secondary);
+    --ui-button-icon-color-hover:var(--office-label);
+    --ui-button-icon-color-active:var(--office-label);
+    --ui-button-icon-color-disable:var(--office-disabled);
+    --ui-button-container-background-hover:var(--office-hover);
+    --ui-button-container-background-active:var(--office-divider);
+  }
   html[data-office-theme=dark] :is(.toolbar-root,.toolbar-single-line,.toolbar-more-menu__panel,.toolbar-collapsed-section-panel,.toolbar-extra-menu__panel,.editor-left-panel__header) .ui-input-number {
     --ui-input-number-container-color-default:#2c2f34;
     --ui-input-number-container-color-hover:#34383e;

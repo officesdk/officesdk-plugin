@@ -1,3 +1,4 @@
+import {installWriterPageLayout} from './writer-page-layout.mjs';
 const BODY = '.writer-next-workbench__body';
 const TOGGLE = '.editor-statusbar__page-trigger';
 const PANE = '[data-role="left-panel"]';
@@ -10,11 +11,14 @@ const CSS = `
 .office-writer-outline:focus-visible{outline:2px solid var(--ui-color-border-outline-selected,#3579cf);outline-offset:-2px}
 .writer-next-workbench__body:has([data-role="left-panel"])>.office-writer-outline{display:none}
 @media(max-width:520px){.writer-next-workbench__left-panel>.editor-left-panel{max-width:62vw}}
+/* Keep Writer's live counts readable as plain status text. */
+.editor-statusbar .editor-statusbar__stats-trigger{pointer-events:none;cursor:default;color:inherit;opacity:1}
 @media print{.office-writer-outline{display:none}}
 `;
 
 /** A shortcut to Writer's own outline, including its live headings, navigation and resize handle. */
 export function installWriterOutline({ root, window, document, locale, signal }) {
+  const removeLayout = installWriterPageLayout(root, window);
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.append(style);
@@ -25,7 +29,21 @@ export function installWriterOutline({ root, window, document, locale, signal })
   entry.title = locale === 'en' ? 'Open Navigation Pane' : '展开大纲';
   entry.setAttribute('aria-expanded', 'false');
 
+  let lastPane, counts;
   let body, slot, toggle, opening = false, keyboardOpen = false, closing = false, motion;
+  let hostFocus = false, focusActive = false, openOnMount = false, openedForFocus = false;
+  function updateFocus() {
+    const active = hostFocus || document.fullscreenElement === document.documentElement;
+    if (focusActive === active) return;
+    focusActive = active;
+    openOnMount = active;
+    if (active) sync();
+    else if (openedForFocus) {
+      openedForFocus = false;
+      const pane = slot?.querySelector(PANE);
+      if (pane?.querySelector(OUTLINE + '[aria-selected="true"]')) pane.querySelector(CLOSE)?.click();
+    }
+  }
   function animate(pane, shrink) {
     motion?.cancel();
     motion = undefined;
@@ -40,6 +58,15 @@ export function installWriterOutline({ root, window, document, locale, signal })
   }
 
   function sync() {
+    if (!counts?.isConnected) {
+      counts = root.querySelector('button[data-testid="statusbar.word-count"]');
+      if (counts) {
+        counts.disabled = true;
+        counts.setAttribute('role','group');
+        counts.removeAttribute('aria-haspopup');
+        counts.removeAttribute('aria-disabled');
+      }
+    }
     if (!body?.isConnected || !slot?.isConnected || !toggle?.isConnected) {
       body = root.querySelector(BODY);
       slot = body?.querySelector('.writer-next-workbench__left-panel');
@@ -48,6 +75,23 @@ export function installWriterOutline({ root, window, document, locale, signal })
     if (!body || !slot || !toggle) { entry.remove(); return; }
     if (entry.parentElement !== body) body.append(entry);
     const pane = slot.querySelector(PANE);
+    if (pane !== lastPane) {
+      lastPane = pane;
+      const handle = pane?.querySelector('[data-role="left-panel-resize-handle"]');
+      if (handle && handle.getAttribute('aria-valuenow') !== handle.getAttribute('aria-valuemin')) {
+        handle.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Home',bubbles:true,cancelable:true}));
+      }
+    }
+    if (openOnMount) {
+      openOnMount = false;
+      keyboardOpen = false;
+      opening = true;
+      if (!pane) {
+        openedForFocus = true;
+        toggle.click();
+        return;
+      }
+    }
     const expanded = String(!!pane);
     if (entry.getAttribute('aria-expanded') !== expanded) entry.setAttribute('aria-expanded', expanded);
     if (!opening || !pane) return;
@@ -76,6 +120,7 @@ export function installWriterOutline({ root, window, document, locale, signal })
     if (nativeClose || !control || !body) return;
     const pane = body.querySelector(PANE);
     if (!pane?.querySelector(OUTLINE + '[aria-selected="true"]')) return;
+    openedForFocus = false;
     event.preventDefault();
     event.stopPropagation();
     if (closing) return;
@@ -93,18 +138,22 @@ export function installWriterOutline({ root, window, document, locale, signal })
   }
   root.addEventListener('click', onClose, true);
   const observer = new window.MutationObserver(records => {
-    if (!entry.isConnected || !toggle?.isConnected || !slot?.isConnected || opening || records.some(record => record.target === slot)) sync();
+    if (!counts?.isConnected || !entry.isConnected || !toggle?.isConnected || !slot?.isConnected || opening || records.some(record => record.target === slot)) sync();
   });
   observer.observe(root, {subtree:true, childList:true});
   function dispose() {
+    removeLayout();
     observer.disconnect();
     motion?.cancel();
     root.removeEventListener('click', onClose, true);
+    document.removeEventListener('fullscreenchange', updateFocus);
     signal.removeEventListener('abort', dispose);
     entry.remove();
     style.remove();
   }
   signal.addEventListener('abort', dispose, {once:true});
+  document.addEventListener('fullscreenchange', updateFocus);
   sync();
-  return dispose;
+  updateFocus();
+  return {dispose, focusMode(active) { hostFocus = active; updateFocus(); }};
 }

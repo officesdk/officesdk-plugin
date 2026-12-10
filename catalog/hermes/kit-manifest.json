@@ -1,7 +1,7 @@
 {
   "v": 1,
   "officeKit": {
-    "version": "0.3.0-rc.1",
+    "version": "0.3.0-rc.33",
     "protocol": "5",
     "indexVersion": 3,
     "readsIndexVersions": [
@@ -15,320 +15,335 @@
     {
       "id": "github",
       "kind": "url",
-      "base": "https://github.com/officesdk/officesdk-core/releases/download/v0.3.0-rc.1/"
+      "base": "https://github.com/officesdk/officesdk-core/releases/download/v0.3.0-rc.33/"
     }
   ],
   "kit": {
     "darwin-arm64": {
       "status": "stable",
-      "file": "officesdk-core-runtime-0.3.0-rc.1-aarch64-apple-darwin.tar.gz",
-      "size": 56002951,
-      "sha256": "sha256-ez0xMrNZdAXbb7uTPQle0VrxdcXiam/IOV5VQY4cRyI=",
-      "integrity": "sha512-EJE+CjK+1nt3LUfbGq1Xs9fTnExJGUBxL5timeB0qaU3tHMruog8YhZ16TrNSQnJoX/qNkO6af2plTjta7klBQ==",
+      "file": "officesdk-core-runtime-0.3.0-rc.33-aarch64-apple-darwin.tar.gz",
+      "size": 44246447,
+      "sha256": "sha256-AR/MDolp2BUTRzgiZ+ybBktZ4S3FGHjggx8zdzETnbQ=",
+      "integrity": "sha512-q39k6FYFLI/MwjfFXGATblG74ZZKgzWBnGBCIlUcbSwdB2XTXxRYpFJD4j0NaBLLkhjKG/GVLO99Im4RR53BHQ==",
       "binary": "offline-kit-runtime",
       "files": {
         "LICENSE.md": {
-          "sha256": "sha256-zLZ0JpkUpY6Mr8JWgSaRNPmBKmKj6jtH7ZEU8DYH8sQ="
+          "sha256": "sha256-H0sPsoyeMvnWNspoW0aQnJllCOHureGWt/KB3mG6TXc="
         },
         "compose-worker": {
-          "sha256": "sha256-bzh8HjSAiUQzLOEF5lafv1nPZTaq8ANMUBLlcdX59F4=",
+          "sha256": "sha256-7F1t5DH5L0XtQoMI0omRumf3WcHsjk3NgZ3jvmUsLKs=",
           "executable": true
         },
         "guide/01-program.md": {
-          "sha256": "sha256-M2y2lp8w4EmomdBb2jWkgaDVoSnRl6lu6nkruOFvHgg="
+          "sha256": "sha256-is09qsbGNnZqfg9PX6QEJNdmZvIfZYruEpk4vWB1X0E="
         },
         "guide/02-frames.md": {
-          "sha256": "sha256-1e8G3E3Of//5t4U7x483ac1kJBhRRrcvF1Hx3SGrkyQ="
+          "sha256": "sha256-M6rkjNwhWAdgdSKjsTTGYH/5wQ8F3X6njnj103PwgR0="
         },
         "guide/03-calls.md": {
-          "sha256": "sha256-xDZxfuTYV7ux3pZrBOi3HTuda+DNVkWHYUKg+P7CONE="
+          "sha256": "sha256-r0TvrUzugleeBTD59OESMK+6Hl45rC0qUjVAIl9HimI="
         },
         "guide/04-results.md": {
-          "sha256": "sha256-s0/Xgi9ngSI1C6yzJZu1chxaWjbC73wA6vXsThIaNbM="
+          "sha256": "sha256-xQjxuSiNAo155eBdRFc494vq10W+S/mgF8/5/rt5re0="
         },
         "guide/05-host.md": {
-          "sha256": "sha256-TS23yYU7X4Ubbp3JsAbCJ/5y2P36XJVMcZ3sYGKG9S8="
+          "sha256": "sha256-sIFdMBstBhrOZDsJtZl5BBvtYNf6Vuad/X+PXdNClaE="
         },
         "guide/06-embedded.md": {
-          "sha256": "sha256-unofxU1yhOFFZ4+5Jk/fjWEZCum7wZIPYLzZ5oVhZtk="
+          "sha256": "sha256-2oppnXNLEUSGYbCgWUU3R8YUPzT3tvfB/aaKjhJMvbE="
+        },
+        "guide/07-license.md": {
+          "sha256": "sha256-XrTliq6H5Fe/CrfhFiWrvuBDttHlHKPfnvib5cVDFRw="
         },
         "guide/README.md": {
-          "sha256": "sha256-hjbOfNpCSV9W1zgsCz/urEKMT56hS5ljqa8f/qHitO0="
+          "sha256": "sha256-knVdjRudZpBAfr9t96T9W2Zfr10QqaAHINvx1bnRBgw="
         },
         "guide/host-channel.json": {
-          "sha256": "sha256-+VRF1r5kNXV6GWtgwXS7RcWz853KFaYg0VR6nlWviMM="
+          "sha256": "sha256-gIZamuHgbZbypFQeFHkoNy2Opk4C2Oza+byiQa/ATLM="
         },
         "modoc.js": {
           "sha256": "sha256-KLymnp1yZwZTigsEx+lwe1ZdNnIm+0nRc68ZY49EKN8="
         },
         "mow_wasm.d.ts": {
-          "sha256": "sha256-n20P9oqg8VHTP07UKTxjWF0qVS54YO28XH3A2cpHxYc="
+          "sha256": "sha256-5Ml7kfkS9RTG/Jxl/BSv79NCdj5CxFpBJ7MpmvTIMiY="
         },
         "mow_wasm.js": {
-          "sha256": "sha256-Je2v3KbqXxQOWE4tT3MqJUbaGC7hc85Xnal4oKxLEfU="
+          "sha256": "sha256-oMks+RVQ/dYBIkVQcTtDXpSc6vWoUIer7Hf43iwqEMU="
         },
         "mow_wasm_bg.wasm": {
-          "sha256": "sha256-jARt1XFAyvCxXacphMD/DrKqyJRZsvEQwyG/cNuCKRk="
+          "sha256": "sha256-zwk7jdxbvnol5BbuRgnJFhIfxRJuuD2jg9gXPA/13Ro="
         },
         "offline-kit-runtime": {
-          "sha256": "sha256-JKqji/Z53PvZAko1nSuQ3ah/jdBPRrpZHXj35RdGRDM=",
+          "sha256": "sha256-QgHnwpWc196InEInMf0XaiIAkN8mMtXYlTgHBpvXOyo=",
           "executable": true
         },
         "release.json": {
-          "sha256": "sha256-gpAzp1GNgFmJZULKA8TXYzR8AYyxgHBWmP/cz/jkSFw="
+          "sha256": "sha256-PTv7QlToCIwv/YUYPlBSColLR0u3e/9qwpoPO0gBjuk="
         }
       }
     },
     "win32-arm64": {
       "status": "test",
-      "file": "officesdk-core-runtime-0.3.0-rc.1-aarch64-pc-windows-msvc.tar.gz",
-      "size": 42237409,
-      "sha256": "sha256-p+Y3n6RvK9AMOmGCDxh/FpnKX84BmWf8KYUHaHMdXd8=",
-      "integrity": "sha512-sS7kwXfy+sq1HbDVw7NWReKez2YrKOW1gmNVzxw9uL/Z+cjdy6Ugt3KHpqIWaBzSMCDG3lh/+gLLfI7IH4BIDQ==",
+      "file": "officesdk-core-runtime-0.3.0-rc.33-aarch64-pc-windows-msvc.tar.gz",
+      "size": 44047433,
+      "sha256": "sha256-F/xcQM+pIt8rE8Kms97AA1xtQ7Pem6NiM344EgURp8o=",
+      "integrity": "sha512-97oqxiV6w7oj4JyKT4+cf10p4xQ04PMeb3xRpOeOTZvhs/uHgU88ZnGZV4/ygzvF+C6TKLrA7DLPlMrbl7uFZg==",
       "binary": "offline-kit-runtime.exe",
       "files": {
         "LICENSE.md": {
-          "sha256": "sha256-zLZ0JpkUpY6Mr8JWgSaRNPmBKmKj6jtH7ZEU8DYH8sQ="
+          "sha256": "sha256-H0sPsoyeMvnWNspoW0aQnJllCOHureGWt/KB3mG6TXc="
         },
         "compose-worker.exe": {
-          "sha256": "sha256-NS2DVvCqGLdUeTEpCQpUMuhpJzvAIgg2mpgzeYEM+14=",
+          "sha256": "sha256-EvXkPS+COprXVEBeGf7QiYGRwl0DXziRaTDrpmxHbM0=",
           "executable": true
         },
         "guide/01-program.md": {
-          "sha256": "sha256-M2y2lp8w4EmomdBb2jWkgaDVoSnRl6lu6nkruOFvHgg="
+          "sha256": "sha256-is09qsbGNnZqfg9PX6QEJNdmZvIfZYruEpk4vWB1X0E="
         },
         "guide/02-frames.md": {
-          "sha256": "sha256-1e8G3E3Of//5t4U7x483ac1kJBhRRrcvF1Hx3SGrkyQ="
+          "sha256": "sha256-M6rkjNwhWAdgdSKjsTTGYH/5wQ8F3X6njnj103PwgR0="
         },
         "guide/03-calls.md": {
-          "sha256": "sha256-xDZxfuTYV7ux3pZrBOi3HTuda+DNVkWHYUKg+P7CONE="
+          "sha256": "sha256-r0TvrUzugleeBTD59OESMK+6Hl45rC0qUjVAIl9HimI="
         },
         "guide/04-results.md": {
-          "sha256": "sha256-s0/Xgi9ngSI1C6yzJZu1chxaWjbC73wA6vXsThIaNbM="
+          "sha256": "sha256-xQjxuSiNAo155eBdRFc494vq10W+S/mgF8/5/rt5re0="
         },
         "guide/05-host.md": {
-          "sha256": "sha256-TS23yYU7X4Ubbp3JsAbCJ/5y2P36XJVMcZ3sYGKG9S8="
+          "sha256": "sha256-sIFdMBstBhrOZDsJtZl5BBvtYNf6Vuad/X+PXdNClaE="
         },
         "guide/06-embedded.md": {
-          "sha256": "sha256-unofxU1yhOFFZ4+5Jk/fjWEZCum7wZIPYLzZ5oVhZtk="
+          "sha256": "sha256-2oppnXNLEUSGYbCgWUU3R8YUPzT3tvfB/aaKjhJMvbE="
+        },
+        "guide/07-license.md": {
+          "sha256": "sha256-XrTliq6H5Fe/CrfhFiWrvuBDttHlHKPfnvib5cVDFRw="
         },
         "guide/README.md": {
-          "sha256": "sha256-hjbOfNpCSV9W1zgsCz/urEKMT56hS5ljqa8f/qHitO0="
+          "sha256": "sha256-knVdjRudZpBAfr9t96T9W2Zfr10QqaAHINvx1bnRBgw="
         },
         "guide/host-channel.json": {
-          "sha256": "sha256-+VRF1r5kNXV6GWtgwXS7RcWz853KFaYg0VR6nlWviMM="
+          "sha256": "sha256-gIZamuHgbZbypFQeFHkoNy2Opk4C2Oza+byiQa/ATLM="
         },
         "modoc.js": {
           "sha256": "sha256-KLymnp1yZwZTigsEx+lwe1ZdNnIm+0nRc68ZY49EKN8="
         },
         "mow_wasm.d.ts": {
-          "sha256": "sha256-n20P9oqg8VHTP07UKTxjWF0qVS54YO28XH3A2cpHxYc="
+          "sha256": "sha256-5Ml7kfkS9RTG/Jxl/BSv79NCdj5CxFpBJ7MpmvTIMiY="
         },
         "mow_wasm.js": {
-          "sha256": "sha256-Je2v3KbqXxQOWE4tT3MqJUbaGC7hc85Xnal4oKxLEfU="
+          "sha256": "sha256-oMks+RVQ/dYBIkVQcTtDXpSc6vWoUIer7Hf43iwqEMU="
         },
         "mow_wasm_bg.wasm": {
-          "sha256": "sha256-jARt1XFAyvCxXacphMD/DrKqyJRZsvEQwyG/cNuCKRk="
+          "sha256": "sha256-zwk7jdxbvnol5BbuRgnJFhIfxRJuuD2jg9gXPA/13Ro="
         },
         "offline-kit-runtime.exe": {
-          "sha256": "sha256-92Zh1C1D0TqC6KvUgA5uxFUzxBlT1JvrkonGA7pVmgo=",
+          "sha256": "sha256-DIiXFEjxv70V77xMw69nk06/uNum42VwPCzxwDgMjfA=",
           "executable": true
         },
         "release.json": {
-          "sha256": "sha256-gpAzp1GNgFmJZULKA8TXYzR8AYyxgHBWmP/cz/jkSFw="
+          "sha256": "sha256-PTv7QlToCIwv/YUYPlBSColLR0u3e/9qwpoPO0gBjuk="
         }
       }
     },
     "openharmony-arm64": {
       "status": "test",
-      "file": "officesdk-core-runtime-0.3.0-rc.1-aarch64-unknown-linux-ohos.tar.gz",
-      "size": 47742334,
-      "sha256": "sha256-qlklYkd9FnlgagbgvEOY2dan5k1p4/5cbDKLRR7aXI8=",
-      "integrity": "sha512-u1xi2tFYQH5abvpqbtmO+mr1PL5oQ4bW9uZbDW5O9HctfVtRIHkK4Wso85HHTLpqf9zOS1FWwMFYhWuUByQD2w==",
+      "file": "officesdk-core-runtime-0.3.0-rc.33-aarch64-unknown-linux-ohos.tar.gz",
+      "size": 43298812,
+      "sha256": "sha256-X7GmNMlehXynra2gHI23R7O1jtxGdUCkCBHxaIlcu98=",
+      "integrity": "sha512-PfxLbLlp/TELWghC9xGCeWkk8yupN+JV6b3KgwTzJfOUC8c7lGwmt4eD1GcAU0T8ZCKfyBCjFlhxkzqVC4e1HQ==",
       "module": "liboffline_kit.so",
       "files": {
         "LICENSE.md": {
-          "sha256": "sha256-zLZ0JpkUpY6Mr8JWgSaRNPmBKmKj6jtH7ZEU8DYH8sQ="
+          "sha256": "sha256-H0sPsoyeMvnWNspoW0aQnJllCOHureGWt/KB3mG6TXc="
         },
         "guide/01-program.md": {
-          "sha256": "sha256-M2y2lp8w4EmomdBb2jWkgaDVoSnRl6lu6nkruOFvHgg="
+          "sha256": "sha256-is09qsbGNnZqfg9PX6QEJNdmZvIfZYruEpk4vWB1X0E="
         },
         "guide/02-frames.md": {
-          "sha256": "sha256-1e8G3E3Of//5t4U7x483ac1kJBhRRrcvF1Hx3SGrkyQ="
+          "sha256": "sha256-M6rkjNwhWAdgdSKjsTTGYH/5wQ8F3X6njnj103PwgR0="
         },
         "guide/03-calls.md": {
-          "sha256": "sha256-xDZxfuTYV7ux3pZrBOi3HTuda+DNVkWHYUKg+P7CONE="
+          "sha256": "sha256-r0TvrUzugleeBTD59OESMK+6Hl45rC0qUjVAIl9HimI="
         },
         "guide/04-results.md": {
-          "sha256": "sha256-s0/Xgi9ngSI1C6yzJZu1chxaWjbC73wA6vXsThIaNbM="
+          "sha256": "sha256-xQjxuSiNAo155eBdRFc494vq10W+S/mgF8/5/rt5re0="
         },
         "guide/05-host.md": {
-          "sha256": "sha256-TS23yYU7X4Ubbp3JsAbCJ/5y2P36XJVMcZ3sYGKG9S8="
+          "sha256": "sha256-sIFdMBstBhrOZDsJtZl5BBvtYNf6Vuad/X+PXdNClaE="
         },
         "guide/06-embedded.md": {
-          "sha256": "sha256-unofxU1yhOFFZ4+5Jk/fjWEZCum7wZIPYLzZ5oVhZtk="
+          "sha256": "sha256-2oppnXNLEUSGYbCgWUU3R8YUPzT3tvfB/aaKjhJMvbE="
+        },
+        "guide/07-license.md": {
+          "sha256": "sha256-XrTliq6H5Fe/CrfhFiWrvuBDttHlHKPfnvib5cVDFRw="
         },
         "guide/README.md": {
-          "sha256": "sha256-hjbOfNpCSV9W1zgsCz/urEKMT56hS5ljqa8f/qHitO0="
+          "sha256": "sha256-knVdjRudZpBAfr9t96T9W2Zfr10QqaAHINvx1bnRBgw="
         },
         "guide/host-channel.json": {
-          "sha256": "sha256-+VRF1r5kNXV6GWtgwXS7RcWz853KFaYg0VR6nlWviMM="
+          "sha256": "sha256-gIZamuHgbZbypFQeFHkoNy2Opk4C2Oza+byiQa/ATLM="
         },
         "index.d.ts": {
-          "sha256": "sha256-B86RHMfXwcrVldAWMSLU2lhmvbeUKa7xkFdwBURUdV4="
+          "sha256": "sha256-qbsEAEuRVq9CNBocA+DIfCzeKgcPvfIH9SmNRBDh+OY="
         },
         "liboffline_kit.so": {
-          "sha256": "sha256-DIXZs6sepGueOcQDD9dkWLstJ0A9sGUd/k1InzHGaug=",
+          "sha256": "sha256-K7YppfF+R7MhGhbtgnWt4gqIUKtRneP9AFe2NtrJHr8=",
           "executable": true
         },
         "modoc.js": {
           "sha256": "sha256-KLymnp1yZwZTigsEx+lwe1ZdNnIm+0nRc68ZY49EKN8="
         },
         "mow_wasm.d.ts": {
-          "sha256": "sha256-n20P9oqg8VHTP07UKTxjWF0qVS54YO28XH3A2cpHxYc="
+          "sha256": "sha256-5Ml7kfkS9RTG/Jxl/BSv79NCdj5CxFpBJ7MpmvTIMiY="
         },
         "mow_wasm.js": {
-          "sha256": "sha256-Je2v3KbqXxQOWE4tT3MqJUbaGC7hc85Xnal4oKxLEfU="
+          "sha256": "sha256-oMks+RVQ/dYBIkVQcTtDXpSc6vWoUIer7Hf43iwqEMU="
         },
         "mow_wasm_bg.wasm": {
-          "sha256": "sha256-jARt1XFAyvCxXacphMD/DrKqyJRZsvEQwyG/cNuCKRk="
+          "sha256": "sha256-zwk7jdxbvnol5BbuRgnJFhIfxRJuuD2jg9gXPA/13Ro="
         },
         "release.json": {
-          "sha256": "sha256-gpAzp1GNgFmJZULKA8TXYzR8AYyxgHBWmP/cz/jkSFw="
+          "sha256": "sha256-PTv7QlToCIwv/YUYPlBSColLR0u3e/9qwpoPO0gBjuk="
         }
       }
     },
     "darwin-x64": {
       "status": "test",
-      "file": "officesdk-core-runtime-0.3.0-rc.1-x86_64-apple-darwin.tar.gz",
-      "size": 59888763,
-      "sha256": "sha256-iN39sShqPDJ3hU7UzlD4yBI1eO7mnVaUCRJOjgOasw8=",
-      "integrity": "sha512-VFSQl9XmU5jdhztHVadMOLwJeGZyt7fcCkg00V/6sXSUiHsW/ZiekRHzNtEWWmT/vU2G5gFakpPosL5Ao9+05w==",
+      "file": "officesdk-core-runtime-0.3.0-rc.33-x86_64-apple-darwin.tar.gz",
+      "size": 45930314,
+      "sha256": "sha256-kHNUfOev7Fp90HpQkw5FX6PRCIzbE1kPXr92Pxl0aqM=",
+      "integrity": "sha512-zKT8MT/LOHm+ub1Wuc7nefXE3E+lVgwxwdU5IlemeYwU54BcpyJAeZQrDV3gGQsV8Vxl3iIsp+4wwbdDBr/OWA==",
       "binary": "offline-kit-runtime",
       "files": {
         "LICENSE.md": {
-          "sha256": "sha256-zLZ0JpkUpY6Mr8JWgSaRNPmBKmKj6jtH7ZEU8DYH8sQ="
+          "sha256": "sha256-H0sPsoyeMvnWNspoW0aQnJllCOHureGWt/KB3mG6TXc="
         },
         "compose-worker": {
-          "sha256": "sha256-4Adq9EJ49s88rGmpfhnZUt3rFrbsdlT3F9tDd//Ztq8=",
+          "sha256": "sha256-ONrA+h/CzEdsse36Dcx+FcymOvk208XFoF3E/uAA+OI=",
           "executable": true
         },
         "guide/01-program.md": {
-          "sha256": "sha256-M2y2lp8w4EmomdBb2jWkgaDVoSnRl6lu6nkruOFvHgg="
+          "sha256": "sha256-is09qsbGNnZqfg9PX6QEJNdmZvIfZYruEpk4vWB1X0E="
         },
         "guide/02-frames.md": {
-          "sha256": "sha256-1e8G3E3Of//5t4U7x483ac1kJBhRRrcvF1Hx3SGrkyQ="
+          "sha256": "sha256-M6rkjNwhWAdgdSKjsTTGYH/5wQ8F3X6njnj103PwgR0="
         },
         "guide/03-calls.md": {
-          "sha256": "sha256-xDZxfuTYV7ux3pZrBOi3HTuda+DNVkWHYUKg+P7CONE="
+          "sha256": "sha256-r0TvrUzugleeBTD59OESMK+6Hl45rC0qUjVAIl9HimI="
         },
         "guide/04-results.md": {
-          "sha256": "sha256-s0/Xgi9ngSI1C6yzJZu1chxaWjbC73wA6vXsThIaNbM="
+          "sha256": "sha256-xQjxuSiNAo155eBdRFc494vq10W+S/mgF8/5/rt5re0="
         },
         "guide/05-host.md": {
-          "sha256": "sha256-TS23yYU7X4Ubbp3JsAbCJ/5y2P36XJVMcZ3sYGKG9S8="
+          "sha256": "sha256-sIFdMBstBhrOZDsJtZl5BBvtYNf6Vuad/X+PXdNClaE="
         },
         "guide/06-embedded.md": {
-          "sha256": "sha256-unofxU1yhOFFZ4+5Jk/fjWEZCum7wZIPYLzZ5oVhZtk="
+          "sha256": "sha256-2oppnXNLEUSGYbCgWUU3R8YUPzT3tvfB/aaKjhJMvbE="
+        },
+        "guide/07-license.md": {
+          "sha256": "sha256-XrTliq6H5Fe/CrfhFiWrvuBDttHlHKPfnvib5cVDFRw="
         },
         "guide/README.md": {
-          "sha256": "sha256-hjbOfNpCSV9W1zgsCz/urEKMT56hS5ljqa8f/qHitO0="
+          "sha256": "sha256-knVdjRudZpBAfr9t96T9W2Zfr10QqaAHINvx1bnRBgw="
         },
         "guide/host-channel.json": {
-          "sha256": "sha256-+VRF1r5kNXV6GWtgwXS7RcWz853KFaYg0VR6nlWviMM="
+          "sha256": "sha256-gIZamuHgbZbypFQeFHkoNy2Opk4C2Oza+byiQa/ATLM="
         },
         "modoc.js": {
           "sha256": "sha256-KLymnp1yZwZTigsEx+lwe1ZdNnIm+0nRc68ZY49EKN8="
         },
         "mow_wasm.d.ts": {
-          "sha256": "sha256-n20P9oqg8VHTP07UKTxjWF0qVS54YO28XH3A2cpHxYc="
+          "sha256": "sha256-5Ml7kfkS9RTG/Jxl/BSv79NCdj5CxFpBJ7MpmvTIMiY="
         },
         "mow_wasm.js": {
-          "sha256": "sha256-Je2v3KbqXxQOWE4tT3MqJUbaGC7hc85Xnal4oKxLEfU="
+          "sha256": "sha256-oMks+RVQ/dYBIkVQcTtDXpSc6vWoUIer7Hf43iwqEMU="
         },
         "mow_wasm_bg.wasm": {
-          "sha256": "sha256-jARt1XFAyvCxXacphMD/DrKqyJRZsvEQwyG/cNuCKRk="
+          "sha256": "sha256-zwk7jdxbvnol5BbuRgnJFhIfxRJuuD2jg9gXPA/13Ro="
         },
         "offline-kit-runtime": {
-          "sha256": "sha256-/tGCJsaa0LL2PRVw5Xfz3EiCF/61vpSReRVGnN1XoQI=",
+          "sha256": "sha256-Tspykh2sALj8QHbEo5kKGcI3PvZms/FuU1iBKkqlQkU=",
           "executable": true
         },
         "release.json": {
-          "sha256": "sha256-gpAzp1GNgFmJZULKA8TXYzR8AYyxgHBWmP/cz/jkSFw="
+          "sha256": "sha256-PTv7QlToCIwv/YUYPlBSColLR0u3e/9qwpoPO0gBjuk="
         }
       }
     },
     "win32-x64": {
       "status": "test",
-      "file": "officesdk-core-runtime-0.3.0-rc.1-x86_64-pc-windows-msvc.tar.gz",
-      "size": 47134281,
-      "sha256": "sha256-TGTk00DuS4EZjfNsuMdW8v/tsdSLo6rEihtlym2dv0k=",
-      "integrity": "sha512-HtW3QZESA/jL6OlOKzcwJtt61EO4miDuSjQ/Sf16wX56buwSR/tJQPaRQIbD5qmE4fg+L9JVKjIpbhIc4zPkNg==",
+      "file": "officesdk-core-runtime-0.3.0-rc.33-x86_64-pc-windows-msvc.tar.gz",
+      "size": 46972844,
+      "sha256": "sha256-WE3Fw6tYLCPzR1X+KpTsMsw9WzxFPmKGdrWx7r0vNEI=",
+      "integrity": "sha512-nipZBI252OTUNBGqwaQRA/BZ7QcQZM2y3MXwAeUpTstX3zPeR2Jur5aYnh3WL1TV0AHvbURY85FTG9nnEFLntg==",
       "binary": "offline-kit-runtime.exe",
       "files": {
         "LICENSE.md": {
-          "sha256": "sha256-zLZ0JpkUpY6Mr8JWgSaRNPmBKmKj6jtH7ZEU8DYH8sQ="
+          "sha256": "sha256-H0sPsoyeMvnWNspoW0aQnJllCOHureGWt/KB3mG6TXc="
         },
         "compose-worker.exe": {
-          "sha256": "sha256-rZdt+UyDcaM6zowgfHwoVdUt3weuX3vSbRRwNUIArxU=",
+          "sha256": "sha256-nFbzzKNALBUuWJMMt3h6Qi7y2sZoZN/9v6YO0rfFJfQ=",
           "executable": true
         },
         "guide/01-program.md": {
-          "sha256": "sha256-M2y2lp8w4EmomdBb2jWkgaDVoSnRl6lu6nkruOFvHgg="
+          "sha256": "sha256-is09qsbGNnZqfg9PX6QEJNdmZvIfZYruEpk4vWB1X0E="
         },
         "guide/02-frames.md": {
-          "sha256": "sha256-1e8G3E3Of//5t4U7x483ac1kJBhRRrcvF1Hx3SGrkyQ="
+          "sha256": "sha256-M6rkjNwhWAdgdSKjsTTGYH/5wQ8F3X6njnj103PwgR0="
         },
         "guide/03-calls.md": {
-          "sha256": "sha256-xDZxfuTYV7ux3pZrBOi3HTuda+DNVkWHYUKg+P7CONE="
+          "sha256": "sha256-r0TvrUzugleeBTD59OESMK+6Hl45rC0qUjVAIl9HimI="
         },
         "guide/04-results.md": {
-          "sha256": "sha256-s0/Xgi9ngSI1C6yzJZu1chxaWjbC73wA6vXsThIaNbM="
+          "sha256": "sha256-xQjxuSiNAo155eBdRFc494vq10W+S/mgF8/5/rt5re0="
         },
         "guide/05-host.md": {
-          "sha256": "sha256-TS23yYU7X4Ubbp3JsAbCJ/5y2P36XJVMcZ3sYGKG9S8="
+          "sha256": "sha256-sIFdMBstBhrOZDsJtZl5BBvtYNf6Vuad/X+PXdNClaE="
         },
         "guide/06-embedded.md": {
-          "sha256": "sha256-unofxU1yhOFFZ4+5Jk/fjWEZCum7wZIPYLzZ5oVhZtk="
+          "sha256": "sha256-2oppnXNLEUSGYbCgWUU3R8YUPzT3tvfB/aaKjhJMvbE="
+        },
+        "guide/07-license.md": {
+          "sha256": "sha256-XrTliq6H5Fe/CrfhFiWrvuBDttHlHKPfnvib5cVDFRw="
         },
         "guide/README.md": {
-          "sha256": "sha256-hjbOfNpCSV9W1zgsCz/urEKMT56hS5ljqa8f/qHitO0="
+          "sha256": "sha256-knVdjRudZpBAfr9t96T9W2Zfr10QqaAHINvx1bnRBgw="
         },
         "guide/host-channel.json": {
-          "sha256": "sha256-+VRF1r5kNXV6GWtgwXS7RcWz853KFaYg0VR6nlWviMM="
+          "sha256": "sha256-gIZamuHgbZbypFQeFHkoNy2Opk4C2Oza+byiQa/ATLM="
         },
         "modoc.js": {
           "sha256": "sha256-KLymnp1yZwZTigsEx+lwe1ZdNnIm+0nRc68ZY49EKN8="
         },
         "mow_wasm.d.ts": {
-          "sha256": "sha256-n20P9oqg8VHTP07UKTxjWF0qVS54YO28XH3A2cpHxYc="
+          "sha256": "sha256-5Ml7kfkS9RTG/Jxl/BSv79NCdj5CxFpBJ7MpmvTIMiY="
         },
         "mow_wasm.js": {
-          "sha256": "sha256-Je2v3KbqXxQOWE4tT3MqJUbaGC7hc85Xnal4oKxLEfU="
+          "sha256": "sha256-oMks+RVQ/dYBIkVQcTtDXpSc6vWoUIer7Hf43iwqEMU="
         },
         "mow_wasm_bg.wasm": {
-          "sha256": "sha256-jARt1XFAyvCxXacphMD/DrKqyJRZsvEQwyG/cNuCKRk="
+          "sha256": "sha256-zwk7jdxbvnol5BbuRgnJFhIfxRJuuD2jg9gXPA/13Ro="
         },
         "offline-kit-runtime.exe": {
-          "sha256": "sha256-Kosds7Wgff3bf+9N3Zeq6FQIgJl8JPIpVvCvcSPbDQg=",
+          "sha256": "sha256-yZDWvezn0OWaBpmOuqwgu1QKYQWQpweK0GIolBAkVXw=",
           "executable": true
         },
         "release.json": {
-          "sha256": "sha256-gpAzp1GNgFmJZULKA8TXYzR8AYyxgHBWmP/cz/jkSFw="
+          "sha256": "sha256-PTv7QlToCIwv/YUYPlBSColLR0u3e/9qwpoPO0gBjuk="
         }
       }
     }
   },
   "editor": {
-    "file": "officesdk-officesdk-core-editor-0.3.0-rc.1.tgz",
-    "size": 33278957,
-    "sha256": "sha256-XG4OCabuTJMVJHa7ZrQ8LGapDJkTNngaBRakL647g0Y=",
-    "integrity": "sha512-OMtVneK2FzKlT1VXAgVcRkOp3vzB6lstvs+RGJZ06EKhJFKebe1sDYUTyxqL8aaFpm46X6o9YOkQbUKT22UCqQ==",
+    "file": "officesdk-officesdk-core-editor-0.3.0-rc.33.tgz",
+    "size": 37694323,
+    "sha256": "sha256-JLNkFwvxBI8AdadBbFOJkaxtyQutAZGrC+JgLDJgsko=",
+    "integrity": "sha512-EGN4nx/taqPvCZRhvNkAO1SisTeIX0PuYfitTyOpSxxX7DGvCoN+h3WdzQL8PcCy78PtYWIKqkVOKJaLBbbHhA==",
     "root": "package/dist/resources",
     "npm": {
       "registry": "https://registry.npmjs.org/",
       "package": "@officesdk/officesdk-core-editor",
-      "version": "0.3.0-rc.1"
+      "version": "0.3.0-rc.33"
     },
     "sources": [
       {
@@ -336,12 +351,12 @@
         "kind": "npm",
         "registry": "https://registry.npmjs.org/",
         "package": "@officesdk/officesdk-core-editor",
-        "version": "0.3.0-rc.1"
+        "version": "0.3.0-rc.33"
       }
     ],
     "files": {
       "catalog.json": {
-        "sha256": "sha256-LJJrSCMDbCzehEa1RJpoviagx7ZdI1Jj2TBgW60fZTs="
+        "sha256": "sha256-X2UbWFG2ukhg4ZjOEooTCqEtcI1HItpOS6fOw6yO98o="
       },
       "inputs.json": {
         "sha256": "sha256-i752AFra54oSix61za5rrRKOhT1C+hW35nbjwL0p1ag="
@@ -469,26 +484,26 @@
       "pdf/assets/serverError-BaXn0ilF-BaXn0ilF.png": {
         "sha256": "sha256-5r3XjppJBUbw8DetLfDVLQDTs0I47DEocl8/MbSStpw="
       },
-      "pdf/assets/style-EVKI9yvS.css": {
-        "sha256": "sha256-Bas/uYUV4cGxp15UY/E7pGMZsQ56a0ealxMS6XWBXbg="
+      "pdf/assets/style-BF9LorDx.css": {
+        "sha256": "sha256-z6dtcsBkDKWMSkEwSzuR1ywgWUvo4QU5JOkRL63SzIg="
       },
       "pdf/assets/trashEmpty-BJ_q8Aaq-BJ_q8Aaq.png": {
         "sha256": "sha256-fjbe2BUuWKa+5vHT7VOY2IqkJ4stmAN/2c4F4rJd+qM="
       },
       "pdf/catalog-suite.json": {
-        "sha256": "sha256-KchA/vavzv6k7YU8gkwmWNhBBx7fqJrSaDM3YDsUsmI="
+        "sha256": "sha256-hXqcsbIdQW7yZC69JnLkC1BiFiZiHL30zma92qIpxms="
       },
       "pdf/manifest.json": {
-        "sha256": "sha256-pMC0kW7usIB9fsnF2FnoBygRw7ZnG5UusXjywE61Edg="
+        "sha256": "sha256-6uLokzSBhMuWTVWhVkZeiGEKX5EGRczcB8dD9UmkDEk="
       },
       "pdf/pdf-sdk-marks-BW-THRtr.js": {
         "sha256": "sha256-w932ziBuKIboLYEEq+2S6crkEF3RJC6qRNDmHhfQqkE="
       },
       "pdf/pdf-sdk.js": {
-        "sha256": "sha256-fxq6MlIvyE0FkQ3wscwk9OtCRX61XpePm7bXJioftlo="
+        "sha256": "sha256-+Q2c9c+LCgJdW6CPXwo8IQt3TN7ii0XOQXMGc6DZQ5Q="
       },
       "ppt/assets.json": {
-        "sha256": "sha256-mKGc9PXV6jNvMND0Fu5AFTgZ7ZXZ0h8t1q2FlunpNwQ="
+        "sha256": "sha256-qrSPVb77uh63BX/ZlrdD2Eb0QAHkKXLbLAchAhWawEg="
       },
       "ppt/cjs/loader.cjs": {
         "sha256": "sha256-97SZSpSBA2mAeDemPVsgsbvRK7q3c4SmT3vPwRNkSqA="
@@ -497,517 +512,589 @@
         "sha256": "sha256-hppqefRcKiswb72Ur5w84UW3I5GoWYmcEHdDxeMb8Zo="
       },
       "ppt/index.d.cts": {
-        "sha256": "sha256-VpBZCxTBPJ3rHOb1T9l0IH2jnmexXAh0xe334Kg9DpI="
+        "sha256": "sha256-PC2BXKHP9QCkovcXgIVbPrWsdfi1/sjiVTn0S1t1Ey0="
       },
       "ppt/index.d.ts": {
-        "sha256": "sha256-VpBZCxTBPJ3rHOb1T9l0IH2jnmexXAh0xe334Kg9DpI="
+        "sha256": "sha256-PC2BXKHP9QCkovcXgIVbPrWsdfi1/sjiVTn0S1t1Ey0="
       },
       "ppt/locales/lizard-service-ppt-sdk/en-US.js": {
-        "sha256": "sha256-iXL0j2nvx3HwAUSZa1RXs4LuTxMOsEYeXz0UM3aYikk="
+        "sha256": "sha256-/r+vrf1AOMz0lKhtiQWhyC+HXjt8XbZXRkv3HgQBPs8="
       },
       "ppt/locales/lizard-service-ppt-sdk/zh-CN.js": {
-        "sha256": "sha256-G1pWBcGf0SfXzpXcizwfcTtOJFf5CVqkldjxgL/zWhs="
+        "sha256": "sha256-kSDJL25VwIudW0flVB6fYnec8vLE4pKGiSJqqzCHTck="
       },
       "ppt/manifest.json": {
-        "sha256": "sha256-wH1v8mdfY0vZnCbxk9Kd3fk+iCiYQ17gF5EDgxl8Ugw="
+        "sha256": "sha256-ni0awdwyHrPGdpC+zG7de/1miRS8qcSE0696ebWDp14="
       },
       "ppt/package.json": {
-        "sha256": "sha256-53CiOUmhPvlbDVPAU4WVQYqjtCBM15uYua0OG64X6MQ="
+        "sha256": "sha256-pWaHWnWczsMul3w4TUnLlvggsL3T5U2eSE+UT/gRu3g="
       },
-      "ppt/ppt-sdk/assets/accountDisabled-APcOzEN3-8300f46b.png": {
+      "ppt/ppt-sdk/assets/accountDisabled-APcOzEN3-9c31d0a8.png": {
         "sha256": "sha256-e0ttAEhOVQB3iIz7d9TkNDDkhW8lopBrbkv5bAVYzbs="
       },
-      "ppt/ppt-sdk/assets/addList-CptXmYRz-4332b81a.png": {
+      "ppt/ppt-sdk/assets/addList-CptXmYRz-f4e01838.png": {
         "sha256": "sha256-3w0Cv7dirLEtTMiR2/sy9o7/g4ukZeSxuRuaYEA/X8E="
       },
-      "ppt/ppt-sdk/assets/addMoreFiles-BFpowjsR-3842be40.png": {
+      "ppt/ppt-sdk/assets/addMoreFiles-BFpowjsR-85637dd6.png": {
         "sha256": "sha256-GNeXNYA2COJCCCVGXBSB08/pfGmuqOttqNbA4OHoGxk="
       },
-      "ppt/ppt-sdk/assets/commentEmpty-DCjfPXH0-87cf3f15.png": {
+      "ppt/ppt-sdk/assets/commentEmpty-DCjfPXH0-8155005b.png": {
         "sha256": "sha256-5EZd1skyzu/qHBbF8zZP4C5/HzfEAxj2erzItMWQF1M="
       },
-      "ppt/ppt-sdk/assets/completeList-59d-6a9C-bb15e74d.png": {
+      "ppt/ppt-sdk/assets/completeList-59d-6a9C-3524d15d.png": {
         "sha256": "sha256-3P2CaUQMUbAbcylMcytG4RsyoeuUnqe2BpNw/Y8+IGE="
       },
-      "ppt/ppt-sdk/assets/document-cover-bb8b9873.png": {
-        "sha256": "sha256-j1uj4LTVq11G0LcmO7h/McMYZyBtbwopGxr51koOPrs="
-      },
-      "ppt/ppt-sdk/assets/emptyFileContent-C4A4Ac3M-63e54195.png": {
+      "ppt/ppt-sdk/assets/emptyFileContent-C4A4Ac3M-df399395.png": {
         "sha256": "sha256-gudwquS8GPSTJjFcV987Ts8Qv1Q0iVLZE2cGlH27JMw="
       },
-      "ppt/ppt-sdk/assets/emptyList-9H29xXRF-1dcc2c16.png": {
+      "ppt/ppt-sdk/assets/emptyList-9H29xXRF-9c6c3dc7.png": {
         "sha256": "sha256-BWbDxuUKq3l2zM9TPBzVnstDLBm3B95JgKcejxURqCw="
       },
-      "ppt/ppt-sdk/assets/file-icons-bce3f4d4.png": {
+      "ppt/ppt-sdk/assets/file-icons-3defac1e.png": {
         "sha256": "sha256-1G1yw6yyF8L2jnDPqeVlidw81B4Js5tsjbFjmMwC6Ws="
       },
-      "ppt/ppt-sdk/assets/fileLocked-CS8wgZ2U-bc6d21ff.png": {
+      "ppt/ppt-sdk/assets/fileLocked-CS8wgZ2U-f1a1ee02.png": {
         "sha256": "sha256-Ei3iHf65JBcDG24LDdw42If6R1qgz/8dZUDn/bVeyCc="
       },
-      "ppt/ppt-sdk/assets/filePreviewUnavailable-DTyKFqk1-2a1071f7.png": {
+      "ppt/ppt-sdk/assets/filePreviewUnavailable-DTyKFqk1-f4c103d3.png": {
         "sha256": "sha256-RKMNMr7vcIX2E4BybK028yf1TU8Vy/Rct8CZ6AQ3jNU="
       },
-      "ppt/ppt-sdk/assets/historyEmpty-sexdqN9S-530bf114.png": {
+      "ppt/ppt-sdk/assets/historyEmpty-sexdqN9S-d23c0882.png": {
         "sha256": "sha256-Qi4025eL+35D9bwrpZ+m1kHlz2a1yNEcmAJ1jht5ywk="
       },
-      "ppt/ppt-sdk/assets/layout-01-a5c55ede.png": {
+      "ppt/ppt-sdk/assets/layout-01-64c91cc1.png": {
         "sha256": "sha256-i1a5bG+oVcRDKISGW0zZA72W/EP9HKFkgJoStAZbrvc="
       },
-      "ppt/ppt-sdk/assets/layout-02-0c6eb593.png": {
+      "ppt/ppt-sdk/assets/layout-02-583f8e6e.png": {
         "sha256": "sha256-gxN6cUUKdM6GLaVJNNwkDRdVtrsYHHWSBG4rDDcBSxQ="
       },
-      "ppt/ppt-sdk/assets/layout-03-dbbdf0d5.png": {
+      "ppt/ppt-sdk/assets/layout-03-d6c542bb.png": {
         "sha256": "sha256-gUOKZQIYue0ZxcIIh5/Tj19NUAVfBcI7iZabvqlxZxE="
       },
-      "ppt/ppt-sdk/assets/layout-04-9de03379.png": {
+      "ppt/ppt-sdk/assets/layout-04-7e25594f.png": {
         "sha256": "sha256-nRYh1+WyNL34TvqlLV5JoehwiL+5cMrVmIksc1bY6mk="
       },
-      "ppt/ppt-sdk/assets/layout-05-f49c0d28.png": {
+      "ppt/ppt-sdk/assets/layout-05-9b88ac91.png": {
         "sha256": "sha256-pr9/5eKL4ZucZMPLODQBgiHza5m6G5Z7vjadvL2fbj0="
       },
-      "ppt/ppt-sdk/assets/layout-06-f31bd964.png": {
+      "ppt/ppt-sdk/assets/layout-06-fcb3e378.png": {
         "sha256": "sha256-iT7rrnGghyVLV+w8Kw/E5yr/aj06ilfjsqFT15UCKvA="
       },
-      "ppt/ppt-sdk/assets/layout-07-c970327a.png": {
+      "ppt/ppt-sdk/assets/layout-07-a5512b61.png": {
         "sha256": "sha256-UKrzeRHw9K4ESZNtHYxKwOHHKt1A/6cV6YNizD6Gwos="
       },
-      "ppt/ppt-sdk/assets/layout-08-c0ab1c11.png": {
+      "ppt/ppt-sdk/assets/layout-08-8cdd2f29.png": {
         "sha256": "sha256-UzzvVLhFMqLirjvLReXlFHt9kElWs6dXvhS/YfBsX+M="
       },
-      "ppt/ppt-sdk/assets/layout-09-ddf1fcad.png": {
+      "ppt/ppt-sdk/assets/layout-09-5f2709bd.png": {
         "sha256": "sha256-Sx6kf+9ia/krgBCxkswbiMVmHjOTZIHDU6mERdO0w7Y="
       },
-      "ppt/ppt-sdk/assets/layout-10-11b74f5a.png": {
+      "ppt/ppt-sdk/assets/layout-10-5aa10179.png": {
         "sha256": "sha256-Yfnpd/8sFZDQ+OidwySOWpCLYyChGeP75gMnqmfMI5U="
       },
-      "ppt/ppt-sdk/assets/layout-11-129c5190.png": {
+      "ppt/ppt-sdk/assets/layout-11-94bd6cba.png": {
         "sha256": "sha256-o/x6/Cy7inExeFuh2iZ/o7jaLc+cJSHKSZdw3tUq8ow="
       },
-      "ppt/ppt-sdk/assets/layout-12-0c6e2581.png": {
+      "ppt/ppt-sdk/assets/layout-12-fd0d268a.png": {
         "sha256": "sha256-DGrgatqD9p+Q6UJux+T6MjhtB3dmK9kR0AmexIGNuu8="
       },
-      "ppt/ppt-sdk/assets/layout-13-b87737d9.png": {
+      "ppt/ppt-sdk/assets/layout-13-f39a1ff7.png": {
         "sha256": "sha256-c3bq+ZmLkkZKEUn7759M5DBPAKmzV5FYjd40DqjzNTM="
       },
-      "ppt/ppt-sdk/assets/layout-14-fd237e0e.png": {
+      "ppt/ppt-sdk/assets/layout-14-83ee1ce2.png": {
         "sha256": "sha256-G+X2MBmaD55GnW8/P0PW2crqJEhbWxT+dkvyw0F4nc4="
       },
-      "ppt/ppt-sdk/assets/layout-15-9dcea865.png": {
+      "ppt/ppt-sdk/assets/layout-15-dc5c855c.png": {
         "sha256": "sha256-zmW3A6JpwPfO9HY0w2ObpRYWNEy+T1amaP0hcmV3OM8="
       },
-      "ppt/ppt-sdk/assets/layout-16-081eaf87.png": {
+      "ppt/ppt-sdk/assets/layout-16-eda81cbb.png": {
         "sha256": "sha256-h6lctyZw4sy26CpKwq7c5GbHwwzaTcdovz9CofKfkcU="
       },
-      "ppt/ppt-sdk/assets/layout-17-e54d2182.png": {
+      "ppt/ppt-sdk/assets/layout-17-3dd19a8b.png": {
         "sha256": "sha256-Y1roDgsvYROkTMr8m1ZLdUfca9XYhxlQpBWV7uIXPFs="
       },
-      "ppt/ppt-sdk/assets/layout-18-91a0a505.png": {
+      "ppt/ppt-sdk/assets/layout-18-6c173e38.png": {
         "sha256": "sha256-R7d2dPmAUlzwfshwlf008OvwVJbC1Tb8Z29fflbS7ew="
       },
-      "ppt/ppt-sdk/assets/layout-19-33f06ee4.png": {
+      "ppt/ppt-sdk/assets/layout-19-dfb19cf5.png": {
         "sha256": "sha256-9Wwu/3RAX58P+6Ah4VOf7ydD+vvBgDZcDpqBTSoRQ7Y="
       },
-      "ppt/ppt-sdk/assets/layout-20-9b6f4b55.png": {
+      "ppt/ppt-sdk/assets/layout-20-c9d15bae.png": {
         "sha256": "sha256-xkpf8gwlSl11Vt8V4SB5mnCLGqCCz+aWZPS7UOFhZ6k="
       },
-      "ppt/ppt-sdk/assets/layout-21-9f8cf680.png": {
+      "ppt/ppt-sdk/assets/layout-21-cb0c7f71.png": {
         "sha256": "sha256-Wg/HKYLe4062Xmsh5RGQdWkch9Jymymkdm6TAa5KWAc="
       },
-      "ppt/ppt-sdk/assets/layout-22-244f5568.png": {
+      "ppt/ppt-sdk/assets/layout-22-80775b28.png": {
         "sha256": "sha256-ji4fugcKRwpEfuWPlJZ0w0Fx6lvbi8sZTPITFEnaeUY="
       },
-      "ppt/ppt-sdk/assets/layout-23-bd2a0463.png": {
+      "ppt/ppt-sdk/assets/layout-23-94bf8eb5.png": {
         "sha256": "sha256-PM22RqVs2f0wqogHQ+60cMQgUU9P17+dFVT/H1QbNvQ="
       },
-      "ppt/ppt-sdk/assets/layout-24-bf9848fc.png": {
+      "ppt/ppt-sdk/assets/layout-24-f0371b9a.png": {
         "sha256": "sha256-UMEiT0vn9e4zyT4RDzT/RaxBsz+ScK8QlV1moNfnEPA="
       },
-      "ppt/ppt-sdk/assets/layout-25-542415da.png": {
+      "ppt/ppt-sdk/assets/layout-25-25909b64.png": {
         "sha256": "sha256-n2apaU7nGMbHIF9rWcj9cNk0Fqc8G8XUg3fF82si4NQ="
       },
-      "ppt/ppt-sdk/assets/layout-26-c4714751.png": {
+      "ppt/ppt-sdk/assets/layout-26-d1f62475.png": {
         "sha256": "sha256-ZJ4zb6nCsyQqMSc8GVhpKS1BsCXHSwX+Z+IRzk2l0S4="
       },
-      "ppt/ppt-sdk/assets/layout-27-860a8a92.png": {
+      "ppt/ppt-sdk/assets/layout-27-5aa620e5.png": {
         "sha256": "sha256-mMuR+frAltU/JsHjWxkgk7OqfynpVajoMLyxQjmAdRE="
       },
-      "ppt/ppt-sdk/assets/layout-28-75f26d4e.png": {
+      "ppt/ppt-sdk/assets/layout-28-00cb31aa.png": {
         "sha256": "sha256-OEn/x0HuFisS/lO1OyCX1f106sVsjHHLf9A7tODWesQ="
       },
-      "ppt/ppt-sdk/assets/layout-29-a41cd23a.png": {
+      "ppt/ppt-sdk/assets/layout-29-442e9faa.png": {
         "sha256": "sha256-Pr6ASZGAcHrFksgNfCCKoafWCz/RmLv03x2/KbbluWI="
       },
-      "ppt/ppt-sdk/assets/layout-30-466dce31.png": {
+      "ppt/ppt-sdk/assets/layout-30-3e8bb839.png": {
         "sha256": "sha256-cJYPw/HCidmEi79Qd3141EExR0BzsQUmNw7wvNSFwSg="
       },
-      "ppt/ppt-sdk/assets/layout-31-86634c48.png": {
+      "ppt/ppt-sdk/assets/layout-31-aa7b3136.png": {
         "sha256": "sha256-AZFqZExQWvKxucp2/NyLlW3JpWsAES8kTF8UJ8aRbcs="
       },
-      "ppt/ppt-sdk/assets/layout-32-9cae32db.png": {
+      "ppt/ppt-sdk/assets/layout-32-4a6d7e30.png": {
         "sha256": "sha256-jOf1ObABDUYn/S1Pbd6HjB1H1ZZ7L+pD/tyIcLjtz40="
       },
-      "ppt/ppt-sdk/assets/layout-33-3dedcfff.png": {
+      "ppt/ppt-sdk/assets/layout-33-bd5f9fdb.png": {
         "sha256": "sha256-29/6KMlGOcqAPLpj8n1PaRjPeUHph+r/o0dZaReClwo="
       },
-      "ppt/ppt-sdk/assets/layout-34-8905325d.png": {
+      "ppt/ppt-sdk/assets/layout-34-48a29dc1.png": {
         "sha256": "sha256-8SYKA4WVKEF5dspm86YkWvmlCXORpUn6gDWX6bWLY5Y="
       },
-      "ppt/ppt-sdk/assets/layout-35-94359caf.png": {
+      "ppt/ppt-sdk/assets/layout-35-5c7920e1.png": {
         "sha256": "sha256-Ipum9IiGNTuJ4ttnmBXotA0OVP2Rl2JeSy5TN0ycqQM="
       },
-      "ppt/ppt-sdk/assets/layout-36-3529c9cd.png": {
+      "ppt/ppt-sdk/assets/layout-36-1b71d077.png": {
         "sha256": "sha256-0JB2AnCXSLWSIBnVPhvtg2CTGeVi70hKqy5WKtu7PNk="
       },
-      "ppt/ppt-sdk/assets/layout-37-7ce79703.png": {
+      "ppt/ppt-sdk/assets/layout-37-e40fca3f.png": {
         "sha256": "sha256-+9DBNCzRkJKrHYB2yYdMzvxlCt+MkpSLSARRA//x8r0="
       },
-      "ppt/ppt-sdk/assets/layout-38-6e25e68b.png": {
+      "ppt/ppt-sdk/assets/layout-38-b4095f3f.png": {
         "sha256": "sha256-R7Mwzq8ck7S5hmheWn7wBOtotCpo+CMYYKOymsXbwqQ="
       },
-      "ppt/ppt-sdk/assets/layout-39-6f6ce1e3.png": {
+      "ppt/ppt-sdk/assets/layout-39-67ccf1d1.png": {
         "sha256": "sha256-PcEXqWyT9C9V4W9ZtxRsZt6GBCumrxL8+ssk9iMGF+Q="
       },
-      "ppt/ppt-sdk/assets/layout-40-336636d9.png": {
+      "ppt/ppt-sdk/assets/layout-40-fb8bcca1.png": {
         "sha256": "sha256-vn23e+dzuBvi8eQPwDDLX7EZyDNa1/bxin3GoE2WdMQ="
       },
-      "ppt/ppt-sdk/assets/layout-41-773470e7.png": {
+      "ppt/ppt-sdk/assets/layout-41-ed689f6d.png": {
         "sha256": "sha256-lDwbrK/3OPKnkPwvGx20IKX3/iumqxhAW8DVr9IFj9c="
       },
-      "ppt/ppt-sdk/assets/layout-42-e8dd9369.png": {
+      "ppt/ppt-sdk/assets/layout-42-450236f6.png": {
         "sha256": "sha256-eThseO6GcV3M2E9g09QH2xMPTYspqnxZDl84FkeR7pc="
       },
-      "ppt/ppt-sdk/assets/layout-43-a5a48162.png": {
+      "ppt/ppt-sdk/assets/layout-43-65c5f7fe.png": {
         "sha256": "sha256-b/ur76NZAPtEVwifRv5IFYaheWBFPD1vD6uKMNgtQ8g="
       },
-      "ppt/ppt-sdk/assets/layout-44-388ead53.png": {
+      "ppt/ppt-sdk/assets/layout-44-a953b81e.png": {
         "sha256": "sha256-l2wwa6XQiCWEZ1WvpYUTmqDRD2VypHg9jqFrNRZ8Jhg="
       },
-      "ppt/ppt-sdk/assets/layout-45-dc988760.png": {
+      "ppt/ppt-sdk/assets/layout-45-b8183b19.png": {
         "sha256": "sha256-nztryYZdHiNt1Wd5GrEqi4TxJfGRYbVIV9dOs+QOhS4="
       },
-      "ppt/ppt-sdk/assets/layout-46-992a09c6.png": {
+      "ppt/ppt-sdk/assets/layout-46-3c5087a6.png": {
         "sha256": "sha256-9eqMjLnM6VDO7luTMCJoXxvafPDPDcXQsmjO4rKPbbs="
       },
-      "ppt/ppt-sdk/assets/layout-47-b7ff640c.png": {
+      "ppt/ppt-sdk/assets/layout-47-1f5a8cb3.png": {
         "sha256": "sha256-yYLi4XUmRNz+JmKlwsz8f30+wic7YfR15g5HJxvsQB8="
       },
-      "ppt/ppt-sdk/assets/layout-48-22f0859e.png": {
+      "ppt/ppt-sdk/assets/layout-48-2dfc3d27.png": {
         "sha256": "sha256-ZzhXqlYYfFhworCRkrQ5w5tiP3DgSMHkbVgg0+Z5JR4="
       },
-      "ppt/ppt-sdk/assets/layout-49-ba1dc638.png": {
+      "ppt/ppt-sdk/assets/layout-49-3d0793f4.png": {
         "sha256": "sha256-OYD2lvEdZUBn4W06MexUgL8bzmL5b+kodceo0DW538k="
       },
-      "ppt/ppt-sdk/assets/layout-50-5be5ff59.png": {
+      "ppt/ppt-sdk/assets/layout-50-edd3bed8.png": {
         "sha256": "sha256-43xg1/Vjp8DXcaj5AUMjZKnDaOB3yNCb0ntCelwmabI="
       },
-      "ppt/ppt-sdk/assets/layout-51-a6707ca0.png": {
+      "ppt/ppt-sdk/assets/layout-51-5a65b537.png": {
         "sha256": "sha256-vadQwfq6Vn5IFYBt8Sjwdyarvwb1QTZ8BG9dLDkZyvQ="
       },
-      "ppt/ppt-sdk/assets/layout-52-46db30fb.png": {
+      "ppt/ppt-sdk/assets/layout-52-cf086382.png": {
         "sha256": "sha256-SRYYahZHfDFhvuB6GUnvgEkNYkBFTBJUHStRcQRdMSI="
       },
-      "ppt/ppt-sdk/assets/layout-53-d35f64a7.png": {
+      "ppt/ppt-sdk/assets/layout-53-309c3f81.png": {
         "sha256": "sha256-fZydNlt+IocTQGS0+GFR/0DRQwvwe7y5QOgDczZbuJ0="
       },
-      "ppt/ppt-sdk/assets/layout-54-cc1e55ff.png": {
+      "ppt/ppt-sdk/assets/layout-54-734ab67a.png": {
         "sha256": "sha256-C4vbiGICOSu5veiG8qwV2Nj8RO1revn9MZTA/kFGQx0="
       },
-      "ppt/ppt-sdk/assets/layout-55-b4548262.png": {
+      "ppt/ppt-sdk/assets/layout-55-b4d5d844.png": {
         "sha256": "sha256-IZv9+n5HNLB0qCdsZDa7+bwPHqkeaH6tuvdFFVHzycY="
       },
-      "ppt/ppt-sdk/assets/layout-56-d61f5510.png": {
+      "ppt/ppt-sdk/assets/layout-56-0ae3e8e9.png": {
         "sha256": "sha256-6Brz52HX3tqxDsBeHWQSbPDIKThiLr1VsNgvVyHDT/E="
       },
-      "ppt/ppt-sdk/assets/layout-57-a1fdacc8.png": {
+      "ppt/ppt-sdk/assets/layout-57-1bd85bbe.png": {
         "sha256": "sha256-Q68Nd1ydy9DWZ2FXv4s/WFNGreJySmSnCAuHzFvOGow="
       },
-      "ppt/ppt-sdk/assets/layout-58-c5dc50fd.png": {
+      "ppt/ppt-sdk/assets/layout-58-f202dec5.png": {
         "sha256": "sha256-aBGyvW06jJzf1GtQhxkVGUr2YlmxtZd1Je8ZKtHoQw8="
       },
-      "ppt/ppt-sdk/assets/layout-59-f4559845.png": {
+      "ppt/ppt-sdk/assets/layout-59-5b6df1f7.png": {
         "sha256": "sha256-h0xfUC3PiRiS8bUrn6j6bHyFA7jbJ72X5oE6Drhjfx8="
       },
-      "ppt/ppt-sdk/assets/layout-60-132f481a.png": {
+      "ppt/ppt-sdk/assets/layout-60-fcd35517.png": {
         "sha256": "sha256-cWPqG6Rn7jRV3pyFFOPvjC6BMX0Z5sjR19j8GGHmf6U="
       },
-      "ppt/ppt-sdk/assets/layout-61-c1061bc3.png": {
+      "ppt/ppt-sdk/assets/layout-61-32b3e5d0.png": {
         "sha256": "sha256-+CZLhDMheV9e3PX/LOKyVEGyjdwY/XEU6VZcO279nzQ="
       },
-      "ppt/ppt-sdk/assets/layout-62-24d7ea7f.png": {
+      "ppt/ppt-sdk/assets/layout-62-ad55a82e.png": {
         "sha256": "sha256-bHhbjJqKmb6fwVCmRbADC77tCHjDc5krmM23Zz3HBQg="
       },
-      "ppt/ppt-sdk/assets/layout-63-e73dfb12.png": {
+      "ppt/ppt-sdk/assets/layout-63-7a56cfd9.png": {
         "sha256": "sha256-S5Lll5Ww7O7hynRm11HrvZf2fDOQdGjXL60Xh9sTVEI="
       },
-      "ppt/ppt-sdk/assets/layout-64-2913ada6.png": {
+      "ppt/ppt-sdk/assets/layout-64-c4d004b3.png": {
         "sha256": "sha256-7gFQKOlVzzRNMeauFBnUsoSmZDC45IXl0qZkSuib3Ac="
       },
-      "ppt/ppt-sdk/assets/layout-65-3d85a98a.png": {
+      "ppt/ppt-sdk/assets/layout-65-226ac00f.png": {
         "sha256": "sha256-3qLt40s/5FzijMsL+EFTkewW1McSFILCvMUXrzTCFO4="
       },
-      "ppt/ppt-sdk/assets/layout-66-a2d26dc2.png": {
+      "ppt/ppt-sdk/assets/layout-66-790c14ad.png": {
         "sha256": "sha256-S6zXjyJlIsPx7hU/pG7S2Udms+8zLVHGKZ64t2ud/tU="
       },
-      "ppt/ppt-sdk/assets/layout-67-131a5932.png": {
+      "ppt/ppt-sdk/assets/layout-67-6a06cfdd.png": {
         "sha256": "sha256-Ih5ruS++/AtNI2wS8R9rNb0vEKS8U8d6Yp5nG/YEChU="
       },
-      "ppt/ppt-sdk/assets/layout-68-0e93b03c.png": {
+      "ppt/ppt-sdk/assets/layout-68-02888886.png": {
         "sha256": "sha256-p4H+4uBfUnJABr2Jwpl3NUlHKxtoB8XJ5kh1Nd46vfc="
       },
-      "ppt/ppt-sdk/assets/layout-69-92328ad6.png": {
+      "ppt/ppt-sdk/assets/layout-69-2d3c0bcb.png": {
         "sha256": "sha256-Tj5kke3hwKuEPX+RX5gXGuy/iofY5ERR7RhfKoedK94="
       },
-      "ppt/ppt-sdk/assets/layout-70-362e90b9.png": {
+      "ppt/ppt-sdk/assets/layout-70-32360ff2.png": {
         "sha256": "sha256-PGUz/rfFb3u6K0iwb8EUg2TTNLJQzt8opYu1XUmxfXU="
       },
-      "ppt/ppt-sdk/assets/layout-71-6e34993a.png": {
+      "ppt/ppt-sdk/assets/layout-71-54f0791b.png": {
         "sha256": "sha256-QF8NCMP3ycNcNQDRW0F8lZsGO7Pd1lVA8C2Y13GBCEs="
       },
-      "ppt/ppt-sdk/assets/layout-72-2f75ad2a.png": {
+      "ppt/ppt-sdk/assets/layout-72-c8f1540c.png": {
         "sha256": "sha256-FH/EGfQ4vvsbQn+GMw9/CU5//WLneZOOMkXtbTk0MIA="
       },
-      "ppt/ppt-sdk/assets/layout-73-6f7ce6d4.png": {
+      "ppt/ppt-sdk/assets/layout-73-540aeb4e.png": {
         "sha256": "sha256-4rv9FgaYZ93iC04aXV6RojV2P84YrlQuZRvsbKOvyP0="
       },
-      "ppt/ppt-sdk/assets/layout-74-512fb90c.png": {
+      "ppt/ppt-sdk/assets/layout-74-01e230bc.png": {
         "sha256": "sha256-Wl6SonCvgb+DJRRswzYXqvqAi7t/okCrUxZ878V5s/A="
       },
-      "ppt/ppt-sdk/assets/layout-75-e19ce224.png": {
+      "ppt/ppt-sdk/assets/layout-75-9f4bac94.png": {
         "sha256": "sha256-+YZGkrWpfrhbY8bStZSBqZabW3EXdRWXs1Qu3sOy9W4="
       },
-      "ppt/ppt-sdk/assets/layout-76-896b4670.png": {
+      "ppt/ppt-sdk/assets/layout-76-3008d007.png": {
         "sha256": "sha256-Cj3CsMnkqTaxxsFm1ZYafBTBod7qM0XnXvX+U/MdCTM="
       },
-      "ppt/ppt-sdk/assets/layout-77-5366739d.png": {
+      "ppt/ppt-sdk/assets/layout-77-9d4f5fe6.png": {
         "sha256": "sha256-dWhTg4ISZGJLL6qLFLbvOVYpvuRfmd4HA4MzuMUQ/YU="
       },
-      "ppt/ppt-sdk/assets/layout-78-3ade6a82.png": {
+      "ppt/ppt-sdk/assets/layout-78-94112b70.png": {
         "sha256": "sha256-tx296PkaRtqQPLFJVVKbFvOf2/Oz7dNL8RB95UJrhIg="
       },
-      "ppt/ppt-sdk/assets/layout-79-0a014df4.png": {
+      "ppt/ppt-sdk/assets/layout-79-9c31f616.png": {
         "sha256": "sha256-WHAmepGFQ9kEKPNdFGs7G4kU7G+twkjRkuECfircQ2E="
       },
-      "ppt/ppt-sdk/assets/layout-80-857409e0.png": {
+      "ppt/ppt-sdk/assets/layout-80-f78331fa.png": {
         "sha256": "sha256-OWtFRBh+SE0BETk70R6XCRsL1uLyuBLkw6l2LFIzYlI="
       },
-      "ppt/ppt-sdk/assets/layout-81-350bd978.png": {
+      "ppt/ppt-sdk/assets/layout-81-84fcfbf9.png": {
         "sha256": "sha256-1H9Huo4rrZaFi/S1AsDq0Sl+QoqgOYck50AYIwwjpzk="
       },
-      "ppt/ppt-sdk/assets/layout-82-4f3367aa.png": {
+      "ppt/ppt-sdk/assets/layout-82-7dadc391.png": {
         "sha256": "sha256-gMV0Q4N0g6g6DgUhrkxwQAGdpK16eIs35XPBpe0X3+Q="
       },
-      "ppt/ppt-sdk/assets/layout-83-0af08964.png": {
+      "ppt/ppt-sdk/assets/layout-83-77ae79c7.png": {
         "sha256": "sha256-G/q5wZbdhrRKMuPpvRbsEk0hBnobbBYblmCHVb5uZUo="
       },
-      "ppt/ppt-sdk/assets/layout-84-5e9e26ff.png": {
+      "ppt/ppt-sdk/assets/layout-84-9afedcd9.png": {
         "sha256": "sha256-qN53trOEvsCgPvge9wJuUbqk6Fe1NsTwDb5SH3SlBik="
       },
-      "ppt/ppt-sdk/assets/layout-85-6334edbe.png": {
+      "ppt/ppt-sdk/assets/layout-85-14355a4b.png": {
         "sha256": "sha256-yZyl80BCjNEadXTmROzkAxbvsL7hJOWIHcLsQLLu2ow="
       },
-      "ppt/ppt-sdk/assets/layout-86-c2fe58e0.png": {
+      "ppt/ppt-sdk/assets/layout-86-b4b15f03.png": {
         "sha256": "sha256-ICpTsNgJvI7URfp0Gzlv6g2mEJpogZn8wOzwb+icgPY="
       },
-      "ppt/ppt-sdk/assets/layout-87-84095666.png": {
+      "ppt/ppt-sdk/assets/layout-87-276a11f5.png": {
         "sha256": "sha256-KFwm38ccovSe2da4N7Q/F4quJM/X/zsVWtOvgtcN3Hg="
       },
-      "ppt/ppt-sdk/assets/layout-88-a8f9444f.png": {
+      "ppt/ppt-sdk/assets/layout-88-5fb43ee8.png": {
         "sha256": "sha256-pNNfNPIQ2q947vqF7neo4Wc6BwQnTDtYykg3zhWgOPk="
       },
-      "ppt/ppt-sdk/assets/layout-89-55c59f08.png": {
+      "ppt/ppt-sdk/assets/layout-89-b054232f.png": {
         "sha256": "sha256-DOBIBTb6BkazNgks5N8GBH6SLx+VwxXmveBHkgtZbmU="
       },
-      "ppt/ppt-sdk/assets/layout-90-4dda5182.png": {
+      "ppt/ppt-sdk/assets/layout-90-19878e7f.png": {
         "sha256": "sha256-IspaA46ZOu9+9MT9wFa4RCcemh2N32yZIQCkbNjwEGE="
       },
-      "ppt/ppt-sdk/assets/layout-91-bea1f41a.png": {
+      "ppt/ppt-sdk/assets/layout-91-3c7d03d2.png": {
         "sha256": "sha256-p/qNEVrwihIudpDa5iwzSihJF5bEtXp+LxwgMft5ItI="
       },
-      "ppt/ppt-sdk/assets/layout-92-1572e312.png": {
+      "ppt/ppt-sdk/assets/layout-92-8730e34e.png": {
         "sha256": "sha256-kYdco9a2sNCI9YThPYDA+zufad0cx42kOxf9XWr9EiA="
       },
-      "ppt/ppt-sdk/assets/layout-93-16ce8bf8.png": {
+      "ppt/ppt-sdk/assets/layout-93-2aecc55d.png": {
         "sha256": "sha256-GSN1GaC08fkTei3hpOGQ7Jjxj8uMnbpsRtqEG0dpCJ8="
       },
-      "ppt/ppt-sdk/assets/layout-94-1a5f922b.png": {
+      "ppt/ppt-sdk/assets/layout-94-506920ca.png": {
         "sha256": "sha256-oIBpBuzNQJStJKZ9tcVlr2CnZSR2rcLkZ+gedCXAqDs="
       },
-      "ppt/ppt-sdk/assets/layout-95-99546e99.png": {
+      "ppt/ppt-sdk/assets/layout-95-6c4becac.png": {
         "sha256": "sha256-IirMaXTh6zYXFwuGIJ9NHTgTiGljUN+GLpxuWwPZEHM="
       },
-      "ppt/ppt-sdk/assets/layout-96-dfa8527a.png": {
+      "ppt/ppt-sdk/assets/layout-96-9a7ca228.png": {
         "sha256": "sha256-klAnNUK/nagZ7S/DiVU9VpLaLKKJSnPiN4l7kJuClUQ="
       },
-      "ppt/ppt-sdk/assets/layout-97-555ffb81.png": {
+      "ppt/ppt-sdk/assets/layout-97-bf2c690b.png": {
         "sha256": "sha256-Y9UVjkwO3+YaHdMex3+dGHP2cnGBfEAsMIxh54UR4xQ="
       },
-      "ppt/ppt-sdk/assets/linkExpired-JnF3_jwi-bc2a2c1f.png": {
+      "ppt/ppt-sdk/assets/linkExpired-JnF3_jwi-8fd48818.png": {
         "sha256": "sha256-jO+Sz7U32Lr9VfpoXsQXWTHkF+2qJP5DlP4rmzTuJ2Q="
       },
-      "ppt/ppt-sdk/assets/messageEmpty-CEHFciHo-8623d657.png": {
+      "ppt/ppt-sdk/assets/messageEmpty-CEHFciHo-5899f430.png": {
         "sha256": "sha256-xxq9gwEAPQupEr3rKueuLflNWv1F8Bwb67Y2Hb3uwpk="
       },
-      "ppt/ppt-sdk/assets/move-D1xQ9elK-fccf7c5b.svg": {
-        "sha256": "sha256-AMIJQ3zCUp/z3JJO2WVRBf9uAeapzcql5rthxMSTWZc="
+      "ppt/ppt-sdk/assets/move-Tj7Hldca-5b17e7a8.svg": {
+        "sha256": "sha256-qvdpNyTG/v46Se/D9e8n11xzkrcCRC6KRE1Kf49JwCQ="
       },
-      "ppt/ppt-sdk/assets/no-connection-8a4dae52.png": {
+      "ppt/ppt-sdk/assets/no-connection-cdb07a4b.png": {
         "sha256": "sha256-xa991UniBWrSxlMcK3Nq1AUaElTzF2ll09V0Rpq61oQ="
       },
-      "ppt/ppt-sdk/assets/noContent-De0_Sfc5-58b0dead.png": {
+      "ppt/ppt-sdk/assets/noContent-De0_Sfc5-e90c4440.png": {
         "sha256": "sha256-2OKfsx2wihRXfAlyuif94YLTGEUntBvrMufpOZhbxb0="
       },
-      "ppt/ppt-sdk/assets/noData-DY13JTPh-a9714cab.png": {
+      "ppt/ppt-sdk/assets/noData-DY13JTPh-879880ee.png": {
         "sha256": "sha256-SIXr+YPthwtYqipp/p0Jnc8NjSIp7BGgs5Ve+/Qlxc8="
       },
-      "ppt/ppt-sdk/assets/notFound-Bif55JXp-e4aa2081.png": {
+      "ppt/ppt-sdk/assets/notFound-Bif55JXp-2fc1b806.png": {
         "sha256": "sha256-KZemdB3Brx+7M+i7lT26or3G7j7XwbrM82bqfXrqx1c="
       },
-      "ppt/ppt-sdk/assets/notJoinedEnterprise-DjVHh0Ns-7daa938a.png": {
+      "ppt/ppt-sdk/assets/notJoinedEnterprise-DjVHh0Ns-f86efbef.png": {
         "sha256": "sha256-8T4ohZr36/GAt/qQfkVPM3PkHvFQzSeEhOpRQ3CGRUw="
       },
-      "ppt/ppt-sdk/assets/notLoggedIn-BVGAH1Ql-a0748b0b.png": {
+      "ppt/ppt-sdk/assets/notLoggedIn-BVGAH1Ql-09801b7e.png": {
         "sha256": "sha256-0KWeTsNnsBODsKMYyYLM/t6tWgxZftHZytzLeM0JRs0="
       },
-      "ppt/ppt-sdk/assets/pdf.worker.min-480c4393.mjs": {
-        "sha256": "sha256-3HABocx6EmPUL6fov1b3ccAyG1BTfG4kNyLWc65TvV4="
+      "ppt/ppt-sdk/assets/pdf.worker.min-d193b7b5.mjs": {
+        "sha256": "sha256-mnJF0OUP+qvuG8RenqkYKXAasHv+eCpWKqEj2VI533A="
       },
-      "ppt/ppt-sdk/assets/pdf.worker.min-480c4393.mjs.LICENSE.txt": {
-        "sha256": "sha256-tejEk9UW2bFWBF7DuDzD4meFNjr1bbIr1SOClCs5QkI="
-      },
-      "ppt/ppt-sdk/assets/presentation-file-info-45fb6fbd.svg": {
+      "ppt/ppt-sdk/assets/presentation-file-info-b0b9fd84.svg": {
         "sha256": "sha256-GaOI/kNf5Uz8KfhyR46mbbQTv53GBrtA3P+pAwWiJW0="
       },
-      "ppt/ppt-sdk/assets/projectDeleted-BPfKu4hc-aadf3365.png": {
+      "ppt/ppt-sdk/assets/projectDeleted-BPfKu4hc-6f6165d3.png": {
         "sha256": "sha256-uwSX9bEhoEI8moz5fm9TLqLT4vhwax0aq/By0QKnZi8="
       },
-      "ppt/ppt-sdk/assets/rotate-DcUMml9L-69da10cb.svg": {
-        "sha256": "sha256-ExfVJQM+R0en1fVmqReHvC9qChq80cviXeFEIa9kLUw="
+      "ppt/ppt-sdk/assets/rotate-D0Wz5uc6-5f04f6dc.svg": {
+        "sha256": "sha256-4tcOhFKCkTx6MJli0Ov3er4/6qJwUBMxq3qtV5l996Y="
       },
-      "ppt/ppt-sdk/assets/searchInitial-CCByHRgk-b25cc775.png": {
+      "ppt/ppt-sdk/assets/searchInitial-CCByHRgk-e57a4457.png": {
         "sha256": "sha256-gSjF6wfOt5QOS9IVvYSg/1Nhrum74SwoSlpAqTismhk="
       },
-      "ppt/ppt-sdk/assets/searchNoResult-DvuuYpNC-d05e53e9.png": {
+      "ppt/ppt-sdk/assets/searchNoResult-DvuuYpNC-47556e92.png": {
         "sha256": "sha256-JLcV+v03WonS2FpYptc4bEBeZrUKupsHeNNhj+mDBR4="
       },
-      "ppt/ppt-sdk/assets/selectFolder-CGRpu7A8-a69a1f38.png": {
+      "ppt/ppt-sdk/assets/selectFolder-CGRpu7A8-e431c584.png": {
         "sha256": "sha256-pW4I0imIEr4eOQeM6J24Ic1GuP0u7iwjmfybq9y2xKA="
       },
-      "ppt/ppt-sdk/assets/serverError-BaXn0ilF-ad31702b.png": {
+      "ppt/ppt-sdk/assets/serverError-BaXn0ilF-38cfdb09.png": {
         "sha256": "sha256-5r3XjppJBUbw8DetLfDVLQDTs0I47DEocl8/MbSStpw="
       },
-      "ppt/ppt-sdk/assets/style-015d21ba.css": {
-        "sha256": "sha256-KUGoUI3/3eBDv+LhS5cl7PhNvUJ9PL9MPuz2H9Qhdgk="
+      "ppt/ppt-sdk/assets/style-4126def5.css": {
+        "sha256": "sha256-qQ6F+UPhalhY4QmtwjzzyO96aCF/FGMEdp/r4T3pdms="
       },
-      "ppt/ppt-sdk/assets/style-29c62249.css": {
-        "sha256": "sha256-Om+i7H7M1bqRjJgM3FxIz/Y0YeGvI04+Hl7e568jDuw="
+      "ppt/ppt-sdk/assets/style-9fd68499.css": {
+        "sha256": "sha256-mLnCxmIU/u9aPDBqj8wxDdNaxV2atlFtLVNjCxHZ2oY="
       },
-      "ppt/ppt-sdk/assets/style-610e1006.css": {
-        "sha256": "sha256-u5atbFZA7W9WwgdkANTv6wHIRioKvSH5CDE7+vbvV8U="
+      "ppt/ppt-sdk/assets/style-b2c0c0f6.css": {
+        "sha256": "sha256-iitBnoLV4POW7q8q5LUxtQoPQvQ6Ig6ce5bAEX0VUvE="
       },
-      "ppt/ppt-sdk/assets/style-8ba07ae9.css": {
-        "sha256": "sha256-SFJtoBza1/S0tvj9GNzx5Vg2JvufogkyfyREXfjHu3Y="
+      "ppt/ppt-sdk/assets/style-bd137d97.css": {
+        "sha256": "sha256-iPBvDMkg1XQpbIqFMTmYvNAJ28V3wRYuwrIzCvaxNhE="
       },
-      "ppt/ppt-sdk/assets/style-a25921e9.css": {
-        "sha256": "sha256-WXER5Sg90VsRAZ5mPo7f1BWsaCKisNUy4/PpiVrWTtM="
+      "ppt/ppt-sdk/assets/style-d5107327.css": {
+        "sha256": "sha256-74wtTe01pwBcX7dcM/5J/W6jG+yVN+cKoZK+JMMcwAg="
       },
-      "ppt/ppt-sdk/assets/style-fd9ae98b.css": {
-        "sha256": "sha256-7l1mslUrfA4tQSSAgHvwLUK9yhJt18qNZIQFeoZMDFo="
+      "ppt/ppt-sdk/assets/style-dfbdb5f5.css": {
+        "sha256": "sha256-0ugjJL5/50C036Vjxk+RjlJkJKJ/68ytum5cHu9bDsc="
       },
-      "ppt/ppt-sdk/assets/text-outline-dash-9d9a8156.svg": {
+      "ppt/ppt-sdk/assets/text-outline-dash-7476bc12.svg": {
         "sha256": "sha256-gmcTRpNfeRISy3UUL81Sv+rFMNM6cqYo+3HFuwggjF8="
       },
-      "ppt/ppt-sdk/assets/text-outline-weight-3ef8c145.svg": {
+      "ppt/ppt-sdk/assets/text-outline-weight-c10a277b.svg": {
         "sha256": "sha256-jYcnanyaK7XoBXI1Kyzr2L+Yc5JhtGIThV45fvqr4gg="
       },
-      "ppt/ppt-sdk/assets/trashEmpty-BJ_q8Aaq-1b3cf96f.png": {
+      "ppt/ppt-sdk/assets/trashEmpty-BJ_q8Aaq-1f816866.png": {
         "sha256": "sha256-fjbe2BUuWKa+5vHT7VOY2IqkJ4stmAN/2c4F4rJd+qM="
       },
-      "ppt/ppt-sdk/assets/video-ribbon-pause-dafa81cb.svg": {
+      "ppt/ppt-sdk/assets/video-ribbon-pause-d4c98ca1.svg": {
         "sha256": "sha256-/3hgKZWO1T/Juc4Ukd8L5y7r8YdBSD5wUXYQayJvZGY="
       },
-      "ppt/ppt-sdk/assets/video-ribbon-play-0e046238.svg": {
+      "ppt/ppt-sdk/assets/video-ribbon-play-9ddf1f2b.svg": {
         "sha256": "sha256-FonOcAyJTytjUi0xpeMWlJUbYO2HcPraqDibkLKY17U="
       },
-      "ppt/ppt-sdk/assets/video-ribbon-start-72d35d8a.svg": {
+      "ppt/ppt-sdk/assets/video-ribbon-start-99b9419f.svg": {
         "sha256": "sha256-ix4ZG1Jeh7SPkeCTVIRll/b2A2aaz6sUa4OxLAYV7Eg="
       },
-      "ppt/ppt-sdk/chart-sheet-frame-boot-431951a7.js": {
-        "sha256": "sha256-QxlRpxPNQJcbtseF450J6HY7Nb6MdXc9qRfQQbjrc6I="
+      "ppt/ppt-sdk/chart-sheet-frame-boot-253bb807.css": {
+        "sha256": "sha256-JTu4Bx5mJI2WA74a0UYR7o8KD2IT1VupkLu0ihmVRhM="
       },
-      "ppt/ppt-sdk/chart-sheet-frame-boot-8f787d7d.css": {
-        "sha256": "sha256-j3h9fcLgwTmsOUTf4IE1lWkMRE7MTD9k0FKQie+fvRc="
+      "ppt/ppt-sdk/chart-sheet-frame-boot-46b36d44.js": {
+        "sha256": "sha256-RrNtRDPfjP4O2ENevcMBYaLCiHll67GaSsoJiR0ArP0="
       },
-      "ppt/ppt-sdk/code/12-3b437f73.js": {
-        "sha256": "sha256-x/EIw4aC2t+CgnFZkPb3Ppnf9THDJzF/VWQ0HSAisJ0="
+      "ppt/ppt-sdk/code/103-7d0cbbcb.js": {
+        "sha256": "sha256-CVffX4S7fz5ULyVPufDWZdEM7eGen8Uijwogbk7Nxog="
       },
-      "ppt/ppt-sdk/code/123-3eb44e46.js": {
-        "sha256": "sha256-rysEI5EdBfD5CCV7noAox96fBTHsqR9v0AwaVlyqX5A="
+      "ppt/ppt-sdk/code/116-67b43094.js": {
+        "sha256": "sha256-86jhTyeoQT6RaPhTA8VsgrPyDzQau0tKlVoj44jatIY="
       },
-      "ppt/ppt-sdk/code/123-3eb44e46.js.LICENSE.txt": {
-        "sha256": "sha256-+XoqRVSFuLLIrNlcoWNt5iT6N2xoetECgr7MJ3HmUd8="
+      "ppt/ppt-sdk/code/142-6ae9d487.js": {
+        "sha256": "sha256-yLK4fWaU1DF12vtpN60BtGn0KnFYlt+5WLPUsetMfkc="
       },
-      "ppt/ppt-sdk/code/165-77ddf262.js": {
-        "sha256": "sha256-fAc9DTn3J8HJppxgctklansoWLT9omf0LRhpKil6zso="
+      "ppt/ppt-sdk/code/179-8afb337c.js": {
+        "sha256": "sha256-dgwcymemB23ejKrEnlAHysuKU4OWvq/Tmh17e56W7N4="
       },
-      "ppt/ppt-sdk/code/224-e6eb91e0.js": {
-        "sha256": "sha256-z677czidFxnbqqAY/dq31n5vrEg7v1XF0gXkB8KDT5Q="
+      "ppt/ppt-sdk/code/181-c83fb89d.js": {
+        "sha256": "sha256-obNpNGMRCr1Dp+Rjqx+7Y+p8lg1/fmowiQdpZ5KcPlE="
       },
-      "ppt/ppt-sdk/code/258-580b39d8.js": {
-        "sha256": "sha256-Tp5bN7pchQocEmlx0VkMTVMueHmNR4AfqXrVkPCFwao="
+      "ppt/ppt-sdk/code/185-f3b535ae.js": {
+        "sha256": "sha256-sLj4eDIiRvsdj5wxyAt0X8khJzACKbkn9Yyuo+StP8M="
       },
-      "ppt/ppt-sdk/code/278-4d696d75.js": {
-        "sha256": "sha256-glmyW/ugYAE+uoRahAHnnCv3Rgt5xWTkLgXdnFc/1Ck="
+      "ppt/ppt-sdk/code/201-7c473f7d.js": {
+        "sha256": "sha256-RHRmczURI890h5JJg+DNuX9zP3FUkSMSyj9LWIu8l6w="
       },
-      "ppt/ppt-sdk/code/278-4d696d75.js.LICENSE.txt": {
-        "sha256": "sha256-RKJ29hkvoCKH7OGoUWPyOjWDlEyDyXt+go1nv5fN0Jk="
+      "ppt/ppt-sdk/code/203-153caa6f.js": {
+        "sha256": "sha256-kcv+w4wPkUXimgbs4M/x+NvfSyHBv3c/0rJpJ1xYidg="
       },
-      "ppt/ppt-sdk/code/289-57a5788b.js": {
-        "sha256": "sha256-+l2rB6SFUe9IYP+/rIwHYWPVmHagSg4SiaObrSCa8MI="
+      "ppt/ppt-sdk/code/246-b8bbdbb3.js": {
+        "sha256": "sha256-QYGMo5KytsVLp8TIW42GVstQkVVf16ATpsSphyffhXY="
       },
-      "ppt/ppt-sdk/code/557-8aac892e.js": {
-        "sha256": "sha256-GY78s9sArGCYFUpgIefGIAp+jgyq0coLgmoWS0HX5zo="
+      "ppt/ppt-sdk/code/262-1b9bce31.js": {
+        "sha256": "sha256-CoscODihvy/xCrExzZH3TTsZ50avpnKQpBa718YYiMc="
       },
-      "ppt/ppt-sdk/code/608-384f0096.js": {
-        "sha256": "sha256-tWbQD1rbefRjCLZdeLUDP2mdk+3bcCnUmiTyFPqIPyk="
+      "ppt/ppt-sdk/code/263-7d537484.js": {
+        "sha256": "sha256-Y698OfTvqosvp54hELw2TbCo+YLWCI47tJ3RIgcIoCc="
       },
-      "ppt/ppt-sdk/code/711-d1493ec3.js": {
-        "sha256": "sha256-/ZBCMoAJol8CBgEzs2dPiBO7/1zY3prHQoQCQDz0cXg="
+      "ppt/ppt-sdk/code/266-86524d48.js": {
+        "sha256": "sha256-6r5UduoKIUiwFxdL0mTXx/TxSNxnGmXoW+l8BJzCuz8="
       },
-      "ppt/ppt-sdk/code/724-03d05fa1.js": {
-        "sha256": "sha256-hneBZBQSTbnvrTcnX4q4ZFU8w7KO7pwUwR7Od6huLJU="
+      "ppt/ppt-sdk/code/281-51853f74.js": {
+        "sha256": "sha256-D+bxU+ByPw0zYmcZXRUgdE40I78nCI0Q3ygzWr980Z4="
       },
-      "ppt/ppt-sdk/code/724-03d05fa1.js.LICENSE.txt": {
-        "sha256": "sha256-PrystWFSTbUzUNWrNbDwpBkJK/Vablg+dEUppK8uUjE="
+      "ppt/ppt-sdk/code/282-318fc31f.js": {
+        "sha256": "sha256-vb/maJUyFnDoymYYGsuuZemyXZDjRFGqM8mosisEK5U="
       },
-      "ppt/ppt-sdk/code/743-00d4443c.js": {
-        "sha256": "sha256-Pdj6FZkK7sBNPVpEF9AnB0KWJuZLYmOhuuZzGq49yoo="
+      "ppt/ppt-sdk/code/309-4bf6601d.js": {
+        "sha256": "sha256-b9f5CQfc1tQrqMAOMW+r+Gbm7VzKYOosdsZAEn49syQ="
       },
-      "ppt/ppt-sdk/code/773-d62991d2.js": {
-        "sha256": "sha256-+zaPkju4v+hjLL0zs/1CFN2LhBmAcda2Ozky+SHk0Lg="
+      "ppt/ppt-sdk/code/347-124ce1be.js": {
+        "sha256": "sha256-VRdv4hktV9lBJvU0yAvV9tfVmPbiEbkldu5MlJOeX8o="
       },
-      "ppt/ppt-sdk/code/897-b7cd2061.js": {
-        "sha256": "sha256-1le8n0pfWYxphbvc6+Bibh92NDW2bhoy5FMNoDOT1KM="
+      "ppt/ppt-sdk/code/36-d6180cd1.js": {
+        "sha256": "sha256-U/eYklXc8PvmgvfaLMA1a5p8TiqSEY9O4yFYHEFOfQ4="
       },
-      "ppt/ppt-sdk/code/959-531f640f.js": {
-        "sha256": "sha256-hyLGFlEt/AyKYeMrDGNRKfrkz7FAyIesBKHAEdhNoAI="
+      "ppt/ppt-sdk/code/361-3f739930.js": {
+        "sha256": "sha256-aX7y8VTZLyH+9+Vx27uMHCq2LXfW8IcxvAxVRxeqk2A="
       },
-      "ppt/ppt-sdk/code/968-fcf685ca.js": {
-        "sha256": "sha256-AcHWfsYKTTiN9EMeKj5MeTtV9SXH0S4qV77q8OsgyGM="
+      "ppt/ppt-sdk/code/380-d5253e74.js": {
+        "sha256": "sha256-7nGMN3NjUSiGPx3mNMw3aNW9DjRil/j0v8Omu27Q/aQ="
       },
-      "ppt/ppt-sdk/code/engine-2373914b.js": {
-        "sha256": "sha256-Mab64E5eYBlqWGzPzV/+78avngP6q+WvmYK1L3oVsbA="
+      "ppt/ppt-sdk/code/421-ea009bc8.js": {
+        "sha256": "sha256-A7BgjeMK2YYcnA4uHmD4cbmpa05QR9gT5m0i6x211og="
       },
-      "ppt/ppt-sdk/code/mop-wasm-a0049ab8.js": {
-        "sha256": "sha256-gKC0WII0PbViR4SOazkzbODOQF48eV6mUlQ7Z0Nhe6Y="
+      "ppt/ppt-sdk/code/457-9af0d7ae.js": {
+        "sha256": "sha256-g52j2UlB45+giEK7r/aSLnE40vDkMblBiAs2m9ZCqs4="
       },
-      "ppt/ppt-sdk/code/sdk-36defa65.js": {
-        "sha256": "sha256-rhaS1NUqIhV3n5jbUClRAgMPqiRCLhb658OQUlcRx9I="
+      "ppt/ppt-sdk/code/458-b4164ab8.js": {
+        "sha256": "sha256-GP2ApvXdUVq8rVZIgo3BKc2cA8kcI7wD6yphNLwwUQg="
       },
-      "ppt/ppt-sdk/code/ui-chrome-58971a9b.js": {
-        "sha256": "sha256-ZbNo4NUqtm4iqpT2nI2O2yqqKWRqHA4wgF1hZyFpipM="
+      "ppt/ppt-sdk/code/463-016cdf2d.js": {
+        "sha256": "sha256-Fr6N92qGg/KMKh9MCT22PUv0dDCvxtdh3SS4SdjtWTc="
       },
-      "ppt/ppt-sdk/code/ui-presentation-f067559b.js": {
-        "sha256": "sha256-9dSbZHe9s16vVgkHwWRWF7W22xkdb88u0OXICG0A+k4="
+      "ppt/ppt-sdk/code/496-d3fac88b.js": {
+        "sha256": "sha256-Z4Q40kr63vS4JrSr/aUseYL9RJIJWUcT5FqaMmSrEU4="
+      },
+      "ppt/ppt-sdk/code/506-293444db.js": {
+        "sha256": "sha256-PQLfar6T5V+9I0MB4mjQXCrr+G/JdFqWwBQYCD1uNWo="
+      },
+      "ppt/ppt-sdk/code/542-5bb84aac.js": {
+        "sha256": "sha256-iQnfaWqn2jnepEdZ3ToIxC0B3Muai3iiWW94fCIqhbY="
+      },
+      "ppt/ppt-sdk/code/552-66b9975f.js": {
+        "sha256": "sha256-cBU5baWP/44rfZPd0txjO1LDs/Mn6P+mNO9rOdOmMFY="
+      },
+      "ppt/ppt-sdk/code/574-d819cfaa.js": {
+        "sha256": "sha256-y4YDHDxyiDtKHaVaaGBaPQqFIRxKner2lRIio/qw8tw="
+      },
+      "ppt/ppt-sdk/code/605-4c208ae7.js": {
+        "sha256": "sha256-sTgeHbwy03t2FqxZrzm402SJ+3bReP4Fuj6My72vHNE="
+      },
+      "ppt/ppt-sdk/code/644-12afeb9f.js": {
+        "sha256": "sha256-Z9tt8gx44RFnVPCCDcHdeYk0qQwMktbjQ2lw/D6FG/A="
+      },
+      "ppt/ppt-sdk/code/736-c2088dc4.js": {
+        "sha256": "sha256-ph1k/ovm6Y++sTLp1JQH3fcJaZZ6EyMH9z6j2GW7HUw="
+      },
+      "ppt/ppt-sdk/code/742-dee8449d.js": {
+        "sha256": "sha256-1PNnR5/fEqosouOxB4i+qHTw7m+Emm91Nn+Tpsxiau0="
+      },
+      "ppt/ppt-sdk/code/758-f73615f5.js": {
+        "sha256": "sha256-eIHK94CEGigaHtj8vETR13m5n/DsCtMuShvYYu8BRRU="
+      },
+      "ppt/ppt-sdk/code/764-66258ae0.js": {
+        "sha256": "sha256-qYawURCQXn+CHwqNLR5pTSal3YiwRAryhQ6DAdLFye8="
+      },
+      "ppt/ppt-sdk/code/782-3567b82b.js": {
+        "sha256": "sha256-tD2dylNXpprcWE0RmpEdRobhubamwoG7CHLfWl/VluM="
+      },
+      "ppt/ppt-sdk/code/799-7bd76503.js": {
+        "sha256": "sha256-Tz/cnAhrFdse4KH2oX/nGsZnVsDnaDgPlyuLXhQJbhk="
+      },
+      "ppt/ppt-sdk/code/802-98deea36.js": {
+        "sha256": "sha256-RIOkKOihYX1vuazmrIl4fcTPhvxWXx9S+6w9MIBQf1Y="
+      },
+      "ppt/ppt-sdk/code/831-ab8a711b.js": {
+        "sha256": "sha256-9FV7y5JGQNRd24iHxVl5sYrRQI5Pcmmx64AodUKZ99Y="
+      },
+      "ppt/ppt-sdk/code/834-f034bed0.js": {
+        "sha256": "sha256-PFhkv5wLjb9w+jJq6RGQPzMYJtss23Nd24ujpUniVmg="
+      },
+      "ppt/ppt-sdk/code/86-59054429.js": {
+        "sha256": "sha256-4SU/vmUgWRsv7zmQ2/bPRUC8/8BLvCMi1UL94z/3MPE="
+      },
+      "ppt/ppt-sdk/code/937-20492644.js": {
+        "sha256": "sha256-s/lwBGIugskLKNTphwUJZK2xik1V1mD1Z2fIRFcQFgY="
+      },
+      "ppt/ppt-sdk/code/939-629dcbf9.js": {
+        "sha256": "sha256-IxPPZm2Wj3Ui8EgFuMKQdK9a3BQbtvWb24N/BXUHWQQ="
+      },
+      "ppt/ppt-sdk/code/951-72a2246e.js": {
+        "sha256": "sha256-uRdh3/0Aoaxb4RkFIlL0vwl10QWcOV2H9toOD2qUg10="
+      },
+      "ppt/ppt-sdk/code/963-3719484c.js": {
+        "sha256": "sha256-TQ9hnLiGwWAOugLbYqjXinwd9QXbNmOwRRTo3oPGZ44="
+      },
+      "ppt/ppt-sdk/code/engine-c6589486.js": {
+        "sha256": "sha256-hFFcb0StZduYqdm+rtjFuVhWwhVtwBvX9pbOm8vo+zk="
+      },
+      "ppt/ppt-sdk/code/metafile-raster-7e95aeef.js": {
+        "sha256": "sha256-jjOUFDl4HWOOl+nrGqioW7524G4NwFEEw0JKS2iq2/s="
+      },
+      "ppt/ppt-sdk/code/mop-wasm-9b57bc6a.js": {
+        "sha256": "sha256-SPOJ2uzKrZFK2PzJrU3yCyv+n0mzec5dCYxwpjkbdA0="
+      },
+      "ppt/ppt-sdk/code/sdk-bcf8d0a9.js": {
+        "sha256": "sha256-xo6dPrb3D4OPA5Ng8gznrYUQVWCucM8YBUGKiUXZLWA="
+      },
+      "ppt/ppt-sdk/code/ui-chrome-ca9bd1b4.js": {
+        "sha256": "sha256-jJKBjMs8kHs0EBw646EyTt/KBMBhkKmQucMfksiBtMQ="
+      },
+      "ppt/ppt-sdk/code/ui-presentation-d212c1d3.js": {
+        "sha256": "sha256-WAUMPkk5RPLxXDpmglY+Zst2HmCpexTz9+uaQoPx4Ts="
       },
       "ppt/ppt-sdk/presentation-assets/diagram/cs/accent0_1.json": {
         "sha256": "sha256-Yw51a8UAyVn9aXiYiAryPNA7RtymPLputyitKN+4hyg="
@@ -1122,6 +1209,120 @@
       },
       "ppt/ppt-sdk/presentation-assets/diagram/cs/colorful5.json": {
         "sha256": "sha256-8jdhDuLCg7ukHb9XU68KmKAOCVHsEfe8zNIYZnKfpcg="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent0_1.json": {
+        "sha256": "sha256-cPzLnScW1N/Qv3FW2osOJIV1iTA4/Li0lDkd3VQaixk="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent0_2.json": {
+        "sha256": "sha256-rU6iUNtyE14LJnH2+cYyg0oF0hlxhhvpYNPYzqJMZzU="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent0_3.json": {
+        "sha256": "sha256-mzYhB1MxS8Yn55HgnPuNEwDWjjtsCeMwfAn1TWKpMJc="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent1_1.json": {
+        "sha256": "sha256-PfN9mqawnu4fAAm25OZqZNZMNandA8xjUyxEcbLt/0I="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent1_2.json": {
+        "sha256": "sha256-3geLvoAGqI74iSq0Ze6XJSCSo/06qzNtnEJPfFEWxFg="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent1_3.json": {
+        "sha256": "sha256-+860eRXtgzenFl8NIzl1OzpIxq9apCKm2AUeYeGMQd0="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent1_4.json": {
+        "sha256": "sha256-H0I9gBIu5tUSqgR8DjYMpE52wQl/O76sNwUidpKHF30="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent1_5.json": {
+        "sha256": "sha256-5LTrxwL33CrvEUEfaZPyqd+EY3RJyi5+OiYuhoPKTOk="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent2_1.json": {
+        "sha256": "sha256-uRrD8wN8dBy3X2fJqDyevTXBNZlM3hMP4GBRle7398Y="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent2_2.json": {
+        "sha256": "sha256-umoI8oPU45FOGDaKt4eNuQYTyfHbT0FMcZgC6XMwRe0="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent2_3.json": {
+        "sha256": "sha256-wT21i67f6nh8Cn4SMFqiWL2OA7YUbfNFNSbjG+nzU6g="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent2_4.json": {
+        "sha256": "sha256-SsKdslQyVHTPSCHni9DPTgXKMpbA2yA3i2e523+Lz+s="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent2_5.json": {
+        "sha256": "sha256-au3/U34Gs2Pcinm88FXtzw6o/c/jjx8lqjjjZj9TPdE="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent3_1.json": {
+        "sha256": "sha256-HkiyfIm8Fzdr6V7nJE9TKAux3azpE8yx4maJdrQ9tXI="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent3_2.json": {
+        "sha256": "sha256-8Q3DTiDzm9CoFaiDEEZsTHc2DxgTcRZE13sMnPyIKv4="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent3_3.json": {
+        "sha256": "sha256-UATxh1NmA2nniX155/RNnyhHteZiqonl8YWKRZ3NJ/I="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent3_4.json": {
+        "sha256": "sha256-vZRodi23/cE6654NJj9smBXjjSkybCQ1pqnMKlcs9ao="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent3_5.json": {
+        "sha256": "sha256-f/bvfo/nD2/gJUKEBFUoYM1UPT3/S95uXp5pR4wqVIU="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent4_1.json": {
+        "sha256": "sha256-mQAeek8JeMn7CFDI8wiH9UUKx3gSREJcsGvxQMJCFLE="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent4_2.json": {
+        "sha256": "sha256-VscoiiGTyx4J8kpT4KxN1L2wZQtlVI0Y6ewQIhQ7lvY="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent4_3.json": {
+        "sha256": "sha256-2Ef1EC6bSjqfBXqTJl//qgok6lj3Jc/RYQfcgIj7ioU="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent4_4.json": {
+        "sha256": "sha256-Kr5j1Ermon5GE0o98xOYMs/xHjI9VNkx0i0tgeuZolE="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent4_5.json": {
+        "sha256": "sha256-QeBXiaRh3qVAkENZV7MaUnMlP5a0SvsMQR0NzAqxQCA="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent5_1.json": {
+        "sha256": "sha256-jniumb1BrVj5FH3nAtG5dkLWr73pc/qjVrMHtzpbkLw="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent5_2.json": {
+        "sha256": "sha256-XtA/ugv6bZ29fMth91pxc2Qt02ezUwsy+fTkQVIlj3c="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent5_3.json": {
+        "sha256": "sha256-sM6kEwizZ5neJm/vn/6aziGbtlHZUFaipyYqLf6iy1w="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent5_4.json": {
+        "sha256": "sha256-RyuTlVMHe+1MuKHkXReTT+YQgm3iSxgWC9p2r7WZ7T8="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent5_5.json": {
+        "sha256": "sha256-AcVgWnKcrJb9UM4CaiZeFj03H8phHRyASH6QdVmZEe8="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent6_1.json": {
+        "sha256": "sha256-echujBPlvbqFihuVYYkK87nWB35FHNSJPRGId0SpdRo="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent6_2.json": {
+        "sha256": "sha256-3IG995IAVj3J0ymkK5wuD2IUMQY0CqKmydk6815v0n0="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent6_3.json": {
+        "sha256": "sha256-uLLD5e2jfMrxGBbeQYk8vd6sZWRn57sHw/sKq6YvxHs="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent6_4.json": {
+        "sha256": "sha256-c92YsM/gH525bYeZehZdaAHj67NXPIXe3njcXNIn+cM="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/paletteaccent6_5.json": {
+        "sha256": "sha256-D099ldIzHn3i7U5ti2A+zEzFe5+7kgoOzxm1MOVA1kg="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/palettecolorful1.json": {
+        "sha256": "sha256-pIHy0MjEys4JIcn8NXsI0Zg02621buy+FFW6YisA/I4="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/palettecolorful2.json": {
+        "sha256": "sha256-cZlt62eBLvVtOx7Hlg5H/+2stpcPlPn8B5X0JITUcHQ="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/palettecolorful3.json": {
+        "sha256": "sha256-+3DBfBCgtCIqbXUJSoru0KGFwx9iQtNRcu7c4ptY4sE="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/palettecolorful4.json": {
+        "sha256": "sha256-+ATnXdFrliA+0bHF3MFNPfmCB9RNUQurTx35Ri8p7Lw="
+      },
+      "ppt/ppt-sdk/presentation-assets/diagram/cs/palettecolorful5.json": {
+        "sha256": "sha256-+rT8PyH1lVnpds4xBAKhfQ1r0ZtxaH4B9ZcMH4/SR6M="
       },
       "ppt/ppt-sdk/presentation-assets/diagram/cs/shimoaccent1.json": {
         "sha256": "sha256-n2xXD31S5ozhHZzmC5GYMbg+wztK5+BVR4xeHbsMb2A="
@@ -1634,19 +1835,19 @@
         "sha256": "sha256-ZSozrwdMXoTEFSd88sO1AXQCkrSvWF3JCuR2KlXX9GQ="
       },
       "sdk-sheet/chart0.chunk.js": {
-        "sha256": "sha256-vVNLgy56O21WYMrIKvLtyT40DzRkfRvthZHLzVW3xJY="
+        "sha256": "sha256-pQiiI8W+Zu29tfkGmzSIE7kJGkTipT65dFVq3TGWCFo="
       },
       "sdk-sheet/chart1.chunk.js": {
-        "sha256": "sha256-3E5iThcObOn1wQRNdPSGBMOvKg0toR7sFqpRXpEoGMY="
+        "sha256": "sha256-+ipbV4fHPQoYac8SirwZLNJxdqW8exGNA1MiKooxSOY="
       },
       "sdk-sheet/chart11.chunk.js": {
-        "sha256": "sha256-EC1NAgaa17fYTD/zaw6OuEyizZBs2M/KI52dfgVXSaI="
+        "sha256": "sha256-ZIYC07JqfHOPd2+dTCxRZL2Qo+oFc79s/ANf98PlE1Q="
       },
       "sdk-sheet/chart13.chunk.js": {
-        "sha256": "sha256-tS6WsyOdV7Y4QC4VKa04lnFBlJgE6fQoqJjFibJVfsw="
+        "sha256": "sha256-3ymyUwP4rpMeVOhJc6oNzsRczAlVQ1xTsThXzKU8YJw="
       },
       "sdk-sheet/chart2.chunk.js": {
-        "sha256": "sha256-rhqe8+jkaxNoHairqUdibPpJwB1hjGPMjWm5IeS+fdA="
+        "sha256": "sha256-MyQdR8XMl5rL22pvGR4c5W3bufE7AAnMtakfsNytiN8="
       },
       "sdk-sheet/chart3.chunk.js": {
         "sha256": "sha256-iBwz8lRoUAfXrfyPLaFgilKo6aKVvg7AGAiO/RDl8eQ="
@@ -1655,10 +1856,10 @@
         "sha256": "sha256-8ex09+U7JZeMIS+W6bEceZ6LPpwFc56Iq36dOTVh1pE="
       },
       "sdk-sheet/chart5.chunk.js": {
-        "sha256": "sha256-SoRMBKxkemuFP+yoH4av5XwFv0JIX51pjpu+iL5kn+I="
+        "sha256": "sha256-1cjkv+EBtQuk3OYrOgZ/B2gJWXTmVtDMD+8O537Fof4="
       },
       "sdk-sheet/chart6.chunk.js": {
-        "sha256": "sha256-89fHKlMrjTDOjZDCGSaPE9qozAIxJIYQ+5oh8HpRksk="
+        "sha256": "sha256-QoQY9RQFh17l3WNU/wNf2T/9PW6NJFKuelSUChmzH/c="
       },
       "sdk-sheet/chart7.chunk.js": {
         "sha256": "sha256-IEI+8okrHvlm8IKj5cop39yuLgDXo2NAAeO7Hk+yOw4="
@@ -1666,227 +1867,224 @@
       "sdk-sheet/chart8.chunk.js": {
         "sha256": "sha256-I4eYQ0jlLm3RMf3+fRG7QRzgmgngpvpLgZwpH4FpwIs="
       },
-      "sdk-sheet/filter-mobile-dialog.chunk.js": {
-        "sha256": "sha256-t/GC2Nnp/MkopzRdIlwQcDqwmq+8FyCZRJD6BtedrcY="
-      },
-      "sdk-sheet/fonts.chunk.js": {
-        "sha256": "sha256-DvMVBkxCnH3MXWJO4C5hd9V0K6iBwrkSdCxcvc1yMhM="
-      },
       "sdk-sheet/index.css": {
-        "sha256": "sha256-EscNkO7cdD+jpbF3lz/74d23EV089RJyOE8XgfWHEY4="
+        "sha256": "sha256-8QzR5D9EhLCRFbMPJlMSexbFFGAlNMUA7+6Sokh2nMw="
       },
       "sdk-sheet/index.js": {
-        "sha256": "sha256-U6Hp+mGCU337r29R949gid2AvScWtwAz2GaW/RujZbI="
+        "sha256": "sha256-NcRgbONnCnZFe3HqAOcey3SCgsXsnXSS0BVVH9L5meQ="
       },
       "sdk-sheet/index.rtl.css": {
-        "sha256": "sha256-HRuY6qh7J9L34h+so43oZ+qiA+SmUjByiSFOrm6CEQI="
+        "sha256": "sha256-dF01GkZgAhCpeWYDvUrQYx3MSu5qd+xcK3BoJQiucps="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/ar-SA.js": {
-        "sha256": "sha256-kMi55fRx74GSM8LPse9g9CLvNXEXza30tpa1MAEePro="
+        "sha256": "sha256-N7HSIknOpxhD2l/DjQ+ImjkaYTxF0zpksabt8HcWMHs="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/de-DE.js": {
-        "sha256": "sha256-r5YHAFJs5McC0d/rvRhz0HJGDevhe2IJM0K8DqNJFIA="
+        "sha256": "sha256-EIib3dzGmP/K6GHNL2acbgy5+T3h57ycxINmRaR+6xc="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/en-US.js": {
-        "sha256": "sha256-D1T3BQy/a7DXwLwf8jT5PppERXn2nGxFWEIqf0bzSaU="
+        "sha256": "sha256-duLnOXBqjqP92pw+Nc9ElVQRg/sxkDrwreeXVB7Bcjs="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/es-ES.js": {
-        "sha256": "sha256-gDa2L1d4TqfcEU2Tc4FYlDbwBNG1TA73Aas4lSiRRXk="
+        "sha256": "sha256-GZQP1dR7C4dEBAA2KlNI9zt6sQErlvxVH/I0tcqkkEY="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/fr-FR.js": {
-        "sha256": "sha256-7NE3E4Ghsjkt8ty+TiGxo6O8ml8qY9/rRNIdOttH/tc="
+        "sha256": "sha256-jI+uLCZHmRrWXCZTSv/ubRx+Xdi902zj16s/X8P66lU="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/id-ID.js": {
-        "sha256": "sha256-pWTTlzyCTzEOTV4SQV8YDxbe7tFjE+FPa7WTy84RvqQ="
+        "sha256": "sha256-hNMzWETEoYJIXrNlPNTaHGsojcdlnMBLAeyQxScVGnQ="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/it-IT.js": {
-        "sha256": "sha256-1UtQ47pFVbrZ4+99HAWWSc+KaFPYlnNRwjn2Ub4xTZ0="
+        "sha256": "sha256-CheGo/1sidVn0LUtZq78Rx5AFyfO62bPyx9It6FDO3Y="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/ja-JP.js": {
-        "sha256": "sha256-ye4f9iYXI9IMwMPvC/EDc2pfLk8iXacWAhpsrAb8LPM="
+        "sha256": "sha256-iMqMV/zy/xL8W9bIINZIkCJ1kphntDEYuNiGmGheHiE="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/ko-KR.js": {
-        "sha256": "sha256-y+k/s2sq25yPj/cdXF0geTBP3XPvlTtK5fS76TkhH4Y="
+        "sha256": "sha256-ZcFNl5TencENXbhGEC15662j9VX9tRdu+c1a3UqNk44="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/ms-MY.js": {
-        "sha256": "sha256-Bzusx++ZNXinhdqMSDCIO++ARKR2iWGIzeA2bvYhXys="
+        "sha256": "sha256-9dYi67PdJqaHyaPpL6ytHbZN2Epkq/8Ba6u5Uqh3fpY="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/pt-PT.js": {
-        "sha256": "sha256-kHvp6l1uUpTU9fONqNi86b9OXKO9N5654oOtHFFDQYE="
+        "sha256": "sha256-pfS5/gnHHW6Wx3frAKDc4Ii6BOVuuKXryrmQwIYYBUw="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/ru-RU.js": {
-        "sha256": "sha256-DSZFvP4J7su/vFiZGzFnANV4UcA6J/veEBE7ip40EBY="
+        "sha256": "sha256-hAqVLIV6uf+rQFD1ivB043T9fpGuV8rvXcU8orJjDIg="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/th-TH.js": {
-        "sha256": "sha256-G1Szb4bjrUsHL4Z9aV97ZzQfpGkeaB33Kyck8bQJ0JE="
+        "sha256": "sha256-mFxxFolfzIlL0egY9gzwpmU0LaLcNb9TysvU0+bcIm4="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/vi-VN.js": {
-        "sha256": "sha256-bWN+GKShFpeyEcs3gXmlVHXPzWEkIioTI3D5g1bDCkQ="
+        "sha256": "sha256-QSAV3egLi3A+HE8aGRCUqgy6YoeVpCJ0cUB6U2eNiI0="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/zh-CN.js": {
-        "sha256": "sha256-3A6/3QKE7uDC51RtuL4VD4s2xRIH8HvdSL0ZFHVZ03U="
+        "sha256": "sha256-/j9R+w7s0469qM821KZ9EPhxFUXmT2TxiXnOYZXuV1o="
       },
       "sdk-sheet/locales/lizard-service-excel-sdk/zh-TW.js": {
-        "sha256": "sha256-THoesSCfrxftgaC92Hf9b2fcphTqoH7REplunySGQ1A="
+        "sha256": "sha256-BhjzNJCy762+xBgulqS1Dw+aFznBtO4tPQcNe1+JG7s="
       },
       "sdk-sheet/mention-suggestion.chunk.js": {
-        "sha256": "sha256-mMKbqojwku9v0tBW1GEWxnQ3e5Qvla+yRMeW7/7lh7o="
+        "sha256": "sha256-aDP2lDBiFQ3rsaFgb07x1xhmUCrOGynsP+o6OKPD/sQ="
       },
       "sdk-sheet/p10.chunk.js": {
-        "sha256": "sha256-mkY9lq9H0eMT/qwUD5qv2EyShW0JZRRc0SSX4/wypAg="
+        "sha256": "sha256-R+AOnli7Ak0lzk++MNAYDII8TS/6ARm4uFVjjGjY0nU="
       },
       "sdk-sheet/p11.chunk.js": {
-        "sha256": "sha256-2RzKALNjRIX+GCmUfOjnNICprDlW1cd6uLpdFAJvaFo="
+        "sha256": "sha256-KBy6sGCkgWACFYo/Qt8bH/U3eJXuhiSjlQ/tDZYytb8="
       },
       "sdk-sheet/p12.chunk.js": {
-        "sha256": "sha256-ChYkQQdvhHi+NjSD/gPFek3dOGcMeymXI1EqhK768xM="
+        "sha256": "sha256-SjCrFCRdq0H4ZAdVbdMfSIVFn3o/LVsjnp/ubf4h2rA="
       },
       "sdk-sheet/p13.chunk.js": {
-        "sha256": "sha256-TUftbU1HlKKv9uXaesLiuoW6U0c/+2woCPzhsZssUpo="
+        "sha256": "sha256-daduNmGROkoBiKyBQCHoSqANYfouMrmj9yFbxAilxMI="
       },
       "sdk-sheet/p14.chunk.js": {
-        "sha256": "sha256-AEjS4NXGDngzQCby5s9wgOceLV/InTwudO9YYIvOIlc="
+        "sha256": "sha256-nJjNrKLDZGFyDIFquZc4BnWn2QIKe7gOfiT8WpPK/bg="
       },
       "sdk-sheet/p15.chunk.js": {
-        "sha256": "sha256-jGQvNJJUJSCgGhRIpLKNydSg57VQq8m2gID1VmdNQcc="
+        "sha256": "sha256-mTowK5N9X9tpRXWLrorPD9aZTb7nHQFUw8++zx1LvL0="
       },
       "sdk-sheet/p16.chunk.js": {
-        "sha256": "sha256-u8mT5wjBgY2uIsKkMLvph+9K/N0QBA6FLnKm+HcgeJg="
+        "sha256": "sha256-OGFw8nHsAeO608z86RGvOLPx5x0kESKG+KyXIXUuT3I="
       },
       "sdk-sheet/p17.chunk.js": {
-        "sha256": "sha256-dadnYSgX51qRPFZpC0UQN9x4ChbhvuZsMIBewTE6TuA="
+        "sha256": "sha256-7gx4mPF5Jx0dwBKbNSq0m/b08L6INLhuRxQqg/Hc3eE="
       },
       "sdk-sheet/p18.chunk.js": {
-        "sha256": "sha256-E6D7OvHkzrvXG2kzDjNwn8JnqzamY964F/iKVU4S1cM="
+        "sha256": "sha256-RtGId9bgH3NXQuh/0SYv8i602r9ba6RKx4gokRwUi/k="
       },
       "sdk-sheet/p19.chunk.js": {
-        "sha256": "sha256-TRS5l5A+tuzm2ZasB5H+OUWf+rXTiQLyJBtnYuMJkhk="
+        "sha256": "sha256-Nno/m2MDPF6KA9YBR4WfsU9MCYQ858f9HAOn8TUtpO0="
       },
       "sdk-sheet/p2.chunk.js": {
-        "sha256": "sha256-e5Y4hwqpy0OIseIwoeAgr845DgVvNJo3DB6nolc1V2U="
+        "sha256": "sha256-Nqa/1zIaJLzMP8XIyhI5bmpME3qrOUHXR4EXITPxCbk="
       },
       "sdk-sheet/p20.chunk.js": {
-        "sha256": "sha256-atKfgSsFAtDzrR3YMlO4Ghjjr94937DSZ08pfgy0kGE="
+        "sha256": "sha256-tl5/LDghmpHVJabyN48S3NrU/TEsq5bGf3uspB/aW4s="
       },
       "sdk-sheet/p21.chunk.js": {
-        "sha256": "sha256-mu9ykXYJQJMeqiLZY5NGGqwMBajFMV6Z/TRbsO8mHHQ="
+        "sha256": "sha256-ms3zjH/VN3IRm7AIMzAjYCD0Zubn2mspintR7NgFhPY="
       },
       "sdk-sheet/p22.chunk.js": {
-        "sha256": "sha256-kQPEWBfLa1DyK/DuzKcqmvxqWXdUeIVBako4QVaexus="
+        "sha256": "sha256-QV+LnAL1H4iCtUBX5+8gn/QNB9ezt/aktXlCEoWM56U="
       },
       "sdk-sheet/p23.chunk.js": {
-        "sha256": "sha256-qmdDGnSFEA4yOXl3vSmigkV+KJ/x+wXRX6Yn/Nl15xg="
+        "sha256": "sha256-IIJCHjhUuKZoAGwuo/eysT5HzKnzWYuUzLtTPiHfhKY="
       },
       "sdk-sheet/p24.chunk.js": {
-        "sha256": "sha256-TuN5EmInck8AfEEod8Tumcs5irVRUP+6IyTcreMlFKE="
-      },
-      "sdk-sheet/p25.chunk.js": {
-        "sha256": "sha256-uDykl5DGoa4Iyf93ZfE5xh7oC0hmQR0dKlYOg7SdZd8="
+        "sha256": "sha256-CgdYcX95dpNL8S/iD+wlrRhS5QYGUF4OiGEhNA4GlLY="
       },
       "sdk-sheet/p26.chunk.js": {
-        "sha256": "sha256-EaCikwq0MFQw+mt15iVRMi5ZuN2scwHk/8iaRMjawRI="
+        "sha256": "sha256-sNe0YdA1lLatJkarI4MvgEeooOttfqJMh8fkswW4+2M="
       },
       "sdk-sheet/p27.chunk.js": {
-        "sha256": "sha256-ERZzB0L+6Jle6a+W2Ju+BbXf6dG4oN2b6uD9nrbFWX8="
+        "sha256": "sha256-flwmPjhInzfezMfrdDcxXKlGsn12dAC32VnRsCB2Mos="
       },
       "sdk-sheet/p29.chunk.js": {
-        "sha256": "sha256-59nxGgPtt9aKsZpXUxtiePG6yOVSVaSRjNCd3gf/oLI="
+        "sha256": "sha256-b5hckUpBKwRz4Fc4jSUUamKD0ItgV7Tv1dSCuD8tjPM="
       },
       "sdk-sheet/p3.chunk.js": {
-        "sha256": "sha256-GTBBspDZaxUZWTyWcuBs1OkSDSrm1EM12QvejlUSiSc="
+        "sha256": "sha256-oqasSDvxrZYwkXvw4yqJpUq1PtU4YCujaWHzIarkYJ8="
       },
       "sdk-sheet/p30.chunk.js": {
-        "sha256": "sha256-7Yg9yLqMXlBkWaBir4GJQUvs+LKBc32ZM3BKbHd9SQE="
+        "sha256": "sha256-wcnJFUkSMf2rsjUkSCOPFh3vo3I5/TuugffVyfjMY7U="
       },
       "sdk-sheet/p31.chunk.js": {
-        "sha256": "sha256-xOKfMNirl3FMTNFKZesD1uvahZ2tMdnPmiBhV2KBfxk="
+        "sha256": "sha256-+65NjA2Un7cNc/JGMZtc33I039Fk/WYaZtA/Ljy8CS8="
       },
       "sdk-sheet/p32.chunk.js": {
-        "sha256": "sha256-1U66CJjwWHZeY10db28NbcgNmHyKF9gY6n21sSshHb8="
+        "sha256": "sha256-PBl03zMSd8ulnfjGOOTxurXWHSmRQmjUrmnO/CDigh0="
       },
       "sdk-sheet/p34.chunk.js": {
-        "sha256": "sha256-vfwvVl2RvtJH8Rwpkmt/GxfLCKoU17OAn16kXN9scSg="
+        "sha256": "sha256-vObC9yXuUc8MieJM87vsa345sPGGS7H5UblERdJucZ4="
       },
       "sdk-sheet/p35.chunk.js": {
-        "sha256": "sha256-k58y3TzputTY7JJaCCUpjbkRJx4DtxGfdIHZdsTWR+w="
+        "sha256": "sha256-9/9sZ0Bv372m3D7NAT0Vt6rFXfKEd5NozWrc1Iu4Tz8="
       },
       "sdk-sheet/p36.chunk.js": {
-        "sha256": "sha256-8cqVaFcbfK4FeZI/2dCtN8X98UaiSoLkPpT88Mk5mNc="
+        "sha256": "sha256-VJbWQ87DjUdJn55MxU37fmSKzL70IRPqijkOm47oukU="
       },
       "sdk-sheet/p37.chunk.js": {
-        "sha256": "sha256-/yZtFWP/QrWG802wDl5Ei0xcYMf6tyUMZv3WcFNCC40="
+        "sha256": "sha256-pZVzCL3g15xHc15x0OUwN9exzSY75zrTxWxTZivf8MY="
       },
       "sdk-sheet/p38.chunk.js": {
-        "sha256": "sha256-1BuMDhc1D1HlTCeKdQCBjkl6a1PIruQ3Pw4o8U2D1iI="
+        "sha256": "sha256-NhMb6FvyXevV54oD0S7NSI6OEsWqkdbcn4PITRX5peM="
       },
       "sdk-sheet/p39.chunk.js": {
-        "sha256": "sha256-NDGValRKPWLvtCNOSp4T9AmAtBdHsNRbx1iXcuFRgAk="
+        "sha256": "sha256-UQYGqBLPT/lfV+Llh9bw6kpqULVlOYz6Jee82EdpwAs="
       },
       "sdk-sheet/p4.chunk.js": {
-        "sha256": "sha256-L8o60fH8xwmOOstVF1+gM7iXA9/+WJDfXA40LF7XL60="
+        "sha256": "sha256-wGUvzk73LixjHVG1ZhpO7sStA3aeOc22SlV3VRsKq10="
       },
       "sdk-sheet/p40.chunk.js": {
-        "sha256": "sha256-ByXHP5qJ58GKdWlDuIVP3JnBRxDHXikdVl1sWi/vz5w="
+        "sha256": "sha256-7I3/axZFuVzlO9SE+MABbyM9YQ8JoPSy/nOjPdvi3Q0="
       },
       "sdk-sheet/p41.chunk.js": {
-        "sha256": "sha256-jHUx8DplSx1BRySJFQ97eJM4eXF33vjCGNtTAVZTmYI="
+        "sha256": "sha256-mU84/9IXANovQ0zqvYGkR39I3R+X4yAFVAK5qlrg744="
       },
-      "sdk-sheet/p45.chunk.js": {
-        "sha256": "sha256-Jc4zSuVhcB+pcgRnj2SFmlkIX08sEkkapZhR3kh9RJ4="
+      "sdk-sheet/p42.chunk.js": {
+        "sha256": "sha256-LNmlpEQxS2+5iiTUa6b/FPH68/p2SF1ElJO230MUPwc="
+      },
+      "sdk-sheet/p44.chunk.js": {
+        "sha256": "sha256-Rw3aIarxqBTIugTr1pPiW1M/WgwSwqGKHpYhK2tEUA0="
       },
       "sdk-sheet/p46.chunk.js": {
-        "sha256": "sha256-Ew/cdHP/ITsQMYz6HbuKCQQzKNnlq/0HGy8d0Rl85Zg="
+        "sha256": "sha256-CWbR5QvPAovK3J1NJMPjlTuLfD6LZqX5PZ+Nd5Z6Rmc="
       },
-      "sdk-sheet/p48.chunk.js": {
-        "sha256": "sha256-hM23aKZhaxOtKgeCTQ+JKbO9A2hGigCNTHaKd/vMBJ8="
+      "sdk-sheet/p47.chunk.js": {
+        "sha256": "sha256-jQ4/DI+TLrXJcsSI2L7MaTTrS28xXUUk62ZhkZG4Z9c="
       },
       "sdk-sheet/p5.chunk.js": {
-        "sha256": "sha256-stih9ZKeUqNXp2RSzrUJFCE0gJQOQxsr1/Vp2Sa80Fo="
+        "sha256": "sha256-DEYc2goepHw/nVmzxHwQ02oXd7Sk+5xisnwAKo+CBmI="
       },
       "sdk-sheet/p50.chunk.js": {
-        "sha256": "sha256-9ygY4ZV7A/PNuAL3X7eAJNBM4jbKWmzG+LbPSwlLRHg="
+        "sha256": "sha256-i5/mmuEbiWRSibo6S1fo2/NV4+7OGb9awXdwzAqQLQk="
       },
       "sdk-sheet/p51.chunk.js": {
-        "sha256": "sha256-LLkDv0y85Ho9XaXNK1LHflh5irxKyUWoOzJpi94rB58="
+        "sha256": "sha256-YGXm2VQvTYCvRrHO6/6Sh/EKMSlDAcTyqvoLCTjQeJQ="
       },
       "sdk-sheet/p52.chunk.js": {
-        "sha256": "sha256-QT42rN+Za+p9KwuqDEwtUhPqRaGZX7htorelHW0ttqQ="
+        "sha256": "sha256-K0DhVFRKuyL/NIM/YjCVCREbdgT/RXo7sp8F9ZgVWME="
       },
       "sdk-sheet/p53.chunk.js": {
-        "sha256": "sha256-2+HKVXwWb2aSiS0BVnJwxJJo/W8wmC/Z/4QByCcjQRA="
+        "sha256": "sha256-Q0C2zSVWh/ndG6E5rKm58vBFfoGQbu0UWUz2sDwpVXQ="
+      },
+      "sdk-sheet/p54.chunk.js": {
+        "sha256": "sha256-bvR5d/V8f20gIRmH3RRZgV+GSvtmE7ek31YBzou1I0M="
       },
       "sdk-sheet/p6.chunk.js": {
-        "sha256": "sha256-6Z4oBjVjy/D+9NmzzVfuu26wre6G2X/xzn5749lSgPQ="
+        "sha256": "sha256-hFgqigpubB/GmNqpstOuy/turux/lKU6mnZWLcUJb9A="
       },
       "sdk-sheet/p7.chunk.js": {
-        "sha256": "sha256-NpF6RqXQXuRjmmxcABLzYa+KzL94gtgrh3FrsO0wwtw="
+        "sha256": "sha256-Ueq/WU0CJ2OH3I85J3554NmS4jRglCwbRtdHChKu6zs="
       },
       "sdk-sheet/p8.chunk.js": {
-        "sha256": "sha256-5zdoocHCLLox6xsNC8dIxXpPrrgVWiP1g0OngiSUTx4="
+        "sha256": "sha256-7vXCHQbaTmbYDcaaIgCFrf88kc2+n8UfS0FuupEf9jc="
       },
       "sdk-sheet/p9.chunk.js": {
-        "sha256": "sha256-L2JfMsyKwgw7ZVd+phzKlTQ2m30EpkdjB+agqW4XSzk="
+        "sha256": "sha256-HBQs/UbGeKQXrlxUOT328UE+0HrpNFeMQcbB+PPk3f4="
       },
       "sdk-sheet/pdf-export.chunk.js": {
         "sha256": "sha256-mjHT6mdkgOlZbqMtmE3hiA+E2zaSkpC6XacnzaoDWVg="
       },
       "sdk-sheet/touch.chunk.js": {
-        "sha256": "sha256-8z1WPM/SDNglY0AZz4y65MOTtFmdNgnHBpHH4yipYmM="
-      },
-      "sdk-sheet/unicodes0.chunk.js": {
-        "sha256": "sha256-nNBRslURYSuSu1wlw7ovMW4/9+9hsDOW+j7TNnkvnqo="
-      },
-      "sdk-sheet/unicodes1.chunk.js": {
-        "sha256": "sha256-f39IY/FpvZYm4AzvR/7tKwvdaa579KD/P5NDxNjU8g8="
+        "sha256": "sha256-tYM2LQ99S1QqFzNZ5Ii2tyD/7O5I7rUyslHVdh4tA38="
       },
       "sdk-sheet/vendors__component.chunk.js": {
-        "sha256": "sha256-3tKXCi1MIPn/hY21nyiFncFMuCDAYjkLragPkBIKoqg="
+        "sha256": "sha256-27rAJ16oPqIehNHHljQenSLc8gegTj5wY0ieGrS/MLg="
       },
       "sdk-sheet/vendors__lib.chunk.js": {
-        "sha256": "sha256-AuapUKlAx2u21NoWD44/9AjLj54imP6dHjREY4qAm2U="
+        "sha256": "sha256-WSA5NGaFjVZ1GoGwglw7NUoBy+caLe6btDRIUrXc5S0="
       },
       "sdk-sheet/vendors__ui.chunk.js": {
-        "sha256": "sha256-zU1WfcKlcNUCqfiRRHMmIPVsW6hSht5RpgwO+lHwX04="
+        "sha256": "sha256-80qQMuZAgSB4TnZtfdaPzT4+eEAiU/4HHxs6tpL9y6k="
+      },
+      "shared/basic-components/basic-components.css": {
+        "sha256": "sha256-1wfHIV0T8YOtyAWyYiZOHEnGnMHIs70uliiXr3obOmA="
+      },
+      "shared/basic-components/basic-components.js": {
+        "sha256": "sha256-SHxtiUvkYNPY52Al0c9uOsTslwbyH8JP+N5eM3hQCk0="
       },
       "shared/react-aliases.js": {
         "sha256": "sha256-Q3YRiehSMT7O+rdIiXQ/PTxTl/REKnvmoEiZpCjtDzc="
@@ -1900,23 +2098,62 @@
       "shared/s18n.js": {
         "sha256": "sha256-EyDxu0q/j9e5v4CsfF+U13sdPaxaFw88uaHlN5JlbLs="
       },
-      "shared/sheet-components/sheet-components.css": {
-        "sha256": "sha256-wSSjUg/DW63te5QcSRzikuVe7xlOVoHR3rHwChHxYe0="
+      "shared/spellcheck/dictionaries/en/LICENSE": {
+        "sha256": "sha256-fErTjuoLs6LqLxPNmb6RFXZuV3HA5Y14dMt8R0e2trE="
       },
-      "shared/sheet-components/sheet-components.js": {
-        "sha256": "sha256-38lbT8W75yqXVK/TgxMGksPSlR/kG15zTOghHK9grpw="
+      "shared/spellcheck/dictionaries/en/index.aff": {
+        "sha256": "sha256-iuHxnUhA2VdyitkFVdWo3/bMXARieclf8MAPwKATbHs="
+      },
+      "shared/spellcheck/dictionaries/en/index.dic": {
+        "sha256": "sha256-8LGiNL0Xi90Bh1sqOSqWR/iIuP6Hn3nFKq5iwnWbNkc="
+      },
+      "shared/spellcheck/dictionaries/es/LICENSE": {
+        "sha256": "sha256-ohWBSX8HteVQ5DjSaJDqKxcESSNX3md0BhO9WJscZSo="
+      },
+      "shared/spellcheck/dictionaries/es/index.aff": {
+        "sha256": "sha256-iSA51Z2xHXRwYbgcOpKlLUi6DgVbWDWvGUPL08L7qFs="
+      },
+      "shared/spellcheck/dictionaries/es/index.dic": {
+        "sha256": "sha256-kH94aozrNFZyKyCtkd1NvpnFwW5FAV6mMVXjbyawbSw="
+      },
+      "shared/spellcheck/dictionaries/fr/LICENSE": {
+        "sha256": "sha256-DHha68eq6KoAuBY+mzIZqHhamQC3HoVHUgTkilZRztQ="
+      },
+      "shared/spellcheck/dictionaries/fr/index.aff": {
+        "sha256": "sha256-Bac100yRLk44H/CO58dHkjzPXPncqB2EZ5gvocpRwrc="
+      },
+      "shared/spellcheck/dictionaries/fr/index.dic": {
+        "sha256": "sha256-mE6TMje8EiSkj0KCgjO+mwMigmDvZ6qOK93c0DomIw0="
+      },
+      "shared/spellcheck/dictionaries/pt/LICENSE": {
+        "sha256": "sha256-gpbA4XnK7X2nhSUo/hCcl9Vb6LxDJMuGXRmkVq9XWx0="
+      },
+      "shared/spellcheck/dictionaries/pt/index.aff": {
+        "sha256": "sha256-zk0CrGG3EjQXN9GAKyMARMGDv4o46z/MqM6rleOmSWk="
+      },
+      "shared/spellcheck/dictionaries/pt/index.dic": {
+        "sha256": "sha256-MuLt2DVB1YYTvMg+9zGnmq34XtV+l3oWxrX3EaejbO4="
+      },
+      "shared/spellcheck/dictionaries/ru/LICENSE": {
+        "sha256": "sha256-Jiry9q1wph5e4TMv9E+o7lDtyoGc8zIH2K1rpqDJvlI="
+      },
+      "shared/spellcheck/dictionaries/ru/index.aff": {
+        "sha256": "sha256-OM59SveOIR6br+S/fj1qLEIFkRNstzjsZkj4/fZSTNc="
+      },
+      "shared/spellcheck/dictionaries/ru/index.dic": {
+        "sha256": "sha256-9gR0FqAgStvs86RRuHTsipfuN+LLxxRGbvBNjbzA1vw="
+      },
+      "shared/suite-components/suite-components.css": {
+        "sha256": "sha256-6W65cP8PJ51i9pFyVTh4fABJJp30Y7Sx+tLPhcowlM0="
+      },
+      "shared/suite-components/suite-components.js": {
+        "sha256": "sha256-uKUbBnGBqSKmyHUUVBB5q7QlD+ZL9AQxci146TZ+nC4="
       },
       "shared/ui-theme/light.css": {
-        "sha256": "sha256-Z3b/c3hxC9VCJixywIarALsgZ8Ue3Vxt89Axg0ChihA="
-      },
-      "shared/writer-components/editor.css": {
-        "sha256": "sha256-B0VX64y5dQOHHpNg6PAvLOCXMeEOuhNVkydT6y7holo="
-      },
-      "shared/writer-components/writer-components.js": {
-        "sha256": "sha256-G/6wcSjb2EzfZNamxUNlANiLzn+0u1yt8YlYc7NOzKc="
+        "sha256": "sha256-DiBx6kjw0JJjNju+5zErY3LkMnqki2mhtD1YiNGH4n0="
       },
       "writer/assets.json": {
-        "sha256": "sha256-39UxpflPw/CNCEoCh19aV3Nt0ZRU8PHgEV3y+DGkDfU="
+        "sha256": "sha256-yXlkwpqO/1fdC3Hd9qWyEu4FTsZviUwZOaLmyOBDpuA="
       },
       "writer/assets/writer-16px-23c01c98.svg": {
         "sha256": "sha256-g+yTR1XLz2Awnz0zMJia9Rnv71iyNQ86x7UuFn1BTeM="
@@ -1944,9 +2181,6 @@
       },
       "writer/assets/writer-20px-10c05af2.svg": {
         "sha256": "sha256-fPPIS0A2VqCBFu7R/eKxTOXUXmQ2rgl08LGdLnx/f0A="
-      },
-      "writer/assets/writer-20px-110ada7b.svg": {
-        "sha256": "sha256-RmpVRrlIVLlEUhmSKPHZWLO2+lcXb4kI9AhXdmPMnZw="
       },
       "writer/assets/writer-20px-12d58fc9.svg": {
         "sha256": "sha256-0I9/40rKhxfhaL98xfTCeWI3uzfjTZ7hCkuiFt2GuYw="
@@ -1980,6 +2214,9 @@
       },
       "writer/assets/writer-20px-1e581f16.svg": {
         "sha256": "sha256-TcduVbqdjQXc8jTHI+WEnS0cpk+il8GFyz33qAEOBCM="
+      },
+      "writer/assets/writer-20px-2073806a.svg": {
+        "sha256": "sha256-/6hNcn2SgVn+DT+J+042+wLKYpzAbzeGL3JP5etMdKM="
       },
       "writer/assets/writer-20px-20881ef6.svg": {
         "sha256": "sha256-eVyE09VYJusyxMFYNLZ21vA1GSuG9ZHhI0/ag6Mg7EA="
@@ -2062,6 +2299,9 @@
       "writer/assets/writer-20px-3812acdc.svg": {
         "sha256": "sha256-S7LIVVbPoao0DWeSRLqwkKCE9TDto6gyaphF1Jw1YfM="
       },
+      "writer/assets/writer-20px-38e785eb.svg": {
+        "sha256": "sha256-Ep3lziE4pudz/D/vH573f3fUTUJWc1Tn4kmIlep5AN8="
+      },
       "writer/assets/writer-20px-391c786b.svg": {
         "sha256": "sha256-TlJuofKTS1t61TXqZIrn8B/xiNFLbiXSAQazGCzPqeo="
       },
@@ -2092,9 +2332,6 @@
       "writer/assets/writer-20px-42446c59.svg": {
         "sha256": "sha256-qPF6DLrI5UQCj6zVvIstd3br2qQAia/GrIuqk6gFoJ0="
       },
-      "writer/assets/writer-20px-428e581e.svg": {
-        "sha256": "sha256-0t4YT516iJErV3NEv7JqQ2vDuxDJk65XPSMQFaBW6qk="
-      },
       "writer/assets/writer-20px-44af2bc1.svg": {
         "sha256": "sha256-hun3QAnbXwI2+VYqCAiO3OoNqlje9ljeDhVS274o8Mw="
       },
@@ -2103,6 +2340,9 @@
       },
       "writer/assets/writer-20px-45b46823.svg": {
         "sha256": "sha256-l3yMCJMc+3XRFxyHv1FvLZtbTcxcLAyoLA5x4WdaYcc="
+      },
+      "writer/assets/writer-20px-45cd3345.svg": {
+        "sha256": "sha256-Evs5ICdx9k+RukNljmbyco2l7pkPbLwfm0+2hdNP50Q="
       },
       "writer/assets/writer-20px-46166f57.svg": {
         "sha256": "sha256-6JlxSB84kCKoJaRXHeQV/1tZ/dMQbNfiLb5Tz9JHP/4="
@@ -2224,6 +2464,9 @@
       "writer/assets/writer-20px-6a091fdc.svg": {
         "sha256": "sha256-G9Hk5Jo3SguBQmd7R2V1U9sfvRrkxDN25Xht6OabKAY="
       },
+      "writer/assets/writer-20px-6aaf9b93.svg": {
+        "sha256": "sha256-s9R7+1hV4GJ1Tik6M7SuZjZlLejbwclr5I435LJs3WI="
+      },
       "writer/assets/writer-20px-6b736fad.svg": {
         "sha256": "sha256-NOFDGXeyGHOTXWyKHVDbX9ZjnvBC0ZuhrjuS38ntAjM="
       },
@@ -2235,6 +2478,9 @@
       },
       "writer/assets/writer-20px-6ecbe604.svg": {
         "sha256": "sha256-ZMO0VokwgJTlbkXWYwZ7NScdVeZbP2ombnehasTbTO8="
+      },
+      "writer/assets/writer-20px-6edcd33d.svg": {
+        "sha256": "sha256-p1ebbscEhVoQbK2BiX3Vvzd0XHPjtVkP7QbG/Yw5Xd8="
       },
       "writer/assets/writer-20px-6f0a3663.svg": {
         "sha256": "sha256-1oFcrip8M3u4ssvSffXJ6VMwhBe6L6CLiYpe10QZvqM="
@@ -2263,6 +2509,9 @@
       "writer/assets/writer-20px-783053be.svg": {
         "sha256": "sha256-N/V+mUhN4W5cU3Jd8u9riGWPWwrJSbSvVcUPH+QZJpU="
       },
+      "writer/assets/writer-20px-79552ab2.svg": {
+        "sha256": "sha256-A5kf44Cj5ZNg4zKEBJ7GteRsknBWDx7CfRrhHPCxJT4="
+      },
       "writer/assets/writer-20px-7977fe75.svg": {
         "sha256": "sha256-qJ2/CT57fxeEhEpoyaMrTDaGcSku1M6LnO4f5SUMwZw="
       },
@@ -2277,6 +2526,9 @@
       },
       "writer/assets/writer-20px-7c940cc0.svg": {
         "sha256": "sha256-v8arM8G+y+7V392J1+WbqdCFNqRWsQGZsTpuDhOJzhA="
+      },
+      "writer/assets/writer-20px-7fad17bd.svg": {
+        "sha256": "sha256-N+EPyTjv3GsGedaMpUADsRVfj2jzkTSsv5aFcUvICbM="
       },
       "writer/assets/writer-20px-811ea7a9.svg": {
         "sha256": "sha256-+phXOyLge4Q6jwyRg537q0sDJzOg9rL5p0t5MbGH/ZM="
@@ -2305,12 +2557,6 @@
       "writer/assets/writer-20px-8942b38f.svg": {
         "sha256": "sha256-wrE2wIGwDaVwU+jJZCu6M/pL3qwaiaSMgoUiJMWIlu0="
       },
-      "writer/assets/writer-20px-897fe25f.svg": {
-        "sha256": "sha256-/mzBLDwHikFZNoJEaapGVokGqKlr46L2hedjdXc3Ixg="
-      },
-      "writer/assets/writer-20px-8a630f9b.svg": {
-        "sha256": "sha256-zU6LawIU6w2dquvHFIhAhlKG9yBO6DvGcz8N5UEIMVs="
-      },
       "writer/assets/writer-20px-8aabd936.svg": {
         "sha256": "sha256-xV6AbbJ3Co9szgVPgfPPdqTSU3gJk1VSBuT2QbIAdss="
       },
@@ -2328,6 +2574,9 @@
       },
       "writer/assets/writer-20px-8e149f46.svg": {
         "sha256": "sha256-TSGWyKq2NwZoImETl4JmfCRkZCwl/B+kvs8MQe21KJE="
+      },
+      "writer/assets/writer-20px-8ec97a83.svg": {
+        "sha256": "sha256-gnPRVrr/fCsimJlwtYO4rm0SQP3lQg9p59PmFwCaNh0="
       },
       "writer/assets/writer-20px-8fc7a64e.svg": {
         "sha256": "sha256-H1rfpE6Hi9a9O9kZGDhFkIqAgIeHyPGXaaWZiYOExFU="
@@ -2389,6 +2638,9 @@
       "writer/assets/writer-20px-a1fe6c4e.svg": {
         "sha256": "sha256-zBgqdDGhhi7lHcurvhxizecZa+jLAvJY/rQlUXeM6Ys="
       },
+      "writer/assets/writer-20px-a3868983.svg": {
+        "sha256": "sha256-tMvaV8EvvutHiIH/UD0FBIiGmiIT9cpIvLH4qB5XCkM="
+      },
       "writer/assets/writer-20px-a3a977d5.svg": {
         "sha256": "sha256-UZ8FYFadrHdUOWbSKCtVypfF/xQMbSpRrxbWfySvEtY="
       },
@@ -2400,6 +2652,9 @@
       },
       "writer/assets/writer-20px-a5d23e48.svg": {
         "sha256": "sha256-KlSVaRbVwUH89RoMskrT7ztd/L1PL+iYOlnlB4BBCSI="
+      },
+      "writer/assets/writer-20px-a608cd9e.svg": {
+        "sha256": "sha256-9WGr0Q26p4FtO+KV4wJnbj4DcBXPntHEOecVYU1SKlE="
       },
       "writer/assets/writer-20px-a7cefefc.svg": {
         "sha256": "sha256-M5Jbd0S8ZJwJn8TQkFn0GgZIUI4bOEeaK6va63kWQK4="
@@ -2497,9 +2752,6 @@
       "writer/assets/writer-20px-c68f5a0b.svg": {
         "sha256": "sha256-K6af8Hz0bLiuJlm4UZq33Z/CYnPWCtc1MZafY0+JN9c="
       },
-      "writer/assets/writer-20px-c6e4eeea.svg": {
-        "sha256": "sha256-OkeB7+zSR3EtiVfgR2ca7yJGgo4gqlhXex9xnPordAw="
-      },
       "writer/assets/writer-20px-c735df0a.svg": {
         "sha256": "sha256-Vrvxu2xeIYVkaqHU1PO/fVXbrqpZF6GEucM9oUKVbag="
       },
@@ -2514,6 +2766,9 @@
       },
       "writer/assets/writer-20px-c8f2150e.svg": {
         "sha256": "sha256-ch+hSmAwfCHnMTVyhnG5iVNHsR8ybB9ceBj7E2s0hKk="
+      },
+      "writer/assets/writer-20px-c92b66e9.svg": {
+        "sha256": "sha256-LZZcYZNNgxVAjBv3YdIFy8l4LrYasveY9CyEQdvN+KA="
       },
       "writer/assets/writer-20px-cc5656e9.svg": {
         "sha256": "sha256-DL9OALY0K8oP0bRQ7UsV2kA/G1SDoYUhCetgDZhpPSc="
@@ -2551,17 +2806,11 @@
       "writer/assets/writer-20px-dc21ca9b.svg": {
         "sha256": "sha256-KWCJZ86PeqOjqazBaogvYeTTm86lawH2KSxSuB0U7uU="
       },
-      "writer/assets/writer-20px-dcc10f6f.svg": {
-        "sha256": "sha256-OWT9h+WwQN2jFmVQM3BxPu9mEY+Fo6ApH1zl8GNGZUA="
-      },
       "writer/assets/writer-20px-dde5672e.svg": {
         "sha256": "sha256-HxT/fb7F4kjnqzBjoTqGys+iIs+kt7RIpIox4sHn1ME="
       },
       "writer/assets/writer-20px-ddf57598.svg": {
         "sha256": "sha256-SuJrztJAwwD91d2+LGpVo85suQ+L0G/UAq8lWThjfos="
-      },
-      "writer/assets/writer-20px-df85be0d.svg": {
-        "sha256": "sha256-XIdqE/B5Wuv18dOv3xrQ1XLnqEy5bofJ4yfVbXsV9LM="
       },
       "writer/assets/writer-20px-df970a92.svg": {
         "sha256": "sha256-41l5y+bgp6ZCvRVyXOZ0uHg//Dm7aoxW+fEu21a+vjE="
@@ -2638,20 +2887,17 @@
       "writer/assets/writer-24px-13fa3f2d.svg": {
         "sha256": "sha256-ey6LSMyaM4u1bc7VZTf5F2A76lkXXGCk85pgpAfzBfA="
       },
-      "writer/assets/writer-24px-16ac48b0.svg": {
-        "sha256": "sha256-dBrzFEl9d9dfqnG7r+QkKIJSzWJpPtrxUwBqXZVYfSs="
-      },
       "writer/assets/writer-24px-16ca0fb8.svg": {
         "sha256": "sha256-luXpbw3mAjxJe3ynduZ2xsBO87svPlvfmM5t4zOebqk="
-      },
-      "writer/assets/writer-24px-177057fb.svg": {
-        "sha256": "sha256-BVUr/7lZ+AspFPgKiWse1b77fAh64/Ex8Dz6vUmnsqU="
       },
       "writer/assets/writer-24px-17949f77.svg": {
         "sha256": "sha256-QTfxkFWZV1z8RbK7JYTl6myua9G/Nrr2+aYZIVAIEu0="
       },
       "writer/assets/writer-24px-187d4bc9.svg": {
         "sha256": "sha256-NatwQpAexaW7X73MYgorg7M/2o/gPiD5mJ5TmSNpsh0="
+      },
+      "writer/assets/writer-24px-1985afc6.svg": {
+        "sha256": "sha256-NU4L6kZC7hLzMrLWGYIZiVxiLd4jDkKoQtUVN+EHuq0="
       },
       "writer/assets/writer-24px-1aa1e7ae.svg": {
         "sha256": "sha256-GQqM9eQaCXmFzjYiGb4b6lg7DE91XkPYkW3sFd7S/C8="
@@ -2686,11 +2932,11 @@
       "writer/assets/writer-24px-2406481c.svg": {
         "sha256": "sha256-z6WbVtEUOwJD94X9yU8ivway9OkncVAP/cuwBs3686w="
       },
+      "writer/assets/writer-24px-24acee0f.svg": {
+        "sha256": "sha256-XT13vjv9ZpiG1boImww8TWEHbrsv0//oaPx3WOwZK5U="
+      },
       "writer/assets/writer-24px-25abd572.svg": {
         "sha256": "sha256-j7AbN5E/kxWJdSUuvYrWGISl6G3WLeoPqXdqP1O8SzE="
-      },
-      "writer/assets/writer-24px-25fee73f.svg": {
-        "sha256": "sha256-/0dcFgjgPHg20K+g4uRMopDowy8LrgRPJuqoURZCjf0="
       },
       "writer/assets/writer-24px-29a8887d.svg": {
         "sha256": "sha256-ToAqwQtcBKiVTwNPTtSN2bvMCnaQcfX4kBd+TwUQj9Y="
@@ -2812,9 +3058,6 @@
       "writer/assets/writer-24px-4c23d970.svg": {
         "sha256": "sha256-7zRVuYK85AGI6W0YZ+DWBWctjcjPhi/MykfA13jNe08="
       },
-      "writer/assets/writer-24px-4c527560.svg": {
-        "sha256": "sha256-LG35vLpHknuYFxb9YLSbQezjvVlhurHq77eZGAkSuc0="
-      },
       "writer/assets/writer-24px-4c584237.svg": {
         "sha256": "sha256-2VBC+LBOGLOXSG67AY7vSsLY9VSXJb6c+0k1Y2673Jw="
       },
@@ -2887,6 +3130,9 @@
       "writer/assets/writer-24px-673c1ee8.svg": {
         "sha256": "sha256-SVOT0p23eMuoxd8zylMejqbWaSisiLhID6sYRCqTlYI="
       },
+      "writer/assets/writer-24px-67590e70.svg": {
+        "sha256": "sha256-ik5up2Yi3kdC3pQ5YGciI7Fb9Ep60P1rmyK3FPFF3QA="
+      },
       "writer/assets/writer-24px-68a0e41b.svg": {
         "sha256": "sha256-oS/FMH40kKJ13ivZ8fhvGVSx2Kgw/TPMy8RtcMph4+c="
       },
@@ -2905,8 +3151,14 @@
       "writer/assets/writer-24px-6e4f6b6b.svg": {
         "sha256": "sha256-63gyMyQm/w5Aime+G7E6+wfvmAFO3I6dlKfU+b/Uk0s="
       },
+      "writer/assets/writer-24px-6e5a2a16.svg": {
+        "sha256": "sha256-l6dLxdtfE7TWz8YXDNyQYBW2gI1Rfi6Pzc831SApmNU="
+      },
       "writer/assets/writer-24px-6e7776e6.svg": {
         "sha256": "sha256-ltA9Xsws9rpg+2z0T4c6e2xAJyIn/+T/xUt8rB9e+6M="
+      },
+      "writer/assets/writer-24px-722cb75f.svg": {
+        "sha256": "sha256-KajvGw34SexY55Ohhe19WugXfdhNYSAkohDf3m2trwY="
       },
       "writer/assets/writer-24px-72d08daf.svg": {
         "sha256": "sha256-TbBQzV9OGhFffKM0duQcLM3vOiafuZNdHVqvAs1DcvY="
@@ -2941,8 +3193,8 @@
       "writer/assets/writer-24px-7d3e2db8.svg": {
         "sha256": "sha256-zV4UJcH/wcwBxSl/KxZCfcnSXtQFQLwcS8Bkx/Yscz0="
       },
-      "writer/assets/writer-24px-7ecb0453.svg": {
-        "sha256": "sha256-QBagQXoRSm5uAI8SkGQgyKc1dWr5lG+uLpzktZXOif8="
+      "writer/assets/writer-24px-7f561442.svg": {
+        "sha256": "sha256-XbXEYmejv48IaZKL5h3Iyh5RSUxmUNctfAXyusyYB3M="
       },
       "writer/assets/writer-24px-8055f32d.svg": {
         "sha256": "sha256-8nSuy7SbPGE1r7uW34wngRXHBzqNp56lji7CzWBEoqw="
@@ -2989,11 +3241,17 @@
       "writer/assets/writer-24px-92164f90.svg": {
         "sha256": "sha256-uAEva0yF8p8KMFdENQGji5xJWLQDB7k493oyeNs/w+4="
       },
+      "writer/assets/writer-24px-9539e488.svg": {
+        "sha256": "sha256-i9QwIfC4+L8L5PyH/qAUc3Hcbgoljffo0K1RbLc0xb0="
+      },
       "writer/assets/writer-24px-954ffb50.svg": {
         "sha256": "sha256-4dHnTM1TJjIDsP0PNiBpvP972y+u4HoSszQP4+xm8ck="
       },
       "writer/assets/writer-24px-95e2d3d1.svg": {
         "sha256": "sha256-2rcbYqNoTI+u+bOQ37uEivFBgNhZS2rDZHC48glhrzQ="
+      },
+      "writer/assets/writer-24px-96294408.svg": {
+        "sha256": "sha256-oNnSonq9+AHAQReUHolA+IFZPTobJlOZibMc5evV+SE="
       },
       "writer/assets/writer-24px-9669d73a.svg": {
         "sha256": "sha256-afoIhU/XBA63x3+ieHazoSHZSYtt6UWoHRf8ygWZTmo="
@@ -3178,11 +3436,17 @@
       "writer/assets/writer-24px-dc6ba1f8.svg": {
         "sha256": "sha256-Y9/JMbqiYeGTFEes1j+JL5ZDknrd+vkUjJX/LDpJ0Vw="
       },
+      "writer/assets/writer-24px-dcc5e35d.svg": {
+        "sha256": "sha256-xd/DFB7RuFGIrwBndgp4anBAPK/+fZceoBUJe3ynEms="
+      },
       "writer/assets/writer-24px-dcf0cf07.svg": {
         "sha256": "sha256-EQRKYRTGwaRSoU6hxkVOu04z/PivZbAcPcwiAt4Kis8="
       },
       "writer/assets/writer-24px-de8ec79e.svg": {
         "sha256": "sha256-st2HyXp0Ox5MDgMT/GrFnV08OUIvn9kVAk16appNX70="
+      },
+      "writer/assets/writer-24px-dfb194ef.svg": {
+        "sha256": "sha256-C34gnB3kFbtukILVMNgD0OqmgIJM/3OKW0ZP3yaD42o="
       },
       "writer/assets/writer-24px-e177d8cf.svg": {
         "sha256": "sha256-QmV9akC0AQXyYc1+7Dtf73NcH1FOZPg1HYNQxMEy5sU="
@@ -3243,6 +3507,9 @@
       },
       "writer/assets/writer-24px-fdc76627.svg": {
         "sha256": "sha256-xc0y1hfUjk6dzVnCBpeptYjMf5mWRNyjVeTpHpsu5X8="
+      },
+      "writer/assets/writer-24px-fdf3a6d5.svg": {
+        "sha256": "sha256-jiT22KC2P7zkrc75r6vztmmYNIoJiOH1a4CY106gkqE="
       },
       "writer/assets/writer-24px-ffefc26d.svg": {
         "sha256": "sha256-CCmfZsBbLt5VnemV90kbXpa/ytHXJSbKhcSYd2Fnb98="
@@ -3419,13 +3686,13 @@
         "sha256": "sha256-D2Uo+vNqpCRX4waronzrN+qDfm0ibq1GPERn557pPQo="
       },
       "writer/cjs/loader.js": {
-        "sha256": "sha256-19RQKJq7FZPjAntYLDmGS4r+76JM3fMeNW87zrYR7EQ="
+        "sha256": "sha256-3Le9pXPKVSwPjMYEdi1z9194xqN6rlQYTDVXVaPCipA="
       },
       "writer/cjs/offline-loader.js": {
         "sha256": "sha256-HSxFny2+nhrw0xwjwi4P8MReWkgmVB2IJJ2DNJMNlOA="
       },
       "writer/esm/loader.js": {
-        "sha256": "sha256-yh7ZVrnbyTT8QpBntCTLjojaa+9qFvIV0HZ7tplCgbw="
+        "sha256": "sha256-MsOoGgKd34qTm47xlxF8riVw28oQdpvjhpK8rlwXMaQ="
       },
       "writer/esm/offline-loader.js": {
         "sha256": "sha256-soTFBBf3KFUK+lLAyXZCEQ2pqTJ9T4yr1ZykbXUccsc="
@@ -3433,33 +3700,39 @@
       "writer/esm/package.json": {
         "sha256": "sha256-PKnUr9IUJQh88xiTuPn2PIGwuECNteNDynbl+Komq5o="
       },
+      "writer/image-formats.json": {
+        "sha256": "sha256-lGiOMJSORfV5kv4FUiM9IdSvaqJLIYb85gtyVIpZ1dE="
+      },
       "writer/index.d.ts": {
-        "sha256": "sha256-Ib+PHASZrLeIvMktUMbf9dkRe874hXN61vEm8IXHjds="
+        "sha256": "sha256-GkjaE8exwTf7yz980oNFJA3XKuNf/NJ0DmvmrYFsoNY="
       },
       "writer/locales/lizard-service-writer-sdk/en-US.js": {
-        "sha256": "sha256-2GeR36f4zibZpq8YZbwSBzk0/at/ij9uThWy0oULrB8="
+        "sha256": "sha256-HZ818bEN1Miyhzg3zFd4zU9Mry7efWA+S3jXAWsqX+A="
       },
       "writer/locales/lizard-service-writer-sdk/zh-CN.js": {
-        "sha256": "sha256-OVWC/UC1KB4EzcPNxDePmFNYfmsXYEktcpXVpw8pgM8="
+        "sha256": "sha256-WJh+Jbx5aQrqlpNXwiFQUx2eNxU6/SyJYXfMM3kuMIg="
       },
       "writer/manifest.json": {
-        "sha256": "sha256-ykRWJOjikYgFjHnfM+8ZUFPbitXQWMpFMULHDFVD7p8="
+        "sha256": "sha256-sJlusHMLwB9DSi8rQtLOvcYUBVRokJEOeRH9cb7E+gA="
       },
       "writer/package.json": {
-        "sha256": "sha256-gv/4X+AumqNZ5Z03mO4Q9PFuKsfTceY/mmIA9gtViqk="
+        "sha256": "sha256-Uf4hX36P9BLAlisTe0+81XZKs74xhr3a1TVqgQMZmgo="
       },
-      "writer/writer-sdk-f59ff5d7.js": {
-        "sha256": "sha256-77Xiv9JV67BLFMw1TNujabVIMG19HwGDARce83bLmxE="
+      "writer/resource-reference-fields.json": {
+        "sha256": "sha256-ldGK2bEBl+mtn1/tQaQ8pjYMlmAjJHu5MhJh+jn9o3A="
       },
-      "writer/writer-style-484cd166.css": {
-        "sha256": "sha256-58HkpxuceNbJTC0sHgXjJ6i4t7GnIOnH1lqPO6O7zLo="
+      "writer/writer-sdk-dac9d07c.js": {
+        "sha256": "sha256-URwfN87PIhyIdsVi8FCQQymsQ2hOrHjUFwp7CbhGy7M="
+      },
+      "writer/writer-style-27889708.css": {
+        "sha256": "sha256-BpiUBS5fOibrgVZldSvall2SYRSJUiUk0m/h85wbF34="
       }
     },
     "bundle": {
       "path": "package/dist/bundle/offline-editor.js",
-      "size": 103161,
-      "sha256": "sha256-zhD1bbyorPCzPmvQpYWV2fzozcFkCjFXiVjt+O/cXec=",
-      "integrity": "sha512-Pnj4ym7zW0hBwv2JI0ZbxOEL4hmbD+SuGVRH+zyARIEzsUmtAKSZmBYFnztSCxz3xWPIeocSFG8ejope7Vykaw=="
+      "size": 145741,
+      "sha256": "sha256-slR3zzkg/xkq3iC7uf4S3I/+N63x3S1mG0Eoid7oiPI=",
+      "integrity": "sha512-ep8KQHG/oe5+QFPFwh04ICc/c1cJ4puFcWvvS5TnFsCbyCgOYf3oJsEWHHfdBCJry+PMOtjllHxpTwA9S8iWyQ=="
     }
   }
 }

@@ -1,3 +1,4 @@
+import { newPresentationRequest, usesPresentationSource } from '../presentation-intent.mjs';
 import { PARALLEL_EDIT_COMMAND, parallelInputDefinition, parallelMessage } from '../parallel-message.mjs';
 import {isChatEdit,usesChatSelection} from '../../../core/src/agent/chat-edit-target.mjs';
 import { registerEditQuote } from './edit-quote.mjs';
@@ -39,14 +40,14 @@ export function documentQuoteSummary(text, title, label = text) {
 // only when DSH reports that this submission has actually entered a running turn.
 export function stageChatEdit(controller,instruction) {
   const text=instruction?.trim();
-  controller.pendingChatEdit=isChatEdit(text)?{instruction:text,selection:usesChatSelection(text)?controller.chatSelection:undefined}:undefined;
+  controller.pendingChatEdit=!newPresentationRequest(text) && isChatEdit(text)?{instruction:text,selection:usesChatSelection(text)?controller.chatSelection:undefined}:undefined;
   return controller.pendingChatEdit;
 }
 
 const chatDispatches=new WeakMap();
 export function tryParallelChat(controller,registry,id,lang='zh') {
   const entry=registry.get(id), instruction=entry?.draft;
-  if (!entry || (!entry.running && !/\.(?:xlsx|pptx)$/i.test(controller.source?.path ?? '')) || entry.attachments || !isChatEdit(instruction)) return;
+  if (!entry || newPresentationRequest(instruction) || (!entry.running && !/\.(?:xlsx|pptx)$/i.test(controller.source?.path ?? '')) || entry.attachments || !isChatEdit(instruction)) return;
   const pending=chatDispatches.get(controller);
   if (pending?.instruction===instruction) return pending.promise;
   const job={instruction};
@@ -56,12 +57,11 @@ export function tryParallelChat(controller,registry,id,lang='zh') {
     if (current?.draft!==instruction) return;
     if (result?.handled) current.actions.setDraft('');
     else {
-      if (!current.running) {
-        const intent=stageChatEdit(controller,instruction), path=controller.source?.path;
-        if (path) {
-          const body=(lang==='en'?'Editing target: ':'编辑目标：')+path+(intent?.selection?.original ? '\n'+intent.selection.original : '');
-          current.actions.insertQuote?.(body,documentQuoteSummary(body,path,intent?.selection?.original || path));
-        }
+      if (!current.running) stageChatEdit(controller,instruction);
+      const path=controller.source.path, selected=documentQuote(selection);
+      const body=(lang==='en'?'Editing target: ':'编辑目标：')+path+(selected ? '\n'+selected : '');
+      if (!current.actions.insertQuote?.(body,documentQuoteSummary(body,path,selected || path))) {
+        current.actions.setDraft(body+'\n\n'+instruction);
       }
       return current.actions.submit();
     }
@@ -78,7 +78,6 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
     const id = sessionId ?? session?.sessionId ?? session?.id;
     const root = useRef(null);
     const [target, setTarget] = useState();
-    const [error,setError]=useState('');
     useEffect(() => {
       const line = root.current;
       const seat = line?.closest('[data-composer-seat]');
@@ -151,10 +150,14 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
         const entry = composers.get(id);
         const draft = entry?.draft ?? '';
         if (controller !== target.controller || (!draft.trim() && !entry?.attachments) || draft.trimStart().startsWith('/')) return;
+        if (newPresentationRequest(draft) && !usesPresentationSource(draft)) {
+          controller.pendingChatEdit = undefined;
+          return;
+        }
         const parallel=tryParallelChat(controller,composers,id,t?.('lang'));
         if (parallel) {
           event.preventDefault(); event.stopImmediatePropagation();
-          setError('');void parallel.catch(err=>setError(err.message));return;
+          controller.set({parallelError:undefined});void parallel.catch(err=>controller.set({parallelError:err.message}));return;
         }
         if (!entry?.running) stageChatEdit(controller,draft);
         const path = controller.source.path;
@@ -182,7 +185,7 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
       controller.frame?.focus?.();
     };
     const viewing = mode !== 'edit';
-    const alert=error || target.error;
+    const alert=target.error;
     const column=root.current?.closest('[data-composer-seat]')?.parentElement;
     let flow;
     for(let parent=column;parent&&!flow;parent=parent.parentElement){

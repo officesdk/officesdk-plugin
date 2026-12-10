@@ -124,6 +124,11 @@ test('legacy basic creates ordinary A4 and redhead retains its official fallback
   const main = archive.entries.find(part => part.name === 'word/document.xml');
   assert.match(readZipEntry(archive, main, 1_000_000).toString(), /:pgSz [^>]*:w="11906" [^>]*:h="16838"/);
   assert.ok(!archive.entries.some(part => part.name.startsWith('word/footer')));
+  const styles = archive.entries.find(part => part.name === 'word/styles.xml');
+  const xml = readZipEntry(archive, styles, 5_000_000).toString();
+  const normal = xml.match(/<w:style\b[^>]*\bw:styleId="Normal"[^>]*>[\s\S]*?<\/w:style>/)?.[0];
+  assert.match(normal, /<w:spacing\b[^>]*\bw:after="0"/, 'consecutive body paragraphs have no extra gap');
+  assert.match(normal, /<w:spacing\b[^>]*\bw:line="336"/, 'body text retains 1.4 line spacing');
   await assert.rejects(service.aiCreateDocument('s1', { path: 'x.docx', template: 'redhed' }), /Unknown template "redhed"; available: .*gongwen/);
 });
 

@@ -4,6 +4,20 @@
 
 新版本按[发布前确认更新说明](../../docs/NPM.md#发布前确认更新说明)执行。每个明确功能单列一条，纯修复或维护版采用约定的一句说明。发布前确认版本号、渠道和完整中英文文案，将确认稿放在该版本的「### 更新要点」和「### Highlights」中，两种语言逐条对应。运行 `node scripts/whats-new.mjs` 同步随包说明。
 
+## 未发布
+
+## 1.0.7 — 2026-12-10
+
+### 更新要点
+
+- 升级 Word、Excel 和 PowerPoint 编辑引擎至 OfficeSDK Core 0.3.0-rc.33。
+- 优化其他已知问题。
+
+### Highlights
+
+- Updated the Word, Excel, and PowerPoint editing engines to OfficeSDK Core 0.3.0-rc.33.
+- Fixed other known issues.
+
 ## 1.0.6 — 2026-12-09
 
 ### 更新要点

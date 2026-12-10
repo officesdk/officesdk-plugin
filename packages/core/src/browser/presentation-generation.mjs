@@ -43,8 +43,8 @@ const layouts = [
   [[9,16,64,10],[9,39,80,5],[9,52,68,5],[9,65,74,5]],
 ];
 
-export function showViewTab(document) {
-  const tab = document.querySelector('[role=tab][data-tab-key="View"]');
+export function showRibbonTab(document, key) {
+  const tab = document.querySelector('[role=tab][data-tab-key="'+key+'"]');
   if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
 }
 
@@ -52,13 +52,18 @@ export async function switchDeckView(api, document, mode) {
   // Some Kit releases expose setViewMode before their product actions are bound.
   try { const set = viewSwitch(api); if (!set) throw new Error(); await set(mode); return; } catch {}
   const item = mode === SORTER ? 'view-mode-slide-sorter' : 'view-mode-normal';
-  const find = () => [...document.querySelectorAll('[data-item-id="'+item+'"]')].find(el => el.getBoundingClientRect().width && !el.disabled);
+  const find = () => [...document.querySelectorAll('button[data-item-id="'+item+'"]')]
+    .find(el => el.getBoundingClientRect().width && !el.disabled && !el.closest('[inert]'));
   let button = find();
   if (!button) {
-    const tab = [...document.querySelectorAll('[role=tab],button')].find(el => /^(视图|View)$/i.test(el.textContent.trim()) && el.getBoundingClientRect().width);
-    tab?.click();
-    await new Promise(resolve => document.defaultView.requestAnimationFrame(resolve));
-    button = find();
+    showRibbonTab(document, 'View');
+    // The ribbon renders its controls after the tab changes, sometimes several frames later.
+    const view = document.defaultView;
+    const until = view.performance.now() + 1500;
+    while (!button && view.performance.now() < until) {
+      await new Promise(resolve => view.setTimeout(resolve, 16));
+      button = find();
+    }
   }
   if (!button) throw new Error('The presentation view control is unavailable.');
   button.click();

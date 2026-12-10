@@ -45,6 +45,12 @@ export class DocumentController {
     return this.rpc.call('/api', `${NS}/${method}`, { args: { workspaceFileScopeId: this.source.sessionId, ...args } }, signal).then(unwrapRemote);
   }
   set(patch) {
+    if ('parallelError' in patch) {
+      this.scheduler.clearTimeout(this.editNoticeTimer);
+      if (patch.parallelError && !this.stopped) {
+        this.editNoticeTimer = this.scheduler.setTimeout(() => this.set({parallelError:undefined}), 6000);
+      }
+    }
     // A switch held back by unsaved edits says so only until they are on disk.
     if (patch.dirty === false) patch = { ...patch, modeBlocked: undefined };
     this.state = { ...this.state, ...patch }; this.update(this.state); for (const listener of this.listeners) listener(this.state);
@@ -113,7 +119,13 @@ export class DocumentController {
       url.searchParams.set('parentOrigin', new URL(this.base).origin);
       // The interface language the tab opened with: the Kit page's editor language, selection UI and AI overlay follow it.
       if (this.locale) url.searchParams.set('lang', this.locale);
-      if (this.initialGeneration) { url.searchParams.set('generation', this.initialGeneration); this.initialGeneration = undefined; }
+      const initial = this.initialGeneration;
+      this.initialGeneration = undefined;
+      if (typeof initial === 'string') url.searchParams.set('generation', initial);
+      else if (initial?.slideCount) {
+        url.searchParams.set('generation', 'ppt-resume');
+        url.searchParams.set('slidePlan', JSON.stringify(initial));
+      }
       if (lease.slideProgress) {
         url.searchParams.set('generation', 'ppt-template');
         url.searchParams.set('slideProgress', JSON.stringify(lease.slideProgress));
@@ -750,6 +762,7 @@ export class DocumentController {
     this.scheduler.clearTimeout(this.savedTick);
     if (this.stopped) return;
     this.stopped = true;
+    this.scheduler.clearTimeout(this.editNoticeTimer);
     this.events.removeEventListener('message', this.receive);
     const closed = Object.assign(new Error('The document tab closed'), { code: 'officesdk/no-editor' });
     for (const kind of [...this.pending.keys()]) this.settle(kind, undefined, closed);

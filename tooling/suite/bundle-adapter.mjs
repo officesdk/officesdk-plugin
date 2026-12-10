@@ -62,7 +62,7 @@ export async function bundleAdapter({ esbuild, repo }) {
     await fs.rm(lib, { recursive: true, force: true });
     throw new Error(problems.join('\n'));
   }
-  const client = await esbuild({ metafile: true, entryPoints: [path.join(adapter, 'src/client/index.mjs')], bundle: true, format: 'cjs', platform: 'browser', external: ['react', 'react-dom'], write: false, target: 'es2022', minify: true, keepNames: true, legalComments: 'inline', sourcemap: false });
+  const client = await esbuild({ metafile: true, entryPoints: [path.join(adapter, 'src/client/index.mjs')], bundle: true, format: 'cjs', platform: 'browser', loader:{'.svg':'dataurl'}, external: ['react', 'react-dom'], write: false, target: 'es2022', minify: true, keepNames: true, legalComments: 'inline', sourcemap: false });
   await fs.writeFile(path.join(lib, 'client.js'), `window.__ModuleLoader__.load({id:'officesdk',factory(require){const module={exports:{}};const exports=module.exports;\n${client.outputFiles[0].text}\nreturn module.exports;}});\n`);
   for (const name of bundledPackages(client.metafile)) bundled.add(name);
   return [...bundled].sort();
@@ -76,11 +76,13 @@ export async function bundleKitPage({ esbuild, repo }) {
   const page = await esbuild({ metafile: true, entryPoints: [path.join(repo, 'packages/core/src/browser/kit-page-entry.mjs')], bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, write: false, legalComments: 'inline', sourcemap: false });
   await fs.writeFile(path.join(kitPage, 'kit-page.js'), page.outputFiles[0].text);
   const { fileHeaderRibbon } = await import('../../packages/workspace/file-header.mjs');
+  const {editorLoadingCss} = await import('../../packages/workspace/editor-loading.mjs');
+  await fs.copyFile(path.join(repo, 'packages/workspace/editor-loading.svg'), path.join(kitPage, 'editor-loading.svg'));
   const [html, theme] = await Promise.all([
     fs.readFile(path.join(repo, 'packages/core/src/browser/kit-page.html'), 'utf8'),
     fs.readFile(path.join(repo, 'packages/core/src/browser/workspace-theme.css'), 'utf8'),
   ]);
   await fs.writeFile(path.join(kitPage, 'index.html'), html.replace('</head>', () =>
-    '<style media="screen">' + theme + '</style><style>' + fileHeaderRibbon + '</style></head>'));
+    '<style media="screen">' + theme + editorLoadingCss('./editor-loading.svg') + '</style><style>' + fileHeaderRibbon + '</style></head>'));
   return bundledPackages(page.metafile);
 }

@@ -146,11 +146,14 @@ export function install(ctx, React, environment = {}) {
       setController(tab.id, controller);
       controller.messages = { keptEditing: t?.('keptEditing'), readOnlyHint: t?.('readOnlyHint') };
       controller.frame = surface.frame;
+      controller.setWebsiteLink = surface.setWebsiteLink;
       controller.onOpenWebsite = () => openOfficeWebsite(doc);
       // Selection rewrite: the page learns whether the conversation can take a message, and asks to send one.
       controller.onReady = () => {
         pushComposerState([controller], composers, controller.source.sessionId);
         controller.syncDocumentUi();
+        if (controller.state.focusMode && controller.state.mode === 'view' && controller.state.backend === 'kit')
+          void controller.agent('documentUi', {focusMode:true}).catch(()=>{});
         void controller.applyReadingView();
       };
       const documentUi = documentUis.get(permissionKey) ?? { draft: '', references: [], pending: [], candidates: [], changes: [], next: 1 };
@@ -203,13 +206,15 @@ export function install(ctx, React, environment = {}) {
     // A session can still require an answer while its document is read-only or loading.
     const showFocusChat=controller && focused && view.focusPeriod &&
       ((view.ready && view.mode==='edit') || pendingInteraction || view.proposal || view.diverged);
+    const loadingProgress = view.engine?.total ? (t?.('engineDownloading') || 'Downloading the document engine {received}/{total} MB').replace('{received}', String(Math.round(view.engine.received / 1048576))).replace('{total}', String(Math.round(view.engine.total / 1048576))) + (view.engine.testing ? t?.('engineTesting') || ' (this platform is in test)' : '') + (view.engine.fallback ? t?.('engineFallback') || ' The npm registry is unreachable; downloading from another source.' : '') : view.plannedSlides ? (t?.('preparingSlides') || 'Preparing {count} slides…').replace('{count}', view.plannedSlides) : undefined;
     const overlay = view.diverged
       ? h('div', { role: 'alert', style: showFocusChat ? {padding:12} : banner }, t?.('diverged'),
           h('button', { style: button, onClick: () => controller?.open(request.revision, { mode: 'edit', loaded: request.loaded, failed: request.failed }) }, t?.('discard')),
           h('button', { style: button, onClick: () => controller?.exportDownload() }, t?.('keepCopy')))
       : view.error ? h('div', { role: 'alert', style: cover }, ['officesdk/not-found','officesdk/unavailable'].includes(view.errorCode) ? t?.('missingFile') || view.error : view.errorCode === 'officesdk/timeout' ? t?.('renderTimeout') || view.error : view.error,
           (view.errorCode === 'officesdk/not-found' || failureKind({ code: view.errorCode }).kind === 'retry') ? h('button', { style: button, onClick: () => request.reload?.() }, t?.('retry')) : null)
-      : view.loading ? h('div', { role: 'status', 'aria-live': 'polite', style: { ...cover, ...(view.reconnecting && {inset:'8px 8px auto auto',padding:'4px 8px',borderRadius:4}), display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: 'var(--dsw-alias-label-secondary,#666)' } }, view.engine?.total ? (t?.('engineDownloading') || 'Downloading the document engine {received}/{total} MB').replace('{received}', String(Math.round(view.engine.received / 1048576))).replace('{total}', String(Math.round(view.engine.total / 1048576))) + (view.engine.testing ? t?.('engineTesting') || ' (this platform is in test)' : '') + (view.engine.fallback ? t?.('engineFallback') || ' The npm registry is unreachable; downloading from another source.' : '') : view.plannedSlides ? (t?.('preparingSlides') || 'Preparing {count} slides…').replace('{count}', view.plannedSlides) : t?.('loading') || 'Loading document…')
+      : view.loading ? h('div', { className:'office-editor-loading', role:'status', 'aria-label':t?.('loading') || 'Loading document…' },
+          loadingProgress && h('span', {className:'office-loading-progress'}, loadingProgress))
       : null;
     const proposal = view.proposal ? h(Proposal, { proposal: view.proposal, inline:!!showFocusChat, t, decide: approved => controller?.decide(approved), alwaysApply: () => controller?.setAiPermission('always') }) : null;
     return h('div', { style: { position: 'relative', width: '100%', height: '100%', minHeight: 0, overflow: 'hidden', display: 'flex' }, 'data-shimo-document': true },
@@ -464,7 +469,7 @@ export function install(ctx, React, environment = {}) {
           entry === 'updating' ? h('span', { className: 'sbp-spin', 'aria-hidden': true }) : glyph(fileActionPaths.update),
           entry === 'available' || entry === 'ready' ? h('span', { className: 'sbp-badge', 'aria-hidden': true }, '!') : null) : null,
         h('span',{role:'status','data-office-save-state':state.dirty?'dirty':state.lastSaveKind??'manual'}, t?.(state.dirty||state.unstaged?'unsavedBadge':state.lastSaveKind==='auto'?'autoSavedBadge':'savedBadge')),
-        h('a', { className: 'sbp-website', href: officeWebsite, target: '_blank', rel: 'noopener noreferrer', ...stopProps('website'),
+        h('a', { ref: controller.setWebsiteLink, className: 'sbp-website', href: officeWebsite, target: '_blank', rel: 'noopener noreferrer', ...stopProps('website'),
           title: t?.('website'), 'aria-label': t?.('website') }, h('img', { src: officeIcon, alt: '', width: 16, height: 16 }), h('span', null, 'OfficeSDK')),
       ),
       open === 'more' ? h(ToolbarMenu, { english:t?.('lang')==='en', label:t?.('fileMore'), anchor:triggers.more, root, close,
@@ -731,7 +736,7 @@ export function install(ctx, React, environment = {}) {
   const glyph = d => h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: fileIconMetrics.stroke, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d }));
 
   ctx.effect(() => ctx.locale.register(NS, MESSAGES));
-  ctx.effect(() => mountStyles(doc));
+  ctx.effect(() => mountStyles(doc, environment.loadingAsset));
   registerPackageDescription(ctx, React, environment.createPortal);
   ctx.effect(() => {
     const win = doc?.defaultView;

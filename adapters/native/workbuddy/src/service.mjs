@@ -11,7 +11,7 @@ import {titleIcons} from './suite-icons.mjs';
 import {availableUpdate} from './plugin-update.mjs';
 import {createServer} from 'node:http';
 import {createHash,createHmac,randomUUID} from 'node:crypto';
-import {data,workspace,port,origin,version,runtime,secret,confined,formats,templates,project,jsonFile,native} from './common.mjs';
+import {data,workspace,port,origin,version,runtime,secret,confined,formats,templates,project,jsonFile,engineVersion,native} from './common.mjs';
 import {KitDocuments,KitProcess,createKitHttpHandler} from '../vendor/packages/kit-host/src/index.mjs';
 import {summarizeDeck,summarizeDocument,summarizeWorkbook,validateXlsxOps,validateSelectionRequest,selectionMessage,checkRewriteText,checkRewriteValues} from '../vendor/packages/core/src/index.mjs';
 import {SelectionStore} from '../vendor/packages/dsh-adapter/src/host/selection.mjs';
@@ -155,7 +155,7 @@ async function mount(d,{requestHandoff = false, mode='edit',take=false}){
  const view=await docs.open(scope,d.file,peer,{mode:actualMode});
 if(!native) installFloatingMedia(docs);
  const m={d,view,peer,ready:false,stream:null};d.mount=view.id;mounts.set(view.id,m);
- return {id:view.id,generating:Boolean(d.generation),stage:d.stage,lastSaveKind:d.lastSaveKind,version,baseline:version,newNotes:newNotes(),name:path.basename(d.file),external:!d.file.startsWith(scope.workspaceRoot+path.sep),canWrite:currentState(m).writer && (d.file.startsWith(scope.workspaceRoot+path.sep)||access(d.file)?.write===true),mode:view.mode,unsaved:view.unsaved,diskChanged:view.diskChanged,permission:editPermission(d),
+ return {id:view.id,generating:Boolean(d.generation),stage:d.stage,lastSaveKind:d.lastSaveKind,version,baseline:version,engine:engineVersion,newNotes:newNotes(),name:path.basename(d.file),external:!d.file.startsWith(scope.workspaceRoot+path.sep),canWrite:currentState(m).writer && (d.file.startsWith(scope.workspaceRoot+path.sep)||access(d.file)?.write===true),mode:view.mode,unsaved:view.unsaved,diskChanged:view.diskChanged,permission:editPermission(d),
   mayEdit:d.mode==='edit',entry:'/s/'+d.id+'/'+view.id+'/shimo/kit/static/page/index.html?view='+view.id+'&revision=1&lang=zh&parentOrigin='+encodeURIComponent(origin)};
 }
 async function serveCardPreview(req,res,d){
@@ -278,7 +278,7 @@ async function tool(name,a){
    if(name!=='office_open' && formats[name.split('_')[0]]!==extOf(d.file))throw Error('文件类型与页签不匹配。');
    return {...exposed(d),focus:a.focus===true};
  }
- if(name==='office_status')return {version,baseline:version,engine:'0.3.0-rc.1',workspace:native?'~/Documents/OfficeSDK WorkBuddy':workspace,skills:jsonFile('vendor/capabilities.json').skills};
+ if(name==='office_status')return {version,baseline:version,engine:engineVersion,workspace:native?'~/Documents/OfficeSDK WorkBuddy':workspace,skills:jsonFile('vendor/capabilities.json').skills};
  if(name==='presentation_suggest_styles') return {styles:creation?.choices??[jsonFile('vendor/skills/shimo-pptx/styles/default/style.json').meta]};
  if(name==='presentation_plan' && native) return creation.plan(a);
  if(native && name==='office_selection' && (a.reference || typeof a.instruction==='string')){

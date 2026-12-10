@@ -1,19 +1,19 @@
 {
   "v": 2,
   "officeKit": {
-    "version": "0.3.0-rc.1",
+    "version": "0.3.0-rc.33",
     "platforms": ["darwin-arm64", "darwin-x64", "win32-arm64", "win32-x64"]
   },
   "sources": {
     "core-release": {
-      "url": "https://github.com/officesdk/officesdk-core/releases/download/v0.3.0-rc.1/",
+      "url": "https://github.com/officesdk/OfficeSDK/releases/download/v0.3.0-rc.33/",
       "sums": "SHA256SUMS"
     },
     "core-editor": {
       "registry": "https://registry.npmjs.org/",
       "package": "@officesdk/officesdk-core-editor",
-      "version": "0.3.0-rc.1",
-      "integrity": "sha512-OMtVneK2FzKlT1VXAgVcRkOp3vzB6lstvs+RGJZ06EKhJFKebe1sDYUTyxqL8aaFpm46X6o9YOkQbUKT22UCqQ=="
+      "version": "0.3.0-rc.33",
+      "integrity": "sha512-EGN4nx/taqPvCZRhvNkAO1SisTeIX0PuYfitTyOpSxxX7DGvCoN+h3WdzQL8PcCy78PtYWIKqkVOKJaLBbbHhA=="
     },
     "plugin-alpha3": {
       "registry": "https://registry.npmjs.org/",
@@ -23,8 +23,8 @@
     }
   },
   "files": {
-    "kit-manifest.json": { "from": "core-release", "path": "kit-manifest.json", "to": "components/kit-manifest.json", "sha256": "48ce6786446b8772ec15f6d17a221cf82714fea73fd4ae10a472fee41f43c2a5" },
-    "offline-editor.js": { "from": "core-editor", "path": "dist/bundle/offline-editor.js", "to": "components/vendor/editor/bundle/offline-editor.js", "sha256": "ce10f56dbca8acf0b33e6bd0a58595d9fce8cdc1640a31578958edf8efdc5de7" },
+    "kit-manifest.json": { "from": "core-release", "path": "kit-manifest.json", "to": "components/kit-manifest.json", "sha256": "12d9ffff8f1fa720d44141984f35a2c4b488188afc3e7b469bc5a9dfcde52169" },
+    "offline-editor.js": { "from": "core-editor", "path": "dist/bundle/offline-editor.js", "to": "components/vendor/editor/bundle/offline-editor.js", "sha256": "b25477cf3920ff192ade20bbb9fe12dc8ffe37adf1dd2d661b412889dee888f2" },
     "sheet-host-fonts.css": { "from": "plugin-alpha3", "path": "resources/host-fonts/sheet-host-fonts.css", "to": "components/vendor/host-fonts/sheet-host-fonts.css", "sha256": "64fc6211e61c68c5eaf8b42acc26ebee476a70dbaf13ed16e841e5b38de3b231" }
   }
 }

@@ -8,6 +8,20 @@ export function sameChangeAnchor(a, b) {
     a.rowCount === b.rowCount && a.columnCount === b.columnCount;
 }
 
+/** Whether two live selections share content in the same document. End offsets are exclusive. */
+export function selectionsOverlap(a, b) {
+  if (!a?.anchor || !b?.anchor || a.kind !== b.kind) return false;
+  const x=a.anchor, y=b.anchor;
+  if (sameChangeAnchor(x,y)) return true;
+  if (a.kind === 'xlsx') return x.sheet === y.sheet && x.row < y.row+y.rowCount && y.row < x.row+x.rowCount &&
+    x.column < y.column+y.columnCount && y.column < x.column+x.columnCount;
+  if (a.kind === 'pptx') return x.slideId === y.slideId && x.shapeId === y.shapeId && x.start < y.end && y.start < x.end;
+  if (!x.paragraphs || !y.paragraphs) return false;
+  const beforeEnd = (first,second) => first.paragraphs[0] < second.paragraphs[1] ||
+    (first.paragraphs[0] === second.paragraphs[1] && first.start < second.end);
+  return beforeEnd(x,y) && beforeEnd(y,x);
+}
+
 // Within a changed paragraph, keep a unique occurrence with a matching neighbour
 // or an unchanged prefix/suffix (including the start or end of the paragraph).
 export function rebaseChangeText(text, original, captured, anchor) {

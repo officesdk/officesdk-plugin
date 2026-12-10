@@ -42,9 +42,9 @@ export function sheetClientRect(range, original, args) {
 }
 
 export function installSheetRangeGeometry(source) {
-  const call = 'R=Reflect.apply(v,s,E);';
+  const call = 'C=Reflect.apply(w,d,E);';
   if (source.includes('function sheetClientRect(')) return source;
   if (source.split(call).length !== 2) throw Error('Unrecognized Kit Sheet method dispatch');
   return sheetClientRect.toString()+'\n'+source.replace(call,
-    'R=d==="range"&&y==="getBounding"?sheetClientRect(s,v,E):Reflect.apply(v,s,E);');
+    'C=u==="range"&&l==="getBounding"?sheetClientRect(d,w,E):Reflect.apply(w,d,E);');
 }

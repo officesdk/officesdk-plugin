@@ -64,10 +64,11 @@ function serial(){
 }
 export async function start(context){
   const support=supportRoot;
+  const {officeKit}=JSON.parse(await fs.readFile(path.join(context.pluginRoot,'kit-manifest.json'),'utf8'));
   let paths;
   try { paths = JSON.parse(await fs.readFile(path.join(support,'settings.json'),'utf8')); }
   catch(error) { if(error.code!=='ENOENT')throw error; }
-  return serve(context,{workspace:path.join(os.homedir(),'Documents/OfficeSDK-MiniMax'),engine:path.join(support,'engine/0.3.0-rc.1'),kitDir:paths?.kit,editorDir:paths?.editor,requests:requestFolder});
+  return serve(context,{workspace:path.join(os.homedir(),'Documents/OfficeSDK-MiniMax'),engine:path.join(support,'engine',officeKit.version),kitDir:paths?.kit,editorDir:paths?.editor,requests:requestFolder});
 }
 export async function serve(context,{workspace,engine,kitDir=path.join(engine,'kit'),editorDir=path.join(engine,'editor'),requests,projectStore=projects.projectStore}){
   await fs.mkdir(workspace,{recursive:true}); workspace=await fs.realpath(workspace);

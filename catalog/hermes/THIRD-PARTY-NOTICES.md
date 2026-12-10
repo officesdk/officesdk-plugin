@@ -14,5 +14,5 @@ Components this package ships that are not its own source code. The office-kit f
 
 ## office-kit
 
-- resources/editor/bundle/offline-editor.js and resources/host-fonts/: the office-kit editor page (office-kit 0.3.0-rc.1) as office-kit publishes it, and the Sheet icon fonts; covered by office-kit's terms.
+- resources/editor/bundle/offline-editor.js and resources/host-fonts/: the office-kit editor page (see the OfficeSDK Core version in the release manifest) as office-kit publishes it, and the Sheet icon fonts; covered by office-kit's terms.
 - The document engine and editor resources download on first use from office-kit's release and are not part of this package.

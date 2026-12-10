@@ -28,11 +28,48 @@ export async function inspectDeck(api) {
       deck.slideSize = { width: setup.slideWidth, height: setup.slideHeight };
       // Converted decks may lose layout names: each layout also says which placeholders addSlide can fill.
       try {
-        const shapeSets = layoutSets.flatMap(layouts => layouts.items.map(layout => { const shapes = layout.shapes; shapes.load('items/id,items/type'); return shapes; }));
+        const layouts = layoutSets.flatMap(set => set.items);
+        const shapeSets = layouts.map(layout => {
+          const shapes = layout.shapes;
+          shapes.load('items/id,items/type,items/left,items/top,items/width,items/height');
+          return shapes;
+        });
+        // Empty placeholders can inherit their entire box. rc.33 omits them from
+        // sorter thumbnails until text is written, so read the box from the layout.
+        const inherited = [];
+        collections.forEach((shapes, index) => {
+          const missing = shapes.items.filter(shape => shape.type === 'Placeholder' && !(shape.width > 0 && shape.height > 0));
+          if (!missing.length) return;
+          const layout = slides.items[index].layout;
+          layout.load('id');
+          for (const shape of missing) {
+            const format = shape.placeholderFormat;
+            format.load('type');
+            inherited.push({index, id:shape.id, layout, format});
+          }
+        });
         await ctx.sync();
-        const formats = shapeSets.map(shapes => shapes.items.filter(shape => shape.type === 'Placeholder').map(shape => { const format = shape.placeholderFormat; format.load('type'); return format; }));
+        const holders = shapeSets.map(shapes => shapes.items.filter(shape => shape.type === 'Placeholder'));
+        const formats = holders.map(shapes => shapes.map(shape => {
+          const format = shape.placeholderFormat;
+          format.load('type');
+          return format;
+        }));
         await ctx.sync();
-        deck.layouts.forEach((layout, index) => { layout.placeholders = [...new Set(formats[index].map(format => placeholderKey(format.type)).filter(Boolean))]; });
+        const byLayout = new Map();
+        deck.layouts.forEach((layout, index) => {
+          const types = formats[index].map(format => format.type);
+          layout.placeholders = [...new Set(types.map(placeholderKey).filter(Boolean))];
+          const byType = new Map();
+          types.forEach((type, i) => byType.set(type, byType.has(type) ? null : holders[index][i]));
+          byLayout.set(layout.id, byType);
+        });
+        for (const {index,id,layout,format} of inherited) {
+          const box = byLayout.get(layout.id)?.get(format.type);
+          if (!box || !(box.width > 0 && box.height > 0)) continue;
+          const shape = deck.slides[index].shapes.find(item => item.id === id);
+          Object.assign(shape, {left:box.left, top:box.top, width:box.width, height:box.height});
+        }
       } catch {}
     } catch {}
     const selectedSlides = ctx.presentation.getSelectedSlides(); selectedSlides.load('items/id');

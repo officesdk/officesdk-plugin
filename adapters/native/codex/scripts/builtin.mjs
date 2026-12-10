@@ -1,4 +1,5 @@
-import {enableSheetLocales} from '../../../../scripts/editor-locale-build.mjs';
+import {editorLoadingCss} from '../../../../packages/workspace/editor-loading.mjs';
+import {enableSheetLocales, upstreamEditorSha256} from '../../../../scripts/editor-locale-build.mjs';
 import path from 'node:path';
 import { mkdir, readFile, writeFile, readdir, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -76,10 +77,11 @@ export async function buildBuiltin({ root, repo, out, build, version, layout, su
         ? /^sdk-sheet\/[^/]+\.chunk\.js$/.test(p)
         : suite === 'presentation' &&
           /^ppt\/ppt-sdk\/code\/[^/]+\.js$/.test(p) &&
+          !p.includes("/metafile-raster-") && // A worker entry, never a window script.
           !spec.scripts.includes(p.slice(4)),
     );
     const scripts = [
-      ...(suite === 'sheet' ? [] : ['shared/react.js', 'shared/react-dom.js', 'shared/react-aliases.js']),
+      'shared/react.js', 'shared/react-dom.js', 'shared/react-aliases.js',
       'shared/s18n.js',
       ...locales.flatMap(lang=>[catalog.sharedLocales[lang].path,spec.root+(suite==='sheet'?'locales/lizard-service-excel-sdk/'+lang+'.js':spec.locales[lang])]),
       ...(spec.components?.scripts ?? []),
@@ -96,20 +98,20 @@ export async function buildBuiltin({ root, repo, out, build, version, layout, su
       let js = (await vetted(name)).toString();
       // All presentation chunks are in this package. Webpack's script-tag URL discovery has no URL in an inline App.
       if (suite === 'presentation' && js.includes('Automatic publicPath is not supported')) {
-        const re = /if\(!t\)throw new Error\("Automatic publicPath is not supported in this browser"\)/g;
+        const re = /if\(!([a-zA-Z_$][\w$]*)\)throw (?:new )?Error\("Automatic publicPath is not supported in this browser"\)/g;
         if (!re.test(js)) throw Error('未知的 PPT 公开资源目录逻辑');
-        js = js.replace(re, 'if(!t)t="officesdk-asset://bundle/ppt/code/"');
+        js = js.replace(re, (_, variable) => 'if(!'+variable+')'+variable+'="officesdk-asset://bundle/ppt/code/"');
       }
-      if (name === 'ppt/ppt-sdk/code/engine-2373914b.js')
-        js = replaceOnce(
-          js,
-          '||__filename,function(e)',
-          '||"officesdk-asset://bundle/ppt/engine.js",function(e)',
-        );
-      if (name === 'ppt/ppt-sdk/code/sdk-36defa65.js') {
-        const locate =
-          'const r=document.currentScript;if(!(r instanceof HTMLScriptElement&&r.src))throw new Error("Offline Presentation SDK requires an external classic script entry.");n.p=new URL("../",r.src).href;';
-        js = replaceOnce(js, locate, 'n.p="officesdk-asset://bundle/ppt/";');
+      if (name === 'ppt/ppt-sdk/code/282-318fc31f.js') {
+        // The MCP App supplies document images directly. Capture its local reader
+        // while the chunk registers, so the renderer needn't fetch a blob URL.
+        const load = 'async load(e,t){let r=await fetch(e,t);';
+        js = '{const widgetMedia=document.currentScript.officeViewBlob;' + replaceOnce(js, load,
+          'async load(e,t){const blob=widgetMedia(typeof e==="string"?e:e?.href??"");if(blob){t?.signal?.throwIfAborted();return new Uint8Array(await blob.arrayBuffer())}let r=await fetch(e,t);') + '}';
+      }
+      if (name.startsWith('ppt/ppt-sdk/code/sdk-')) {
+        const locate = 'let n=document.currentScript;if(!(n instanceof HTMLScriptElement)||!n.src)throw Error("Offline Presentation SDK requires an external classic script entry.");r.p=new URL("../",n.src).href;';
+        js = replaceOnce(js, locate, 'r.p="officesdk-asset://bundle/ppt/";');
       }
       if (suite === 'document' && name.startsWith('writer/writer-sdk-')) {
         // wasm-bindgen accepts a BufferSource directly. The verified module is already in this JS bundle.
@@ -168,21 +170,21 @@ export async function buildBuiltin({ root, repo, out, build, version, layout, su
       'data:image/png;base64,' +
       (await readFile(path.join(out, 'web/icons', ext + '.png'))).toString('base64');
   const original = (await readFile(path.join(out, 'resources/editor/bundle/offline-editor.js'))).toString();
-  if (digest(original) !== 'ce10f56dbca8acf0b33e6bd0a58595d9fce8cdc1640a31578958edf8efdc5de7')
+  if (digest(original) !== upstreamEditorSha256)
     throw Error('编辑器版本已变更，请重新验证宿主适配');
   let sdk =
     'import {isViewMedia} from ' + JSON.stringify(path.join(root, 'web/view-media.mjs')) + ';\n' + enableSheetLocales(original);
   sdk = replaceOnce(
     sdk,
-    'const i=new URL(e.resolveReadUrl(o.url));',
-    'const owned=e.resolveReadUrl(o.url);if(isViewMedia(owned))return {...o,url:owned};const i=new URL(owned);',
+    'const i=new URL(e.resolveReadUrl(r.url));',
+    'const owned=e.resolveReadUrl(r.url);if(isViewMedia(owned))return {...r,url:owned};const i=new URL(owned);',
   );
   // Replace only resource acquisition. The three SDK factories, language check,
   // suite check, editor/session lifecycle and document transformations stay upstream.
   for (const [fn, name, file] of [
-    ['_n', 'createWriterSDK', 'writer/esm/offline-loader.js'],
-    ['Zn', 'createSheetSDK', 'sdk-sheet-loader/esm/loader.js'],
-    ['rr', 'createPresentationSDK', 'ppt/esm/loader.js'],
+    ['ai', 'createWriterSDK', 'writer/esm/offline-loader.js'],
+    ['oi', 'createSheetSDK', 'sdk-sheet-loader/esm/loader.js'],
+    ['ui', 'createPresentationSDK', 'ppt/esm/loader.js'],
   ]) {
     await vetted(file);
     const header = 'async function ' + fn + '(e,t){';
@@ -196,9 +198,11 @@ export async function buildBuiltin({ root, repo, out, build, version, layout, su
   }
   sdk = replaceOnce(
     sdk,
-    'async function $e(e){',
-    'async function $e(e){if(e.builtin){await e.builtin(e.suite);await e.selectLanguage(e.language);await e.verifySuiteEntry();return {release(){}}}',
+    'async function ct(e){',
+    'async function ct(e){if(e.builtin){await e.builtin(e.suite);await e.selectLanguage(e.language);await e.verifySuiteEntry();return {release(){}}}',
   );
+  const imageFormats = JSON.parse(await vetted(catalog.suites.document.root + 'image-formats.json'));
+  sdk = replaceOnce(sdk, 'async function _t(e){', 'async function _t(e){if(e.builtin)return $t(' + JSON.stringify(imageFormats) + ');');
   const entry = await readFile(path.join(core, 'kit-page-entry.mjs'), 'utf8');
   const kitPage = await readFile(path.join(core, 'kit-page.mjs'), 'utf8');
   let page = replaceOnce(
@@ -310,7 +314,8 @@ export async function buildBuiltin({ root, repo, out, build, version, layout, su
       },
     ],
   });
-  const theme =
+  const loadingAsset = await readFile(path.join(repo, 'packages/workspace/editor-loading.svg'));
+  const theme = editorLoadingCss('data:image/svg+xml;base64,' + loadingAsset.toString('base64')) +
     (await readFile(path.join(core, 'workspace-theme.css'), 'utf8')) +
     '\n' +
     (await readFile(path.join(root, 'web/theme.css'), 'utf8'));

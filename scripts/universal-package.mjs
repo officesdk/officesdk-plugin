@@ -19,7 +19,7 @@ export const PLATFORM_DIRS = Object.freeze(['resources/kit', EDITOR_DIR, 'resour
 export const MAX_UNIVERSAL_BYTES = 20 * 1024 * 1024;
 /** Files the plugin cannot start without (and skills/<name>/SKILL.md of each skill its download profile requires). */
 export const REQUIRED = Object.freeze(['package.json', '.gitattributes', 'plugin.yml', 'kit-manifest.json', 'skills-catalog.json', 'capabilities.json', 'whats-new.json', 'CHANGELOG.md', 'lib/host/index.mjs', 'lib/tools/index.mjs',
-  'lib/skills/index.mjs', 'lib/client.js', 'resources/kit-page/index.html', 'resources/kit-page/kit-page.js', 'resources/editor/bundle/offline-editor.js', 'resources/host-fonts/sheet-host-fonts.css',
+  'lib/skills/index.mjs', 'lib/client.js', 'resources/kit-page/index.html', 'resources/kit-page/kit-page.js', 'resources/kit-page/editor-loading.svg', 'resources/editor/bundle/offline-editor.js', 'resources/host-fonts/sheet-host-fonts.css',
   'locale/skills/zh.json', 'download-sources.json', 'LICENSE', 'THIRD-PARTY-NOTICES.md']);
 export const NPMJS = 'https://registry.npmjs.org/';
 /** Files every build adds to package.json `files` (spec 261111-npm-publish-prep §2). */

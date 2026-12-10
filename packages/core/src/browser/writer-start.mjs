@@ -21,6 +21,10 @@ export async function startWriterWithoutRulers(editor, root, signal) {
     }
     const ruler = await findControl('[data-item-id="view.show.ruler"] [role="checkbox"]');
     if (ruler?.getAttribute('aria-checked') === 'true') ruler.click();
+    // Writer arranges and hit-tests the actual pages. Activate its responsive grid
+    // before the host restores the document's zoom and the previously selected tab.
+    const multiple = root.querySelector('button[data-item-id="view.zoom.multiPage"]:not(:disabled)');
+    if (multiple && multiple.getAttribute('aria-pressed') !== 'true') multiple.click();
   } finally {
     if (previousTab?.isConnected && !signal.aborted) previousTab.click();
     root.style.visibility = previousVisibility;

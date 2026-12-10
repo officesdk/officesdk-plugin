@@ -4,7 +4,7 @@
  * bundle, SDK resources, host fonts and page, served by kit-host's HTTP handler; the parent page plays the
  * DSH tab. Each suite starts from a fresh (cold) Kit work root.
  *
- *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|sheet-growth|desktop-smoke|all] [--resources packages/dsh-adapter/resources]
+ *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|sheet-growth|sheet-appearance|editor-opening|desktop-smoke|all] [--resources packages/dsh-adapter/resources]
  *        [--large-docx <file>] [--large-xlsx <file>] [--shots <dir>] [--headed]
  */
 import { createServer } from 'node:http';
@@ -154,7 +154,7 @@ async function environment(browser, suite) {
     const view = await docs.open(session, name, as);
     liveView = view.id;
     const started = Date.now();
-    const query = new URLSearchParams({ view: view.id });
+    const query = new URLSearchParams({ view: view.id, lang: 'zh' });
     if (generation) query.set('generation', generation);
     if (slidePlan) query.set('slidePlan', JSON.stringify(slidePlan));
     if (slideProgress) query.set('slideProgress', JSON.stringify(slideProgress));
@@ -365,14 +365,22 @@ async function documentSuite(browser) {
     await docs.save(second.view.id, peer);
     check(suite, 'a second edit after reopening saves too', savedText().includes(typed('AGAIN')) && savedText().includes(typed('HAND')));
 
+    const fontMenu = env.frame();
+    await fontMenu.getByTestId('toolbar.format-font-family.select.trigger').click();
+    await fontMenu.getByTestId('toolbar.format-font-family.search').fill('Arial');
+    await fontMenu.getByTestId('toolbar.format-font-family.option').filter({hasText:/Arial/i}).first().waitFor();
+    const group = fontMenu.locator('.toolbar-font-select__menu .ui-menu__group-label:visible').first();
+    check(suite, 'font search shows a localized result heading', (await group.textContent()) === '搜索结果');
+    await page.keyboard.press('Escape');
+
     // A picture from the toolbar is stored through the Host and saved into the DOCX.
     const mediaBefore = mediaCount(path.join(env.workspace, 'doc.docx'), 'word/media/');
     await place();
     const inserted = await insertPicture(env, async () => {
       const f = env.frame();
-      await f.locator('text=插入').first().click();
+      await f.getByRole('tab', {name:'插入', exact:true}).click();
       await page.waitForTimeout(400);
-      await f.getByRole('button',{name:'图片',exact:true}).first().click();
+      await f.getByTestId('toolbar.insert-picture.trigger').click();
       await f.locator('[data-menu-binding-token="root:insert-picture-local"]').click();
     });
     await env.agent('flush');
@@ -384,7 +392,11 @@ async function documentSuite(browser) {
     const withPicture = await env.kitContent(third.view);
     check(suite, 'the inserted picture is there after reopening', /modoc-asset:\/image\//.test(withPicture.content) && mediaAfter > mediaBefore);
     // A second, agent-inserted image must coexist with the one inserted from the ribbon.
-    const jpeg = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]);
+    const jpeg = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1000; // The layout preview is resized. The saved file must contain the original JPEG.
+      return canvas.toDataURL('image/jpeg').split(',')[1];
+    });
     const add = await env.agent('apply', { ops: [
       { op: 'insertParagraph', text: 'Photo', ref: 'photo' },
       { op: 'addImage', paragraphRef: 'photo', path: 'photo.jpg', imageType: 'image/jpeg', imageBase64: jpeg },
@@ -504,7 +516,7 @@ async function sheetSuite(browser) {
     await goTo('D2');
     const inserted = await insertPicture(env, async () => {
       const f = env.frame();
-      await f.locator('text=插入').first().click();
+      await f.getByRole('tab', {name:'插入', exact:true}).click();
       await page.waitForTimeout(400);
       await env.shot('insert-menu');
       await f.getByRole('button', { name: '图片', exact: true }).first().click();
@@ -679,7 +691,11 @@ async function plannedPresentationSuite(browser) {
       const thumb = document.querySelector('[data-thumbnail-slide-id="'+id+'"]');
       const module = thumb?.querySelector('[data-module=setText][data-pulling]');
       if (!module || thumb.querySelector('svg').textContent.includes(text)) return false;
-      const expected = thumb.querySelector('[data-mop-move-preview-id="'+shape+'"]').getBoundingClientRect();
+      // rc.33 paints empty inherited placeholders only once they have content.
+      // Title bounds come from slideLayout2.xml in the test deck (9144000 EMUs wide).
+      const page = thumb.getBoundingClientRect();
+      const expected = thumb.querySelector('[data-mop-move-preview-id="'+shape+'"]')?.getBoundingClientRect()
+        ?? {left:page.left + page.width * 457200 / 9144000, width:page.width * 8229600 / 9144000};
       const actual = module.getBoundingClientRect();
       const border = module.querySelector('[data-marquee]').getBoundingClientRect();
       return Math.abs(actual.left-expected.left)<2 && Math.abs(actual.width-expected.width)<2 && border.width>1 && border.width<actual.width-1;
@@ -716,6 +732,7 @@ async function plannedPresentationSuite(browser) {
     await frame.waitForFunction(() => document.querySelector('#ppt-editor-main:not([inert])') && !document.querySelector('.office-slide-generation'));
     const final = await call('inspect',{});
     check('presentation-generation','normal view selects page one and every page has its own returned content', final.selectedSlideIds[0] === slideIds[0] && final.slides.every((slide,i) => slide.shapes.some(s => s.text === titles[i])));
+    check('presentation-generation','the completed deck opens the Home ribbon', await frame.locator('[role=tab][data-tab-key=Home]').getAttribute('aria-selected') === 'true');
     await env.page.setViewportSize({width:850,height:680});
     await env.shot('planned-finished');
     await call('flush',{});
@@ -766,6 +783,46 @@ async function confirmedPresentationSuite(browser) {
     await env.agent('apply',{ops:[{op:'setText',slideId:prepared.slides[0].id,shapeId:prepared.slides[0].shapes[0].id,text:'武汉城市介绍'}]});
     check('presentation-generation','the first live edit writes to the initialized cover', (await inspect()).slides[0].shapes[0].text === '武汉城市介绍');
     check('presentation-generation','confirmed deck opens without editor errors',!env.errors.length,env.errors);
+    const resumedFile = 'interrupted.pptx';
+    copyFileSync(path.join(repo,'packages/dsh-adapter/skills/shimo-pptx/styles/default/template.pptx'),path.join(env.workspace,resumedFile));
+    const resumed = await env.open(resumedFile,{generation:'ppt-resume',slidePlan:{slideCount:8,slideLayouts:Array(8).fill('blank')}});
+    if (resumed.failed) throw new Error(resumed.failed.message);
+    const restored = await inspect();
+    check('presentation-generation','an explicitly resumed empty draft is ready with eight slides in the sorter',restored.slides.length===8 && await env.frame().locator('.office-slide-generation[data-phase=waiting]').count()===8);
+    await env.shot('resumed-eight');
+    await env.page.evaluate(()=>{
+      document.documentElement.style.setProperty('--office-scheme','dark');
+      document.body.setAttribute('data-ds-dark-theme','');
+    });
+    const frame=env.frame();
+    await frame.waitForFunction(()=>document.documentElement.dataset.officeTheme==='dark');
+    for (const width of [1040,440]) {
+      await env.page.setViewportSize({width,height:730});
+      const colors=await frame.locator('[data-component="slide-thumbnail-list"]:visible').last().evaluate(list=>{
+        const viewport=list.parentElement, box=viewport.getBoundingClientRect();
+        return {grid:getComputedStyle(list).backgroundColor, viewport:getComputedStyle(viewport).backgroundColor,
+          right:box.right, bottom:box.bottom, frameWidth:innerWidth, frameHeight:innerHeight};
+      });
+      check('presentation-generation',`slide sorter paints the whole dark viewport at ${width}px`,
+        colors.grid==='rgb(35, 37, 40)' && colors.viewport===colors.grid && colors.right>=colors.frameWidth-2 && colors.bottom>colors.frameHeight-60,colors);
+    }
+    const second = restored.slides[1].id;
+    const secondThumb = frame.getByRole('option').and(frame.locator('[data-slide-id="'+second+'"]'));
+    await secondThumb.click();
+    check('presentation-generation','page two is selected before the host ends the resumed generation', (await inspect()).selectedSlideIds[0] === second);
+    const end = async () => {
+      const reply = await env.agent('documentUi',{endGeneration:true});
+      if (!reply.ok) throw new Error(reply.message);
+    };
+    await end();
+    await frame.locator('#ppt-editor-main:not([inert])').waitFor();
+    check('presentation-generation','host completion returns to slide one in Normal view with Home selected',
+      (await inspect()).selectedSlideIds[0] === restored.slides[0].id &&
+      await frame.locator('[role=tab][data-tab-key=Home]').getAttribute('aria-selected') === 'true' &&
+      !await frame.locator('.office-slide-generation').count());
+    await secondThumb.click();
+    await end();
+    check('presentation-generation','a late duplicate completion preserves subsequent navigation', (await inspect()).selectedSlideIds[0] === second);
   } finally { await env.dispose(); }
 }
 
@@ -882,6 +939,61 @@ async function sheetGeometrySuite(browser) {
     }
     check(suite, 'three write frames follow scrolled cells with frozen rows and custom column width',
       isDeepStrictEqual(hits, [address(0),address(2,true),address(3),address(5,true),address(6),address(8,true)]), hits);
+  } finally { await env.dispose(); }
+}
+
+async function sheetAppearanceSuite(browser) {
+  const suite = 'sheet-appearance';
+  const env = await environment(browser, suite);
+  try {
+    await env.page.setViewportSize({width: 425, height: 750});
+    copyFileSync(path.join(fixtures, 'kit-edit.xlsx'), path.join(env.workspace, 'appearance.xlsx'));
+    const opened = await env.open('appearance.xlsx');
+    if (opened.failed) throw new Error(opened.failed.message);
+    const frame = env.frame();
+    const badge = frame.locator('[data-officesdk-community-badge]');
+    await badge.waitFor({state: 'visible'});
+    check(suite, 'the editor supplies its own attribution without a file toolbar', true);
+    await env.page.evaluate(() => {
+      const header = document.createElement('header');
+      const link = document.createElement('a');
+      link.href = 'https://officesdk.com/';
+      link.textContent = 'OfficeSDK';
+      header.style.cssText = 'display:flex;justify-content:flex-end;height:36px;align-items:center';
+      header.append(link);
+      document.body.prepend(header);
+      document.querySelector('#mount').style.height = 'calc(100% - 36px)';
+      window.editorSurface.setWebsiteLink(link);
+    });
+    await badge.waitFor({state: 'hidden'});
+    check(suite, 'the file toolbar supplies the only visible website link', await env.page.getByRole('link', {name:'OfficeSDK'}).isVisible());
+
+    for (const scheme of ['dark', 'light']) {
+      await env.page.evaluate(theme => {
+        document.documentElement.style.setProperty('--office-scheme', theme);
+        document.body.toggleAttribute('data-ds-dark-theme', theme === 'dark');
+      }, scheme);
+      await frame.waitForFunction(theme => document.documentElement.dataset.officeTheme === theme, scheme);
+      const [arrow, footer, tab] = await Promise.all(['.ui-tabs__scroll-button--right', '.sm-sheet-footer', '.sm-sheet-tab-item.active-tab'].map(
+        selector => frame.locator(selector).evaluate(el => getComputedStyle(el).backgroundColor)
+      ));
+      const expected = scheme === 'dark' ? ['rgb(35, 37, 40)', 'rgb(35, 37, 40)', 'rgb(54, 58, 65)'] :
+        ['rgb(255, 255, 255)', 'rgb(249, 249, 249)', 'rgb(255, 255, 255)'];
+      check(suite, scheme + ' ribbon arrow, footer and selected tab', isDeepStrictEqual([arrow, footer, tab], expected), [arrow, footer, tab]);
+      check(suite, scheme + ' keeps the editor corner clear', !(await badge.isVisible()));
+    }
+    await env.page.locator('header').evaluate(header => { header.hidden = true; header.style.display = 'none'; });
+    await badge.waitFor({state: 'visible'});
+    check(suite, 'hiding the file toolbar restores the editor attribution', true);
+    await env.page.locator('header').evaluate(header => { header.hidden = false; header.style.display = 'flex'; });
+    await badge.waitFor({state: 'hidden'});
+    check(suite, 'restoring the toolbar clears the duplicate again', true);
+    await env.page.locator('#doc').evaluate(frame => frame.requestFullscreen());
+    await badge.waitFor({state: 'visible'});
+    check(suite, 'the fullscreen editor carries its own attribution', true);
+    await env.page.evaluate(() => document.exitFullscreen());
+    await badge.waitFor({state: 'hidden'});
+    check(suite, 'leaving fullscreen restores the toolbar as the sole attribution', true);
   } finally { await env.dispose(); }
 }
 
@@ -1121,6 +1233,97 @@ async function liveReportingSuite(browser) {
   } catch (error) { check(suite, 'live reporting', false, error.stack); } finally { await env.dispose(); }
 }
 
+// Delay the real document metadata request, so a fast local Kit cannot skip the waiting-state assertions.
+async function editorOpeningSuite(browser) {
+  const suite = 'editor-opening';
+  for (const file of ['kit-edit.docx', 'kit-edit.xlsx', 'sample.pptx']) {
+    const env = await environment(browser, suite);
+    let release, opening;
+    try {
+      copyFileSync(path.join(fixtures,file), path.join(env.workspace,file));
+      const word = file.endsWith('.docx');
+      const dark = !file.endsWith('.xlsx');
+      const scheme = dark ? 'dark' : 'light';
+      await env.page.emulateMedia({colorScheme:dark?'light':'dark', reducedMotion:word?'no-preference':'reduce'});
+      await env.page.locator('#doc').evaluate((frame,scheme)=>frame.style.setProperty('--office-scheme',scheme),scheme);
+      const gate = new Promise(resolve => {release = resolve;});
+      await env.page.route('**/kit/v/*/meta', async route=>{await gate; await route.continue();});
+      opening = env.open(file);
+      const loader = env.page.frameLocator('#doc').locator('#office-editor-loading');
+      await loader.waitFor({state:'visible'});
+      await env.page.waitForFunction(scheme=>document.querySelector('#doc').contentDocument?.documentElement.dataset.officeTheme===scheme,scheme);
+      const appearance = await loader.evaluate(el => {
+        const art = getComputedStyle(el,'::before');
+        return {width:parseFloat(art.width),height:parseFloat(art.height),background:getComputedStyle(el).backgroundColor,animated:art.backgroundImage.includes('editor-loading.svg#')};
+      });
+      check(suite, file+' loading graphic uses the host theme and stays square',
+        appearance.background===(dark?'rgb(35, 37, 40)':'rgb(255, 255, 255)') && appearance.animated===word && appearance.width===128 && appearance.height===128, appearance);
+      if (word) {
+        for (const [width, expected] of [[574,128],[400,96],[240,256/3],[90,60]]) {
+          await env.page.setViewportSize({width,height:745});
+          const measured=await loader.evaluate(el=>parseFloat(getComputedStyle(el,'::before').width));
+          check(suite,'loading size at '+width+'px',Math.abs(measured-expected)<0.1,measured);
+        }
+        await env.page.setViewportSize({width:574,height:745});
+        const image = await loader.screenshot();
+        await env.page.waitForTimeout(8650);
+        const next = await loader.screenshot();
+        check(suite,'Word remains animated beyond a full cycle', !image.equals(next) && await loader.isVisible());
+        await env.shot('word-dark');
+        await env.page.setViewportSize({width:1280,height:800});
+      } else {
+        // Once painted, the reduced-motion mark must stay still until ready.
+        await env.page.waitForTimeout(180);
+        const image = await loader.screenshot();
+        await env.page.waitForTimeout(340);
+        check(suite, file+' respects reduced motion',image.equals(await loader.screenshot()));
+      }
+      release();
+      const opened = await opening;
+      if (opened.failed) throw Error(opened.failed.message);
+      check(suite,file+' removes the overlay on ready',await loader.isHidden());
+      if (word) {
+        const frame=env.frame(), pane=frame.locator('[data-role="left-panel"]');
+        const setFocus=active=>env.agent('documentUi',{focusMode:active});
+        check(suite,'normal Word editor initially keeps the outline closed',await pane.isHidden());
+        await setFocus(true);
+        await pane.locator('[data-role="left-panel-tab-outline"][aria-selected="true"]').waitFor();
+        const handle=pane.locator('[data-role="left-panel-resize-handle"]');
+        check(suite,'outline opens at the native minimum',await handle.getAttribute('aria-valuenow')===await handle.getAttribute('aria-valuemin'));
+        await handle.press('ArrowRight');
+        check(suite,'outline remains resizable',Number(await handle.getAttribute('aria-valuenow'))>Number(await handle.getAttribute('aria-valuemin')));
+        const counts=frame.locator('[data-testid="statusbar.word-count"]');
+        const bounds=await counts.boundingBox();
+        for (const x of [5,bounds.width/2,bounds.width-5]) {
+          await env.page.mouse.click(bounds.x+x,bounds.y+bounds.height/2);
+        }
+        check(suite,'live counts are visible without opening a stats dialog',
+          await counts.isVisible() && await counts.isDisabled() && await counts.getAttribute('role')==='group' &&
+          await counts.locator('.editor-statusbar__stat-value').count()===2 && await frame.locator('[data-testid="dialog.file-info"]').count()===0);
+        await pane.locator('[data-role="left-panel-close"]').click();
+        await pane.waitFor({state:'hidden'});
+        await setFocus(true);
+        check(suite,'repeated focus synchronization respects a manual close',await pane.isHidden());
+        await setFocus(false);
+        await setFocus(true);
+        await pane.waitFor();
+        check(suite,'re-entering focus opens Headings again',await pane.locator('[data-role="left-panel-tab-outline"]').getAttribute('aria-selected')==='true');
+        await setFocus(false);
+        await pane.waitFor({state:'hidden'});
+        check(suite,'leaving focus restores the ordinary view',await pane.isHidden());
+      }
+      await env.closeView(opened.view,{autosave:false});
+      if (word) {
+        await env.page.unroute('**/kit/v/*/meta');
+        await env.page.route('**/kit/v/*/meta',route=>route.fulfill({status:503,contentType:'application/json',body:'{"message":"Fixture unavailable"}'}));
+        const failed=await env.open(file);
+        check(suite,'opening failure returns control to the host error view',Boolean(failed.failed) && await loader.isHidden());
+      }
+    } catch (error) { check(suite,file,false,error.message); }
+    finally { release?.(); await opening?.catch(()=>{}); await env.dispose(); }
+  }
+}
+
 // A round trip through each real editor, including Unicode paths and spaces.
 async function desktopSmokeSuite(browser) {
   for (const kind of ['docx','tracked-docx','xlsx','pptx']) {
@@ -1167,7 +1370,7 @@ async function desktopSmokeSuite(browser) {
 const browser = await chromium.launch({ headless: !values.headed,
   ...(process.platform==='win32' && process.env.OFFICESDK_TEST_BROWSER ? {executablePath:process.env.OFFICESDK_TEST_BROWSER} : {}) });
 try {
-  for (const [name, run] of [['desktop-smoke', desktopSmokeSuite], ['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite], ['sheet-growth', sheetGrowthSuite]]) {
+  for (const [name, run] of [['editor-opening', editorOpeningSuite], ['desktop-smoke', desktopSmokeSuite], ['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite], ['sheet-growth', sheetGrowthSuite], ['sheet-appearance', sheetAppearanceSuite]]) {
     if (values.suite !== 'all' && values.suite !== name) continue;
     try { await run(browser); } catch (error) { check(name, `the ${name} run finished`, false, error.message); }
   }

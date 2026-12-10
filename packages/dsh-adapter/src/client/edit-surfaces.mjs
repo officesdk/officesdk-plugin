@@ -2,7 +2,6 @@ import { focusOfficeTurn, deckModels, createDeckCard, turnActivity } from './dec
 import { parallelMessage } from '../parallel-message.mjs';
 import {createChangeRail} from '../../../workspace/change-rail.mjs';
 import {stageChatEdit,documentQuoteSummary,tryParallelChat} from './document-context.mjs';
-import {officeIcon} from '../../../core/src/browser/office-brand.mjs';
 
 export function focusChatRows(chat, {since,lastSeq}, en=false, running=false, snapshot) {
   const rows = [];
@@ -84,13 +83,14 @@ export function createEditSurfaces(React) {
     React.useLayoutEffect(()=>()=>store.remove(id),[store,id]);
     return null;
   }
-  const ChangeRail = createChangeRail(React, FocusDecision);
+  const ChangeRail = createChangeRail(React);
   const embeddedSlots={views:()=>null,widthControls:()=>null};
   const DeckCard=createDeckCard(React);
   function FocusChat({ registry, controller, openDeck, period, frameFullscreen, bottom, en, renderFactorySlot, pendingInteraction, proposal }) {
     const sessionId=controller.source.sessionId;
     const entry=useSyncExternalStore(fn=>registry.subscribeEntries(id=>{ if (id===sessionId) fn(); }),()=>registry.get(sessionId));
-    const [open,setOpen]=useState(false), [error,setError]=useState('');
+    const [open,setOpen]=useState(false);
+    const setError=message=>controller.set({parallelError:message || undefined});
     const log=useRef(null), input=useRef(null), submitting=useRef(false);
     const [draft,setDraft]=useState(entry?.draft ?? '');
     const composing=useRef(false), pendingDraft=useRef(null);
@@ -118,7 +118,22 @@ export function createEditSurfaces(React) {
     const decisionStore=decisionsFor(controller);
     const otherDecisions=useSyncExternalStore(decisionStore.subscribe,decisionStore.get);
     const needsAnswer=waiting || Boolean(proposal) || otherDecisions.length>0;
-    const expanded=open || needsAnswer;
+    const [answerMinimized,setAnswerMinimized]=useState(false);
+    React.useLayoutEffect(()=>{setAnswerMinimized(false);},[needsAnswer,pendingInteraction?.id,controller.state.proposal,otherDecisions.length]);
+    const expanded=open || (needsAnswer && !answerMinimized);
+    function collapse() {
+      setOpen(false);
+      if(needsAnswer)setAnswerMinimized(true);
+    }
+    useEffect(()=>{
+      if(!expanded || !panel.current)return;
+      const doc=panel.current.ownerDocument;
+      const outside=event=>{if(!event.composedPath().includes(panel.current))collapse();};
+      doc.addEventListener('pointerdown',outside,true);
+      // Pointer events inside the editor iframe arrive through its existing press channel.
+      const unsubscribe=controller.onPress?.(collapse);
+      return ()=>{doc.removeEventListener('pointerdown',outside,true);unsubscribe?.();};
+    },[controller,expanded,needsAnswer]);
     const ready=Boolean(entry?.actions && (draft.trim() || entry.attachments));
     useEffect(()=>{ if(expanded && log.current) log.current.scrollTop=log.current.scrollHeight; },[expanded,rows]);
     const send=async()=>{
@@ -138,28 +153,23 @@ export function createEditSurfaces(React) {
         if(input.current?.value===draft){pendingDraft.current=null;setDraft('');}
       } catch(e){if(controller.pendingChatEdit===intent)controller.pendingChatEdit=undefined;setError(e.message);} finally {submitting.current=false;}
     };
-    const file=controller.source.path.split(/[\\/]/).at(-1);
-    const recent=controller.state.changes?.findLast(change=>change.appliedAt>=period.since);
-    const jump=()=>{setOpen(false);controller.frame?.focus();};
-    return h('section',{ref:panel,popover:frameFullscreen?'manual':undefined,className:'office-focus-chat','data-expanded':expanded,style:{bottom:bottom ?? 46},'aria-label':en?'Conversation':'对话'},
-      h('button',{type:'button',className:'office-chat-head','aria-expanded':expanded,disabled:needsAnswer,onClick:()=>setOpen(!open)},
-        h('img',{src:officeIcon,alt:'',width:14,height:14}),
+    return h('section',{ref:panel,popover:frameFullscreen?'manual':undefined,className:'office-focus-chat','data-expanded':expanded,'data-awaiting-answer':needsAnswer,style:{bottom:bottom ?? 46},'aria-label':en?'Conversation':'对话'},
+      h('button',{type:'button',className:'office-chat-head','aria-expanded':expanded,onClick:()=>{if(expanded)collapse();else setOpen(true);}},
         h('strong',null,entry?.title || (en?'New chat':'新会话')),
-        !needsAnswer && h('svg',{width:14,height:14,viewBox:'0 0 16 16',fill:'none','aria-hidden':true},
+        h('svg',{width:14,height:14,viewBox:'0 0 16 16',fill:'none','aria-hidden':true},
           h('path',{d:expanded?'M3 8h10':'M4 10l4-4 4 4',stroke:'currentColor',strokeWidth:1.4,strokeLinecap:'round',strokeLinejoin:'round'}))),
       expanded && h('div',{className:'office-chat-log',ref:log,role:'log'},...rows.map(r=>r.role==='deck' ? h(DeckCard,{
         key:r.key,model:r.model,activities:r.activities,en,waiting:needsAnswer,revealFile:path=>controller.call('revealDelivery',{path}).catch(e=>setError(e.message)),openFile:(_saved,path)=>{setOpen(false);openDeck(path);},
       }) : h('p',{key:r.key,className:'office-chat-'+r.role},
         r.role === 'user' && renderFactorySlot ? renderFactorySlot('conversation.user.text', { text:r.text, facts:{}, interactive:false }) : r.text)),
-        (error || controller.state.parallelError) && h('p',{className:'office-chat-error',role:'alert'},error || controller.state.parallelError),
-        recent && h('button',{type:'button',className:'office-chat-file',onClick:async()=>{jump();try{await controller.agent('changeDetail',{id:recent.id,action:'select'});}catch(e){setError(e.message);}}},file,' ↗')),
-      needsAnswer && h('div',{className:'office-chat-decision-list',role:'region','aria-label':en?'Your response is needed':'等待你的操作'},
+        controller.state.parallelError && h('p',{className:'office-chat-error',role:'alert'},controller.state.parallelError)),
+      needsAnswer && h('div',{className:'office-chat-decision-list',hidden:!expanded,role:'region','aria-label':en?'Your response is needed':'等待你的操作'},
         waiting && h('div',{className:'office-chat-decisions'},
           renderFactorySlot('conversation.content',{variant:'embedded',phase:'active',hero:false},{slots:embeddedSlots})),
         proposal && h('div',{className:'office-chat-proposal'},proposal),
         otherDecisions.length>0 && h('div',{className:'office-chat-other-decisions'},...otherDecisions)),
       !needsAnswer && h('div',{className:'office-chat-compose office-prompt'},h('textarea',{ref:input,rows:1,wrap:'soft',value:draft,disabled:!entry?.actions,placeholder:en?'Enter editing instructions…':'输入修改要求…',
-        'aria-label':en?'Message':'输入消息',onChange:e=>changeDraft(e.target.value,!composing.current),
+        'aria-label':en?'Message':'输入消息',onFocus:()=>setOpen(true),onChange:e=>changeDraft(e.target.value,!composing.current),
         onCompositionStart:()=>{composing.current=true;},
         onCompositionEnd:e=>{composing.current=false;changeDraft(e.currentTarget.value,true);},
         onKeyDown:e=>{if(e.key==='Enter' && !e.shiftKey && !composing.current && !e.nativeEvent.isComposing && e.nativeEvent.keyCode!==229){e.preventDefault();void send();}if(e.key==='Escape')setOpen(false);}}),

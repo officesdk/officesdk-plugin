@@ -67,8 +67,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { PANES_AREA, COMPOSER_AREAS, host, useValue } from "@hermes/plugin-sdk";
 var h = React.createElement;
 var desktop_default = { id: "officesdk", name: "OfficeSDK", register(ctx) {
-  ctx.storage?.set?.("loadedBuild", "1.0.6");
-  ctx.rest("/desktop-ready", { method: "POST", body: { version: "1.0.6" } }).catch(() => {
+  ctx.storage?.set?.("loadedBuild", "1.0.7");
+  ctx.rest("/desktop-ready", { method: "POST", body: { version: "1.0.7" } }).catch(() => {
   });
   const cardEvents = new EventTarget(), pendingCards = /* @__PURE__ */ new Map();
 

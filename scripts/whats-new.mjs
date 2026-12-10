@@ -27,8 +27,11 @@ export const maintenanceNotes = {
 
 /** Only a dated, bilingual entry is eligible for a published package's update preview. */
 export function releasePreview(notes, version) {
-  const entry = notes?.entries?.find(item => item.version === version)
-    ?? (/-test\.\d+$/.test(version) && notes?.entries?.find(item => item.version === version.replace(/-test\.\d+$/, '')));
+  const base = version.replace(/-test\.\d+$/, '');
+  const testBuild = base !== version;
+  const forVersion = key => notes?.entries?.find(item => item.version === key);
+  const entry = forVersion(version) ?? (testBuild ? forVersion(base) : undefined)
+    ?? (testBuild && compareAny(base, notes?.latestReleased) > 0 ? forVersion('unreleased') : undefined);
   const points = list => Array.isArray(list) && list.length && list.every(text => typeof text === 'string' && text.trim());
   if (!points(entry?.highlights) || !points(entry.highlightsEn) || entry.highlights.length !== entry.highlightsEn.length)
     throw new Error(`Missing bilingual release notes for ${version}`);

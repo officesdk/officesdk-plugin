@@ -571,7 +571,7 @@ if(!compact)$('download').onclick=guarded(async()=>{if(!view||!connected){const 
 if(!compact)$('printBtn').onclick=guarded(()=>invoke('print'));$('disk').onclick=guarded(async()=>{if(!confirm('加载磁盘版本会舍弃此草稿。继续？'))return;await api('disk');await mount(true)});
 if(!compact)$('permission').onchange=guarded(async e=>{const value=e.target.value;await api('permission',{value});await invoke('documentUi',{permission:value})});
 if($('dismiss'))$('dismiss').onclick=guarded(async()=>{await api('ackNotes');$('release').hidden=true});
-if(!compact)$('about').onclick=()=>hint('OfficeSDK for WorkBuddy · '+view.version+' · DSH 基线 '+view.baseline+' · Kit 0.3.0-rc.1。更新请使用新的本地离线包。');
+if(!compact)$('about').onclick=()=>hint('OfficeSDK for WorkBuddy · '+view.version+' · DSH 基线 '+view.baseline+' · Kit '+view.engine+'。更新请使用新的本地离线包。');
 async function switchMode(mode){
  if(!view || !connected || switchingMode || view.mode===mode)return;
  switchingMode=true;syncEditTools();

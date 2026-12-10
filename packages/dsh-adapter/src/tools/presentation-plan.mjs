@@ -1,7 +1,39 @@
+import { newPresentationRequest, resumesPresentation, userInstruction, usesPresentationSource } from '../presentation-intent.mjs';
 import { resolve } from 'node:path';
 import { PPTX_LIMITS } from '../../../core/src/index.mjs';
 
 const validCount = value => Number.isInteger(value) && value >= 1 && value <= PPTX_LIMITS.maxPlannedSlides;
+// DSH keeps the tool call and its result on the conversation surface across restarts.
+function interruptedContentPlan(messages, key, cwd) {
+  const calls = new Map();
+  let confirmed, interrupted;
+  for (const message of messages) {
+    if (message.role === 'assistant') {
+      for (const block of message.content) {
+        if (block.type !== 'tool-call' || !['presentation_plan','presentation_create'].includes(block.name)) continue;
+        try {
+          const args = typeof block.arguments === 'string' ? JSON.parse(block.arguments) : block.arguments;
+          if (typeof args?.path === 'string' && resolve(cwd, args.path) === key) calls.set(block.id, {name:block.name, args});
+        } catch { /* An incomplete tool call never confirms a deck. */ }
+      }
+    } else if (message.role === 'tool') {
+      const call = calls.get(message.toolCallId);
+      if (!call) continue;
+      const text = message.content.find(block => block.type === 'text')?.text ?? '';
+      if (call.name === 'presentation_plan') {
+        confirmed = undefined;
+        interrupted = undefined;
+        try {
+          const result = JSON.parse(text);
+          if (!message.isError && result.status === 'confirmed' && result.designMode === 'content' && validCount(result.slideCount) && resolve(cwd, result.path) === key) confirmed = result.slideCount;
+        } catch { /* Cancelled or skipped plans cannot initialize a presentation. */ }
+      } else {
+        interrupted = message.isError && /cancelled|canceled|interrupted|aborted/i.test(text) && call.args.slideCount === confirmed ? confirmed : undefined;
+      }
+    }
+  }
+  return interrupted;
+}
 const pendingMessage = 'Call presentation_plan for this output path and wait for the user to confirm the content plan before opening or creating the new deck.';
 
 function pageNumber(answer) {
@@ -40,17 +72,24 @@ export function presentationPlans(ctx) {
     const session = exec.agent?.session;
     if (!session?.id) throw new Error('Presentation tools need an agent Session.');
     if (typeof path !== 'string' || !/\.pptx$/i.test(path)) throw new Error('A .pptx target path is required.');
-    let plans = sessions.get(session);
-    if (!plans) { plans = new Map(); sessions.set(session, plans); }
-    return { plans, key: resolve(session.header?.cwd ?? '.', path) };
+    const user = session.deriveMessages?.().findLast(message => message.role === 'user' && message.source?.kind === 'user');
+    const requestId = user?.id ?? user?.source?.rpcId;
+    let request = sessions.get(session);
+    if (!request || request.id !== requestId) {
+      const instruction = userInstruction(user?.content?.filter(block => block.type === 'text').map(block => block.text).join('\n'));
+      request = { id: requestId, instruction, fresh: newPresentationRequest(instruction), sources: usesPresentationSource(instruction), plans: new Map(), created: new Set(), externalOutputs: new Set() };
+      sessions.set(session, request);
+    }
+    return { ...request, key: resolve(session.header?.cwd ?? '.', path) };
   }
   return {
     async ask({ path, pages, designMode = 'content', styles: candidates, language = 'zh' }, exec) {
-      const { plans, key } = target(exec, path);
+      const { plans, key, externalOutputs, fresh } = target(exec, path);
       if (plans.get(key)?.asking) throw new Error('There is already a question open for this deck. Wait for its answer.');
       const questions = ctx.get?.('userQuestions');
       if (!questions) throw new Error('The DSH userQuestions service is unavailable. Resume this request in the DSH conversation to confirm the slide count.');
       plans.set(key, { asking: true });
+      externalOutputs.delete(key);
       try {
         if (!pages?.length || pages.some(p => !validCount(p.slideCount))) throw new Error('Suggest valid slide counts based on the content.');
         // Only explicit template requests may open the picker, even if an older caller still sends suggestions.
@@ -81,6 +120,8 @@ export function presentationPlans(ctx) {
           return { status: 'needs-clarification', answers: result.answers, next: 'Clarify the custom choice or incompatible combination. Carry the other selection forward when proposing again.' };
         }
         const plan = templates ? { slideCount, style: pack.id } : { slideCount, designMode: 'content' };
+        // A file-build skill may produce this new destination before its first preview.
+        if (fresh && await ctx.shimoPreview.vacantPresentationTarget?.(exec.agent.session.id, path, exec.signal)) externalOutputs.add(key);
         plans.set(key, plan);
         return { status: 'confirmed', path, ...plan };
       } finally {
@@ -97,9 +138,27 @@ export function presentationPlans(ctx) {
       }
       return plan;
     },
-    finish(exec, path, plan) {
-      const { plans, key } = target(exec, path);
-      if (plans.get(key) === plan) plans.delete(key);
+    resumeCount(exec, path) {
+      const { instruction, key } = target(exec, path);
+      if (!resumesPresentation(instruction)) return undefined;
+      const session = exec.agent.session;
+      return interruptedContentPlan(session.deriveMessages(), key, session.header?.cwd ?? '.');
+    },
+    checkExisting(exec, path, readOnly = false) {
+      const { fresh, sources, created, externalOutputs, key } = target(exec, path);
+      if (fresh && !created.has(key) && !(readOnly && (sources || externalOutputs.has(key)))) {
+        throw new Error('This request is for a new deck. Call presentation_plan and presentation_create for this request. Work on the new path returned by create. Resume an older draft only when explicitly asked.');
+      }
+    },
+    opened(exec, path) {
+      const { created, externalOutputs, key } = target(exec, path);
+      if (externalOutputs.has(key)) created.add(key);
+    },
+    finish(exec, path, plan, createdPath = path) {
+      const { plans, key, created } = target(exec, path);
+      if (plans.get(key) !== plan) return;
+      plans.delete(key);
+      created.add(target(exec, createdPath).key);
     },
   };
 }

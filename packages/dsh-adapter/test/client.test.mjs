@@ -1089,7 +1089,8 @@ test('P toolbar stylesheet: added once per document, removed by the last user, s
   const first = mountStyles(document);
   const second = mountStyles(document);
   assert.equal(children.length, 1);
-  assert.equal(children[0].textContent, CSS);
+  assert.ok(children[0].textContent.startsWith(CSS));
+  assert.match(children[0].textContent, /office-editor-loading[^]*editor-loading\.svg#dark/);
   first();
   first();
   assert.equal(children.length, 1);
@@ -1556,4 +1557,20 @@ test('a real update failure permits retry and later disk confirmation clears the
   await second.check(true);
   assert.equal(second.snapshot().failed, undefined);
   assert.equal(updateEntry(second.snapshot()), 'ready');
+});
+
+test('temporary edit alerts expire, and a newer alert gets its own timer', () => {
+  const {controller,timers} = harness();
+  controller.set({parallelError:'AI 正在编辑，稍后再试'});
+  const first=timers.at(-1);
+  controller.set({parallelError:'另一次发送失败'});
+  assert.equal(first.cleared,true);
+  const second=timers.at(-1);
+  assert.equal(second.ms,6000);
+  second.fn();
+  assert.equal(controller.state.parallelError,undefined);
+  controller.set({parallelError:'临时提示'});
+  const last=timers.at(-1);
+  controller.stop();
+  assert.equal(last.cleared,true);
 });

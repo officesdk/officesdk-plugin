@@ -504,3 +504,24 @@ test('content design reserves a blank canvas for every page, even for a training
   assert.equal(result.style.palette, undefined);
   assert.equal(result.style.fixedDeck, undefined);
 });
+
+test('a confirmed new creation preserves a colliding draft and opens all planned pages at the new path', async t => {
+  const {service,workspace,client} = await load(t);
+  const path='年终总结.pptx';
+  await writeFile(join(workspace,path),'old draft');
+  await writeFile(join(workspace,'年终总结 (2).pptx'),'other draft');
+  const creation = service.aiCreate('s1',{path,designMode:'content',slideCount:8},{uniquePath:true});
+  const command = await client(() => read);
+  assert.equal(command.path, '年终总结 (3).pptx');
+  assert.deepEqual(command.slideLayouts,Array(8).fill('blank'));
+  assert.equal((await creation).path, command.path);
+  assert.equal(await readFile(join(workspace,path),'utf8'),'old draft');
+  const before = await readFile(join(workspace,command.path));
+  const resumed = service.aiRead('s1',command.path,undefined,{resumeCount:8});
+  assert.equal((await client(() => read)).resumePlan.slideCount,8);
+  await resumed;
+  assert.deepEqual(await readFile(join(workspace,command.path)),before);
+  const ordinary = service.aiRead('s1',path,undefined,{resumeCount:8});
+  assert.equal((await client(() => read)).resumePlan,undefined);
+  await ordinary;
+});

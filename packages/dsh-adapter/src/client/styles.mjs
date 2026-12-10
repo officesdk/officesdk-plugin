@@ -1,3 +1,4 @@
+import {editorLoadingCss} from '../../../workspace/editor-loading.mjs';
 import {cardFileIcons} from '../../../workspace/card-file-icons.mjs';
 import {cardActionStyles, barGeometry, deliveryTokens, deliverySurface, deliveryMotion, compactCardStyle} from '../../../workspace/delivery-theme.mjs';
 import {websiteStyle,fileMenuStyle} from '../../../workspace/file-header.mjs';
@@ -10,7 +11,7 @@ import { WORK_BORDER_CSS } from '../../../core/src/browser/work-border.mjs';
  * snapshot (its own "system" preference already resolved), so a theme switch only swaps CSS variables — nothing
  * re-renders and dirty state, visibility, focus and open popovers stay. Only when no DSH theme presenter runs
  * (`html` lacks `data-ds-theme-source`) does the system scheme decide. Values: design package v2.9 docs/01 §2.
- * Popovers and dialogs stay white with dark text in both themes (MENU-01).
+ * The quoted-text popover inherits the same host theme as the conversation.
  */
 const LIGHT = '--sbp-scheme:light;--sbp-icon:#3c4046;--sbp-disabled:#a6aab0;--sbp-hover:#0000000a;--sbp-pressed:#00000014;--sbp-open:#0000000f;--sbp-divider:#00000026;'
   + '--sbp-focus:#0067c0;--sbp-dirty:#9a6400;--sbp-spin-track:#00000026;--sbp-spin-head:#3c4046;--sbp-badge-ring:#ffffff;'
@@ -24,7 +25,7 @@ const cardActions=`:is(.office-delivery-strip,${nativeCard} [data-office-card-ac
 const FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif';
 
 // Parked and visible frames receive the same resolved appearance from editor-frame.mjs.
-const DARK_SURFACES = `--office-scheme:dark;--office-panel:#232528;--office-raised:#2c2e33;
+const DARK_SURFACES = `--office-scheme:dark;--office-focus-chat-border:none;--office-panel:#232528;--office-raised:#2c2e33;
   --office-hover:#373a40;--office-label:#ebedf0;--office-secondary:#bac1ca;--office-dim:#929aa4;
   --office-divider:#464b54;--office-link:#94c2ff;--office-error:#ffacaa;--office-warning:#ffd68f;
   --office-action:#ebedf0;--office-action-label:#202226;--office-logo:contrast(0) brightness(1.84);`;
@@ -35,7 +36,7 @@ body[data-ds-dark-theme]{${DARK_SURFACES}}
 @media(prefers-color-scheme:dark){:root:not([data-ds-theme-source]) body:not([data-ds-dark-theme]){${DARK_SURFACES}}}
 .office-editor-frame,.office-focus-chat,.office-change-rail,.sbp,.sbs-panel,.sbs-dock{color-scheme:var(--office-scheme)}
 .office-editor-frame{background:var(--office-panel,#fff)}
-.office-change-meta img,.office-chat-head img{filter:var(--office-logo,none)}
+.office-change-meta img{filter:var(--office-logo,none)}
 
 [data-plugin-detail] p:has(>code[data-plugin-name]) + p:has(~ .officesdk-package-description){display:none}
 .officesdk-package-description{color:var(--dsw-alias-label-secondary);font-size:14px;line-height:22px;overflow-wrap:anywhere}
@@ -55,8 +56,8 @@ body[data-ds-dark-theme] .office-edit-reference-target{color:#93baff}
 .office-edit-reference-visible{position:absolute;inset:0}
 .office-edit-reference-target:focus-visible{outline:1px solid currentColor;outline-offset:2px;border-radius:3px}
 .office-edit-instruction{display:block;margin-block-start:4px;white-space:pre-wrap;overflow-wrap:anywhere}
-.office-edit-reference-tip{position:fixed;inset:auto;box-sizing:border-box;width:max-content;max-width:min(320px,calc(100vw - 16px));max-height:min(220px,45vh);margin:0;padding:8px 10px;overflow:auto;border:1px solid #dce0e5;border-radius:9px;box-shadow:0 3px 14px #17191e20;background:#fff;color:#292d33;white-space:pre-wrap;overflow-wrap:anywhere;text-align:start;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.office-edit-reference-tip small{display:block;margin-bottom:2px;color:#737982}
+.office-edit-reference-tip{color-scheme:var(--office-scheme);position:fixed;inset:auto;box-sizing:border-box;width:max-content;max-width:min(320px,calc(100vw - 16px));max-height:min(220px,45vh);margin:0;padding:8px 10px;overflow:auto;border:1px solid var(--office-divider,#dce0e5);border-radius:9px;box-shadow:0 3px 14px #17191e20;background:var(--office-raised,#fff);color:var(--office-label,#292d33);white-space:pre-wrap;overflow-wrap:anywhere;text-align:start;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.office-edit-reference-tip small{display:block;margin-bottom:2px;color:var(--office-secondary,#737982)}
 .office-deck-chat{margin:6px 0 12px;color:inherit;font:inherit;min-width:0}
 .office-deck-chat details{font-size:13px;color:var(--dsw-alias-label-secondary,#85878d)}
 .office-deck-chat summary{display:flex;align-items:center;gap:7px;min-height:28px;width:fit-content;cursor:pointer;list-style:none}
@@ -117,31 +118,34 @@ ${nativeCard}:is(:hover,:focus-within) [class$="_details"]::after,.office-delive
 .office-editor-pane{flex:1 1 0;min-width:0;height:100%;position:relative;overflow:hidden}
 .office-focus-chat{color-scheme:light;color:#25292e;background:#fff;font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;box-sizing:border-box}
 ${railStyles}
-.office-focus-chat{position:absolute;z-index:8;right:14px;width:min(390px,calc(100% - 28px));max-height:calc(100% - 100px);display:flex;flex-direction:column;border:1px solid #dedfe2;border-radius:18px;corner-shape:round;box-shadow:0 6px 24px #25272a20,0 1px 3px #25272a0a;overflow:hidden}
+.office-focus-chat{position:absolute;z-index:8;right:14px;width:min(390px,calc(100% - 28px));max-height:calc(100% - 100px);display:flex;flex-direction:column;border:var(--office-focus-chat-border,1px solid #dedfe2);border-radius:18px;corner-shape:round;box-shadow:0 6px 24px #25272a20,0 1px 3px #25272a0a;overflow:hidden}
 .office-focus-chat[popover]{position:fixed;inset:auto 14px auto auto;margin:0;padding:0}
-.office-focus-chat[data-expanded=true]{height:512px;max-height:calc(100% - 88px)}
-.office-chat-head,.office-chat-file,.office-chat-compose button,.office-chat-compose textarea{font:inherit;color:inherit}
+.office-focus-chat{interpolate-size:allow-keywords;height:auto;max-height:calc(100% - 88px);transform-origin:bottom right}
+.office-focus-chat[data-expanded=true]{height:min(512px,calc(100% - 88px))}
+@media(prefers-reduced-motion:no-preference){
+  .office-focus-chat{transition:height 220ms cubic-bezier(.2,.75,.25,1),border-radius 220ms ease-out}
+}
+.office-chat-decision-list[hidden]{display:none}
+.office-chat-head,.office-chat-compose button,.office-chat-compose textarea{font:inherit;color:inherit}
 .office-chat-head{box-sizing:border-box;display:flex;flex:none;align-items:center;justify-content:space-between;gap:9px;padding:12px 14px;width:100%;background:transparent;border:0;border-bottom:1px solid #eceef1;border-radius:0;text-align:left;cursor:pointer}
 .office-focus-chat .office-chat-status{color:#666d75;font-size:12px}.office-focus-chat .office-chat-error{color:#9e3435}
 .office-chat-decision-list{min-height:0;max-height:85%;overflow:auto;overscroll-behavior:contain;flex:none}
 .office-chat-decisions{--dsh-composer-side-clearance:0px;--dsh-chat-content-width:100%}
 .office-chat-decisions [data-conversation-content],.office-chat-decisions [data-conversation-scroll],.office-chat-decisions [data-composer-seat]{height:auto;min-height:0;max-height:none;width:100%;margin:0;padding:0;position:static}
 .office-chat-decisions [data-chain-overlay-fallback="conversation.composer"]{display:none!important}
-.office-chat-other-decisions{padding:10px 14px;border-top:1px solid #eceef1}.office-chat-other-decisions .office-undo-confirm{padding:0}.office-chat-confirm{display:grid;gap:8px}.office-chat-confirm .sbp-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.office-chat-other-decisions{padding:10px 14px;border-top:1px solid #eceef1}.office-chat-confirm{display:grid;gap:8px}.office-chat-confirm .sbp-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
 .office-chat-head:disabled{color:inherit;opacity:1;cursor:default}
 .office-chat-head:focus-visible{outline-offset:-3px}
-.office-chat-head img{display:block;flex:none}
 .office-chat-head strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550;line-height:18px}
 .office-chat-head svg{display:block;flex:none}
 .office-chat-log{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px 14px;border-bottom:1px solid #eceef1}
 .office-chat-log p{margin:5px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}.office-chat-user{margin-left:auto!important;border-radius:12px;padding:6px 10px;background:#f4f5f6;width:fit-content;max-width:92%}
 ${PROMPT_CSS}
-.office-chat-compose{flex:none;min-height:46px;height:auto;margin:0;padding:6px 6px 6px 14px;background:transparent;border:0;border-radius:0;box-shadow:none}
+.office-chat-compose{flex:none;min-height:46px;height:auto;margin:auto 0 0;padding:6px 6px 6px 14px;background:transparent;border:0;border-radius:0;box-shadow:none}
 .office-sent-edit{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.office-sent-edit small,.office-chat-error{color:var(--dsw-alias-label-secondary,currentColor);overflow-wrap:anywhere}
-.office-chat-file{border:1px solid #e1e4e8;background:#fff;border-radius:7px;cursor:pointer;padding:2px 6px}
 .office-focus-chat[data-expanded=false]{border-radius:24px}
 @media(hover:hover){
-  .office-focus-chat[data-expanded=false]:not(:hover,:focus-within) .office-chat-head{height:0;padding-block:0;border:0;overflow:hidden}
+  .office-focus-chat[data-expanded=false]:not([data-awaiting-answer=true],:hover,:focus-within) .office-chat-head{height:0;padding-block:0;border:0;overflow:hidden}
 }
 .office-focus-chat [role=alert]{padding:5px 10px;color:#a13f39}
 
@@ -341,10 +345,10 @@ ${fileMenuStyle}
 .sbp .sbp-menu.office-file-menu{--sbp-scheme:inherit;color-scheme:var(--sbp-scheme)}
 
 .office-focus-chat{color-scheme:var(--office-scheme);color:var(--office-label,#25292e);background:var(--office-panel,#fff)}
-.office-focus-chat :is(.office-chat-file,.office-chat-user,.office-chat-input){color:inherit;background-color:var(--office-raised,#f4f5f6);border-color:var(--office-divider,#ddd)}
+.office-focus-chat :is(.office-chat-user,.office-chat-input){color:inherit;background-color:var(--office-raised,#f4f5f6);border-color:var(--office-divider,#ddd)}
 .office-focus-chat .office-chat-compose textarea{field-sizing:content;min-height:20px;height:auto;max-height:80px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden;overflow-y:auto;text-align:start;appearance:none;background:transparent;box-shadow:none;color:inherit;caret-color:currentColor}
 .office-focus-chat .office-chat-compose textarea::placeholder{color:var(--office-secondary,#737a82);opacity:1}
-.office-focus-chat .office-chat-compose:focus-within{box-shadow:inset 0 0 0 1px var(--office-divider,#d9dde1);border-radius:inherit}
+.office-focus-chat[data-expanded=false] .office-chat-compose:focus-within{box-shadow:inset 0 0 0 1px var(--office-divider,#d9dde1);border-radius:inherit}
 .office-focus-chat .office-chat-send{background:var(--office-action,#151618);color:var(--office-action-label,#fff)}
 .office-focus-chat .office-chat-send:disabled{background:var(--office-hover,#e3e5e7);color:var(--office-dim,#747b83)}
 .sbp .sbp-pop,.sbp .sbp-light{color-scheme:var(--office-scheme)}
@@ -361,10 +365,10 @@ body[data-ds-dark-theme] :is(.sbp-website,#officeWebsite) img{filter:invert(1);o
  * Adds the stylesheet once per document. HMR can briefly run two copies of this module, so the user count lives on
  * the element itself and the last one out removes it; the newest copy's CSS wins.
  */
-export function mountStyles(document) {
+export function mountStyles(document, loadingAsset = 'shimo/kit/static/page/editor-loading.svg') {
   if (!document?.head) return () => {};
   const element = document.head.querySelector('style[data-officesdk-p]') ?? document.createElement('style');
-  element.textContent = CSS;
+  element.textContent = CSS + editorLoadingCss(loadingAsset);
   element.setAttribute('data-officesdk-p', String(Number(element.getAttribute('data-officesdk-p') || 0) + 1));
   if (!element.parentNode) document.head.appendChild(element);
   let done = false;

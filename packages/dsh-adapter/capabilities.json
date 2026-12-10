@@ -56,7 +56,7 @@
     "node": ">=22.19.0"
   },
   "officeKit": {
-    "version": "0.3.0-rc.1",
+    "version": "0.3.0-rc.33",
     "platforms": [
       "darwin-arm64",
       "darwin-x64",

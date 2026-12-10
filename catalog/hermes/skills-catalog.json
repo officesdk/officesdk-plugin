@@ -216,7 +216,7 @@
         ],
         "files": {
           "SKILL.md": {
-            "sha512": "sha512-u1ovHA2ScY/uwabsg7wVRd6mViiQSUD1R6g0hV+rgtWkjvEAh6ryK42nvCN0bgY9s4w6DoBC4lGcAY9WxCWyWA=="
+            "sha512": "sha512-MPxS5AOVkzo1roTYSKLFpYjeVwBtHXpHuDKFzSaEl85vo/6lAHwhzwZLhTqcL+X6IGSM6cINd0rKS/Wm9xZhjw=="
           },
           "assets/style.json": {
             "sha512": "sha512-1S2yUMbaqambOtUr9zTAq1HGUbsBq5EDUiIKGfNFHTN82wQbJan2+OR0Lp9CndqgbAocA3mLwiA2l931hn6NvA=="
@@ -231,7 +231,7 @@
             "sha512": "sha512-7oCgp+yIeR4cddQQv3cdfnIw/unpAJo2+OKpFDYhZOZtWHn3nH1OMSM23mOFH5a5C01l9SjOmPAiUkIT6DOtHw=="
           },
           "scripts/build_live_templates.py": {
-            "sha512": "sha512-yx0Ju+1Ansz/oxbyhjT4rBw8CP9N9kjEn076knlvjnp+t32u6NokMaygVBlHUuGkyODQ+SIX3Vta4c3TdpyD6A=="
+            "sha512": "sha512-6kbt22mWbfLS0M2JZAHcc274mTHJjyXDFSRFjZtYdY1gLVg5Qbc8Tb5aWEfRYoM38OmYU4D5q5zXr+Fc7GNJlA=="
           },
           "scripts/gongwen_docx.py": {
             "sha512": "sha512-NlrtSBsYmoCcCRrz0XiMFQ5t35obOTUTL4uhp7ldixWIyKMBQxLDj7IRRujIxihWFInHNi4KDgzyuS8DZfTprA=="
@@ -243,7 +243,7 @@
             "sha512": "sha512-BpsQUHtw0JE7xgf1INg95nawxR9dvKfXKLnF/ndtlidobwxE1Fsgmo5J/bw6CxxIZ0+oOlu4G/FyrGvIARNNFQ=="
           },
           "templates/blank.docx": {
-            "sha512": "sha512-cV8p+OWfSYJv/5A7PVLX0Sntrw6a/0xCN1SEB7YVmoiiRiJ7YllVJog4McXENFNFonc8Se/in98NOjGuQjXeTQ=="
+            "sha512": "sha512-X2ygH3deajyoWbDR27X5zUHDv3pGm8eOs4aKsA8UzpjVaR2/Patup6iTVj60sGU6+ReGJU5LH0ZpJiLVLD1+sg=="
           },
           "templates/formal-letter.docx": {
             "sha512": "sha512-y1LFuN1Pd3YXDNUaQjRKXgH1okUweAa8gJz7LCHevqd6sUCjzcL8HOrFtBXstAs7Tlq0CAWA8FH7zzF/eaKeiA=="

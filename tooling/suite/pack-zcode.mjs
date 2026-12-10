@@ -22,6 +22,10 @@ export async function buildZCode({repo,scratch,layer,output,version,browser,buil
     if(!text.includes(old))throw Error('Missing ZCode version in '+f);
     await fs.writeFile(name,text.replaceAll(old,version));
   }
+  const infoPath=path.join(dest,'dist/build-info.json');
+  const info=JSON.parse(await fs.readFile(infoPath,'utf8'));
+  const {officeKit}=JSON.parse(await fs.readFile(path.join(dest,'kit-manifest.json'),'utf8'));
+  await fs.writeFile(infoPath,JSON.stringify({...info,engine:officeKit.version}));
   // The upstream viewer is bundled. Keep the runtime choice explicit in the generated server.
   const server = path.join(dest,'dist/server.mjs');
   const source = await fs.readFile(server,'utf8');

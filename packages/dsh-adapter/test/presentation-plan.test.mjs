@@ -90,3 +90,40 @@ test('skipping a content plan or giving an invalid count never creates a file', 
     assert.equal(calls.length, 0);
   }
 });
+
+test('a repeated new-deck request cannot reopen an interrupted output or reuse its confirmation', async () => {
+  const { exec, run, calls } = fixture(async () => ({answers:[{id:'slideCount',custom:'8 页'}]}));
+  const { path, pages } = options;
+  const user = (id, text) => ({id, role:'user', source:{kind:'user'}, content:[{type:'text',text}]});
+  const messages = [user('first', '帮我写一个年终总结ppt')];
+  exec.agent.session.deriveMessages = () => messages;
+  await run('presentation_plan', {path, pages});
+  messages.push(user('second', '帮我写一个年终总结ppt\n\n> 编辑目标：其他文档.docx'));
+  messages.push({role:'user',source:{kind:'injection'},content:[{type:'text',text:'继续旧稿'}]});
+  for (const [name,args] of Object.entries({presentation_read:{},presentation_edit:{summary:'写入',operations:[]},presentation_undo:{editId:'old'},presentation_save:{},presentation_create:{slideCount:8}})) {
+    await assert.rejects(run(name, {path,...args}), /presentation_plan/);
+  }
+  assert.equal(calls.length,0);
+  await run('presentation_plan', {path,pages});
+  await run('presentation_create', {path,slideCount:8});
+  await run('presentation_read', {path});
+  messages.push(user('third', '继续上次的 PPT'));
+  await run('presentation_read', {path});
+  assert.deepEqual(calls.map(([name])=>name),['create','read','read']);
+});
+
+test('only an explicit continuation can recover the confirmed count of a cancelled content create', async () => {
+  const { exec, run, calls } = fixture();
+  const path='年终总结.pptx';
+  const block=(type,props)=>({type,...props});
+  const call=(id,name,args)=>({role:'assistant',content:[block('tool-call',{id,name,arguments:JSON.stringify(args)})]});
+  const result=(id,text,isError=false)=>({role:'tool',toolCallId:id,isError,content:[block('text',{text})]});
+  const messages=[call('plan','presentation_plan',{path}),result('plan',JSON.stringify({status:'confirmed',path,slideCount:8,designMode:'content'})),
+    call('create','presentation_create',{path,slideCount:8}),result('create','Error: cancelled: The document command was cancelled.',true)];
+  exec.agent.session.deriveMessages=()=>messages;
+  for(const [id,text,count] of [['open','打开年终总结.pptx',undefined],['resume','继续上次的年终总结',8]]) {
+    messages.push({id,role:'user',source:{kind:'user'},content:[block('text',{text})]});
+    await run('presentation_read',{path});
+    assert.equal(calls.at(-1).at(-1).resumeCount,count);
+  }
+});

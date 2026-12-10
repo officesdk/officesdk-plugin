@@ -30,11 +30,11 @@ const RUNTIME_SCRIPTS = ['shared/react.js', 'shared/react-dom.js', 'shared/react
 /** What each suite's editor needs beyond the common options (office-kit editor package contracts). */
 export function suiteMountOptions({ suite, mode, user, language, nextChangeSetRevision }) {
   const editing = mode === 'edit';
-  // Sheet brings its own React. Writer names the user in both modes; Sheet takes
+  // Shared toolbar components require React in all three suites. Sheet takes
   // a user only for editing (its read-only mode refuses edit options).
   return {
     language,
-    ...(suite !== 'sheet' && { runtimeScripts: RUNTIME_SCRIPTS }),
+    runtimeScripts: RUNTIME_SCRIPTS,
     ...(editing && suite !== 'sheet' && { nextChangeSetRevision }),
     ...((suite === 'document' || (suite === 'sheet' && editing)) && user && { user: { uid: user.uid, name: user.name } }),
     // Sheet stays on its current (new) UI: no switch to the old one, and no feedback entry (no feedbackUrl). office-kit's
@@ -118,12 +118,16 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
   quietModals(window);
   const params = new URL(window.location.href).searchParams;
   const playbackFrame = params.get('playback') === '1' ? window.frameElement : null;
-  if (params.get('playback') === '1' && !playbackFrame?.hasAttribute('data-officesdk-playback')) return;
+  const loadingScreen = document.querySelector?.('#office-editor-loading');
+  const setLoading = visible => { if (loadingScreen) loadingScreen.hidden = !visible; };
+  if (params.get('playback') === '1' && !playbackFrame?.hasAttribute('data-officesdk-playback')) { setLoading(false); return; }
   const viewId = params.get('view');
   const revision = Number(params.get('revision') ?? 0);
   const locale = pageLocale(params, document);
   if(document.documentElement) document.documentElement.lang=locale;
-  if (!viewId) throw new Error('The page needs a view');
+  if (!viewId) { setLoading(false); throw new Error('The page needs a view'); }
+  loadingScreen?.setAttribute('aria-label', locale === 'en' ? 'Loading document…' : '正在加载文档…');
+  setLoading(true);
   const base = new URL(`../../v/${encodeURIComponent(viewId)}/`, window.location.href);
   const staticRoot = new URL('../', window.location.href);
   const lifetime = new AbortController();
@@ -166,7 +170,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     const sheetLanguage = locale === 'en' ? 'en-US' : 'zh-CN';
     const sheetCatalog = meta.suite === 'sheet' && catalog.sharedLocales?.[sheetLanguage];
     const sheetDictionary = 'sdk-sheet/locales/lizard-service-excel-sdk/' + sheetLanguage + '.js';
-    if (locale === 'en' && window.MutationObserver) officeRibbonTerms(document, 'en-US');
+    if (window.MutationObserver) officeRibbonTerms(document, sheetLanguage);
     const root = document.getElementById('editor-root');
     const preparingPresentation = meta.preparingPresentation === true && meta.suite === 'presentation' && meta.mode === 'view';
     // Mount the same native slide sorter used during generation, while the host
@@ -179,7 +183,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     }
     const generationMode = params.get('generation');
     const initiallyBlank = ['project','meeting','proposal','template','letter'].includes(generationMode) && meta.suite === 'document' && meta.mode === 'edit';
-    const initiallyBlankDeck = generationMode === 'ppt-template' && meta.suite === 'presentation' && meta.mode === 'edit';
+    const initiallyBlankDeck = ['ppt-template','ppt-resume'].includes(generationMode) && meta.suite === 'presentation' && meta.mode === 'edit';
     if (initiallyBlank || initiallyBlankDeck) root.style.visibility = 'hidden';
     // The editor only reads resources under `assets.baseUrl`, so each reference becomes one path segment there.
     // The editor's asset proxy resolves every URL the SDK requests, including one it already resolved and
@@ -188,7 +192,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     const mediaBase = new URL('media/', base);
     const mediaUrl = reference => {
       if (typeof reference === 'string' && reference.startsWith(mediaBase.href)) return reference;
-      const kitReference = meta.suite === 'sheet' ? sheetMediaReference(reference) ?? reference : writerImages?.resolve(reference) ?? reference;
+      const kitReference = meta.suite === 'sheet' ? sheetMediaReference(reference) ?? reference : reference;
       return new URL(encodeURIComponent(kitReference), mediaBase).href;
     };
 
@@ -217,7 +221,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
 
     let initialZoom;
     let editor, agent, selection, chrome, rebuilding = null, dirtyNotified = false, printing = false, historyOff, lastHistory;
-    let removeOutline;
+    let writerOutline, hostFocus = false;
     // Until someone acts on the document — the user's input in the page, or an AI or toolbar operation — a change is
     // the editor's own load-time housekeeping (the Sheet SDK clears its calc-csr data after the first render). Kit
     // takes it to stay in step with the editor, but it is no edit: nothing turns unsaved and nothing is written back.
@@ -255,7 +259,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       onRebuild: error => { void rebuild(error); },
     });
 
-    async function createEditor(container, mode, editableFile) {
+    async function createEditor(container, mode, editableFile, store = attachmentStore) {
       const content = await call(fetchImpl, new URL('content', base));
       const nextChangeSetRevision = Number(content.headers.get('x-next-change-set-revision'));
       const text = await content.text();
@@ -270,7 +274,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         resources: { baseUrl: resourcesBase, catalog, ...(runtimeScripts && { runtimeScripts }),
           ...(sheetCatalog && sheetLanguage !== 'zh-CN' && { sharedLocaleScripts: [sheetCatalog.path, sheetDictionary] }), signal: lifetime.signal },
         assets: { baseUrl: mediaBase.href, resolveReadUrl: mediaUrl },
-        ...(editableFile && { attachment: { store: attachmentStore } }),
+        ...(editableFile && { attachment: { store } }),
       });
     }
 
@@ -294,6 +298,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       root.inert = false;
       root.style.visibility = '';
       window.focus();
+      setLoading(false);
       playbackFrame.dispatchEvent(new Event('officesdk-playback-ready'));
       return;
     }
@@ -348,7 +353,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         if (queue.stopped || rebuilding || writerImages !== images) throw new PageError('stage-failed', 'The picture did not reach the document service.');
       }) : undefined;
       writerImages = images;
-      const created = await createEditor(root, displayMode, meta.mode === 'edit');
+      const created = await createEditor(root, displayMode, meta.mode === 'edit', images?.attachmentStore);
       // Whether a change is the user's is decided when the editor makes it, not when the Host accepts it.
       created.on('change', change => {
         if (preparingPresentation) return;
@@ -373,7 +378,10 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         if (meta.suite === 'presentation') await chrome.ready;
       }
       if (meta.suite === 'document') {
-        if (window.MutationObserver) removeOutline = installWriterOutline({root, window, document, locale, signal: lifetime.signal});
+        if (window.MutationObserver) {
+          writerOutline = installWriterOutline({root, window, document, locale, signal: lifetime.signal});
+          writerOutline.focusMode(hostFocus);
+        }
         // Limit the font correction to our meeting template; it survives opening an already saved file.
         try {
           await editor.api.writer.Word.run(async ctx => {
@@ -404,6 +412,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     /** The Host refused a change or Kit restarted: reload from the Host and mount a new editor. */
     function rebuild(cause) {
       rebuilding ??= (async () => {
+        setLoading(true);
         try {
           // Recover the same live Writer view at the user's reading position.
           const scroll = meta.suite === 'document' && root.querySelector('.writer-document-preview__scroll');
@@ -413,8 +422,8 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
           selection = undefined;
           chrome?.dispose();
           chrome = undefined;
-          removeOutline?.();
-          removeOutline = undefined;
+          writerOutline?.dispose();
+          writerOutline = undefined;
           agent?.dispose?.();
           agent = undefined;
           historyOff?.();
@@ -431,7 +440,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         } catch (error) {
           // The view itself is gone (Kit restarted): the parent reopens the document.
           channel.notify('failed', { message: error?.message ?? 'The editor could not recover.', rebuild: true });
-        } finally { rebuilding = null; }
+        } finally { setLoading(false); rebuilding = null; }
       })();
       return rebuilding;
     }
@@ -516,6 +525,8 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         }
         if (args?.retryReviews) await reviews?.flush();
         if (typeof args?.focusMode === 'boolean') {
+          hostFocus = args.focusMode;
+          writerOutline?.focusMode(hostFocus);
           if (meta.suite === 'presentation') await commit(undefined, () => chrome?.focusMode(args.focusMode));
           else chrome?.focusMode(args.focusMode);
         }
@@ -605,16 +616,18 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       const plan = JSON.parse(params.get('slidePlan') || 'null');
       if (plan && !(await agent.inspect()).slides.length) {
         await agent.apply({prepareSlideCount: plan.slideCount, slideLayouts: plan.slideLayouts}, lifetime.signal);
-      } else {
+      } else if (generationMode !== 'ppt-resume') {
         await agent.beginExistingTemplate(JSON.parse(params.get('slideProgress') || '{}'));
       }
       root.style.visibility = '';
     }
+    setLoading(false);
     channel.notify('ready', { mode: meta.mode, ...(meta.diskChanged && { diskChanged: true }) });
     // Unloading tears the editor down with the page; destroying it during pagehide only trips the SDK's own disposal.
     window.addEventListener('pagehide', () => lifetime.abort(), { once: true });
     return { get editor() { return editor; }, queue, rebuild, channel, get dirty() { return dirtyNotified; } };
   } catch (error) {
+    setLoading(false);
     // The nested player borrows the reader's view. Only its owner may abandon that view.
     if (playbackFrame) {
       playbackFrame.dispatchEvent(new CustomEvent('officesdk-playback-error', { detail: error?.message || 'Slide show unavailable' }));

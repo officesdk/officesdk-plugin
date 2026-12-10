@@ -1,7 +1,18 @@
 {
   "v": 1,
-  "latestReleased": "1.0.6",
+  "latestReleased": "1.0.7",
   "entries": [
+    {
+      "version": "1.0.7",
+      "highlights": [
+        "升级 Word、Excel 和 PowerPoint 编辑引擎至 OfficeSDK Core 0.3.0-rc.33。",
+        "优化其他已知问题。"
+      ],
+      "highlightsEn": [
+        "Updated the Word, Excel, and PowerPoint editing engines to OfficeSDK Core 0.3.0-rc.33.",
+        "Fixed other known issues."
+      ]
+    },
     {
       "version": "1.0.6",
       "highlights": [

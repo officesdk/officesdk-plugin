@@ -1,5 +1,5 @@
 name: officesdk
-version: 1.0.6
+version: 1.0.7
 description: "Edit Word, Excel and PowerPoint beside your Hermes conversation."
 kind: standalone
 requires_hermes: ">=0.22.0"

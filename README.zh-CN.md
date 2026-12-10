@@ -37,14 +37,14 @@ OfficeSDK 是一款 AI Agent 插件。打开工作区里的一份文件，你可
 
 ## 🚀 快速开始
 
-在 macOS 或 Windows 上安装 **OfficeSDK 1.0.6**，需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
+在 macOS 或 Windows 上安装 **OfficeSDK 1.0.7**，需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
 
 <details>
 <summary>复制给 AI Agent，让它安装插件并打开第一份文件</summary>
 
 ```text
-请按 https://github.com/officesdk/officesdk-plugin 的说明，为当前客户端安装并启用 OfficeSDK 1.0.6。
-请运行 npx --yes @officesdk/officesdk-plugin@1.0.6。如果平台限制安装，请告诉我当前进度、下一步点哪里或复制哪条命令。等我操作后再验证，不能仅凭下载或登记就说安装成功。
+请按 https://github.com/officesdk/officesdk-plugin 的说明，为当前客户端安装并启用 OfficeSDK 1.0.7。
+请运行 npx --yes @officesdk/officesdk-plugin@1.0.7。如果平台限制安装，请告诉我当前进度、下一步点哪里或复制哪条命令。等我操作后再验证，不能仅凭下载或登记就说安装成功。
 用 OfficeSDK 打开我指定的文件。如果我没有指定文件，请把下面的示例下载到当前工作区并打开。
 https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixtures/sample.pptx
 如果需要我导入插件或点击文件卡片，请告诉我点哪里。打开后，告诉我文件名和编辑器里显示的内容；如果你看不到编辑器，请让我确认画面。
@@ -57,7 +57,7 @@ https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixture
 把下面的命令发给正在使用的 AI Agent，请它在当前客户端运行。
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.6
+npx --yes @officesdk/officesdk-plugin@1.0.7
 ```
 
 <a id="desktop-install"></a>
@@ -68,7 +68,7 @@ npx --yes @officesdk/officesdk-plugin@1.0.6
 安装器通常能识别当前客户端。如果它提示选择客户端，用表中括号里的标识指定目标。下面以在系统终端安装 WorkBuddy 插件为例。
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.6 --host workbuddy
+npx --yes @officesdk/officesdk-plugin@1.0.7 --host workbuddy
 ```
 
 如果 WorkBuddy 提示当前对话禁止安装，请打开系统终端（Windows 用 PowerShell，Mac 用「终端」），复制安装器单独列出的整行命令。看到「已完成插件登记」后，保存工作并完全退出再重开 WorkBuddy。组织策略禁止安装时，请联系管理员。

@@ -17,68 +17,66 @@ async function layoutImage(file, originalBase64) {
   }
 }
 
-/**
- * Writer's JS API allocates a per-document image URI for the live drawing. Kit allocates a
- * different URI when it accepts the bytes. Keep their association for this mount, including
- * subsequent edits and undo/redo. Only imageSrc fields cross this boundary in translated form.
- */
+function decodedBytes(base64) {
+  return typeof Uint8Array.fromBase64 === 'function'
+    ? Uint8Array.fromBase64(base64) : Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+}
+
+// rc.33 registers JS API pictures through the same attachment store as toolbar inserts.
+// When the Word request needs a smaller layout image, keep the original bytes in the DOCX.
 export function createWriterImages(store, delivered) {
-  const aliases = new Map();
-  let insertion;
-  const resolve = uri => aliases.get(uri) ?? uri;
-  function newPicture(block) {
-    const uri = block?.type === 'image' && block.attrs?.imageSrc;
-    // The pinned Writer JS API allocates image.png, image-2.png, … . Toolbar and
-    // clipboard inserts use different names and keep their own attachment path.
-    if (typeof uri === 'string' && /^modoc-asset:\/image\/image(?:-\d+)?\.png$/.test(uri) && !aliases.has(uri)) return uri;
-    if (Array.isArray(block?.data)) {
-      for (const child of block.data) {
-        const found = newPicture(child);
-        if (found) return found;
-      }
-    }
+  const originals = new Map();
+  function withOriginals(json) {
+    if (!originals.size || !json.includes('"imageSrc"')) return json;
+    return JSON.stringify(JSON.parse(json), (key, value) => key === 'imageSrc' ? originals.get(value) ?? value : value);
   }
-  const translate = (json, capture = false) => {
-    if ((!insertion && !aliases.size) || !json.includes('"imageSrc"')) return json;
-    const model = JSON.parse(json);
-    if (capture && insertion && !insertion.used) {
-      for (const op of model.ops ?? []) {
-        if (op.type !== 'insert_block') continue;
-        const uri = newPicture(op.block);
-        if (uri) {
-          aliases.set(uri, insertion.ref);
-          insertion.used = true;
-          break;
-        }
-      }
-    }
-    return JSON.stringify(model, (key, value) => key === 'imageSrc' ? resolve(value) : value);
-  };
+  let inserting = false;
+  let scaled;
   return {
-    resolve,
-    snapshot: json => translate(json),
-    change: change => change.format === 'mow-v1' ? { ...change, body: translate(change.body, true) } : change,
+    snapshot: withOriginals,
+    change: change => change.format === 'mow-v1' ? {...change, body: withOriginals(change.body)} : change,
+    attachmentStore: {
+      cancel: ref => store.cancel(ref),
+      async store(request) {
+        const pending = scaled;
+        if (pending && request.bucket === 'images' && request.file.size === pending.preview.length) {
+          const bytes = new Uint8Array(await request.file.arrayBuffer());
+          if (bytes.every((byte, index) => byte === pending.preview[index])) {
+            pending.signal?.throwIfAborted();
+            // Writer reads its registered preview back and checks the bytes. Keep that
+            // reference valid for rendering and translate only the persisted model.
+            const preview = await store.store(request);
+            pending.previewRef = preview.resourceRef;
+            const original = await store.store({ ...request, file: pending.original, mime: pending.original.type, name: pending.name });
+            pending.originalRef = original.resourceRef;
+            originals.set(preview.resourceRef, original.resourceRef);
+            return preview;
+          }
+        }
+        return store.store(request);
+      },
+    },
     async insert(step, signal, write) {
-      if (insertion) throw new Error('Another picture is being inserted.');
-      const ext = step.imageType === 'image/jpeg' ? 'jpeg' : 'png';
-      const bytes = typeof Uint8Array.fromBase64 === 'function' ? Uint8Array.fromBase64(step.imageBase64) : Uint8Array.from(atob(step.imageBase64), c => c.charCodeAt(0));
-      const file = new Blob([bytes], { type: step.imageType });
-      const display = await layoutImage(file, step.imageBase64);
-      signal?.throwIfAborted();
-      const { resourceRef } = await store.store({ bucket: 'images', name: 'picture.' + ext, mime: step.imageType, file, signal });
-      const pending = { ref: resourceRef, used: false };
+      if (inserting) throw new Error('Another picture is being inserted.');
+      inserting = true;
       try {
+        const original = new Blob([decodedBytes(step.imageBase64)], {type: step.imageType});
+        const display = await layoutImage(original, step.imageBase64);
         signal?.throwIfAborted();
-        insertion = pending;
+        if (display !== step.imageBase64) {
+          const name = step.imageType === 'image/jpeg' ? 'picture.jpeg' : 'picture.png';
+          scaled = {original, name, signal, preview: decodedBytes(display)};
+        }
         await write(display);
-        if (!pending.used) throw new Error('Writer did not attach the registered picture to the document.');
         await delivered();
-      } catch (error) {
-        // Cancellation releases the save hold only. A change already accepted keeps its media.
-        await store.cancel(resourceRef);
-        throw error;
       } finally {
-        insertion = undefined;
+        const held = [scaled?.previewRef, scaled?.originalRef].filter(Boolean);
+        try {
+          await Promise.all(held.map(ref => store.cancel(ref)));
+        } finally {
+          scaled = undefined;
+          inserting = false;
+        }
       }
     },
   };

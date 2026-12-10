@@ -8,7 +8,7 @@ Create, edit, and save Word documents, Excel workbooks, and PowerPoint presentat
 
 Use Hermes Agent 0.22.0 or later on an Apple silicon Mac with Node.js 22.19 or later on the Hermes process PATH. Enable OfficeSDK in Hermes and enable its Desktop UI in Settings → Plugins. In a new conversation, ask “Write a one-page meeting summary and save it as Review-notes.docx.” Open the resulting file card, change a paragraph, and save it to the original file.
 
-The first time you open the panel or use an editing tool, OfficeSDK downloads OfficeSDK Core runtime and editor resources version 0.3.0-rc.1 from the official officesdk/officesdk-core GitHub release and the @officesdk/officesdk-core-editor npm package. The package includes the expected hashes in kit-manifest.json. An initial internet connection is required.
+The first time you open the panel or use an editing tool, OfficeSDK downloads OfficeSDK Core runtime and editor resources at the version pinned in kit-manifest.json from the official OfficeSDK GitHub release and the @officesdk/officesdk-core-editor npm package. The package includes the expected hashes in kit-manifest.json. An initial internet connection is required.
 
 ## Files, processes, and permissions
 

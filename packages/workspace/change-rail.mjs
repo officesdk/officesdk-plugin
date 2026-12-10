@@ -1,7 +1,7 @@
 import {groupChangeCards,positionChangeCards,bindCardSwipe,slideCardStrip,stripOffset} from './change-rail-layout.mjs';
 import {officeIcon} from '../core/src/browser/office-brand.mjs';
 
-export function createChangeRail(React, FocusDecision) {
+export function createChangeRail(React) {
   const { createElement: h, useEffect, useRef, useState, useSyncExternalStore } = React;
   const rails = new Map();
   function railFor({sessionId,path}) {
@@ -150,7 +150,6 @@ export function createChangeRail(React, FocusDecision) {
     function icon(path,size=16) {
       return h('svg',{width:size,height:size,viewBox:'0 0 16 16',fill:'none',stroke:'currentColor',strokeWidth:1.5,'aria-hidden':true},h('path',{d:path,strokeLinecap:'round',strokeLinejoin:'round'}));
     }
-    const dockDecisions=Boolean(FocusDecision && controller.state?.focusMode && controller.state?.ready && controller.state.mode==='edit');
     function content(r,preview=false) {
       const open=expanded===r.id, asking=!preview && confirm===r.id, text=draft?.id===r.id?draft.text:'';
       const date=Number.isFinite(r.appliedAt)?new Date(r.appliedAt):null;
@@ -172,7 +171,7 @@ export function createChangeRail(React, FocusDecision) {
           h('button',{type:'button',className:'office-change-remove',disabled:working,'aria-expanded':asking,title:removeLabel,'aria-label':removeLabel,onClick:()=>{setConfirm(r.id);setError('');}},icon('m4 4 8 8m0-8-8 8',14)),
           h('button',{type:'button',className:'office-change-check',disabled:working || r.accepted,'aria-pressed':!!r.accepted,
             title:r.accepted?applied:acceptLabel,'aria-label':r.accepted?applied:acceptLabel,onClick:()=>run(r.id,'accept')},icon('m3 8 3.2 3.2L13 4.5'))),
-        asking ? (dockDecisions ? h(FocusDecision,{controller},undo) : undo) :
+        asking ? undo :
         h('form',{className:'office-card-prompt office-prompt',onSubmit:e=>{e.preventDefault();void run(r.id,'followup');}},
           h('textarea',{rows:1,wrap:'off',maxLength:500,value:text,readOnly:working,placeholder:label,'aria-label':label,
             onFocus:()=>setDraft(old=>old?.id===r.id?old:undefined),onChange:e=>setDraft({id:r.id,text:e.target.value}),

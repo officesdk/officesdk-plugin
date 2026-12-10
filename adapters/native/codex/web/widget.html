@@ -8,7 +8,7 @@
       /* app-theme */
       html[data-office-surface="delivery"],
       html[data-office-surface="delivery"] body { height:auto; background:transparent; }
-      html[data-office-surface="delivery"] :is(#office-chrome,#editor-root),
+      html[data-office-surface="delivery"] :is(#office-chrome,#office-editor-pane),
       html[data-office-surface="delivery"] #office-notice[hidden],
       #office-chrome[hidden] { display:none!important; }
       html,
@@ -26,6 +26,7 @@
         flex: none;
         z-index: 5;
       }
+      #office-editor-pane { display:flex; flex-direction:column; flex:1; min-height:0; position:relative; }
       #editor-root {
         position: relative;
         min-height: 0;
@@ -186,7 +187,10 @@
       </template>
     </div>
     <p id="office-notice" role="status" hidden>正在打开 OfficeSDK…</p>
-    <div id="editor-root"></div>
+    <div id="office-editor-pane">
+      <div id="editor-root"></div>
+      <div id="office-editor-loading" class="office-editor-loading" role="status" aria-label="正在加载文档…" hidden></div>
+    </div>
     <!-- app-script -->
   </body>
 </html>

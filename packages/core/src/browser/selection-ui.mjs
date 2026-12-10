@@ -1,4 +1,4 @@
-import { recordChange, restoreChangeHistory, sameChangeAnchor } from './change-history.mjs';
+import { recordChange, restoreChangeHistory, sameChangeAnchor, selectionsOverlap } from './change-history.mjs';
 import {createChangeLinks} from './change-links.mjs';
 import { PROMPT_CSS } from './prompt-style.mjs';
 
@@ -413,7 +413,9 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
       if (!editable() || !instruction?.trim()) return {handled:false};
       const ref = await agent.chatSelection?.(instruction,selection);
       if (!ref || ref.unsupported || (ref.original?.length ?? 0)>2000 || (ref.kind==='docx' && ref.anchor.paragraphs[1]-ref.anchor.paragraphs[0]>=20)) return {handled:false};
-      if ([...working.values()].some(job=>sameRange(job.ref,ref))) throw new Error(ui.texts.reasons.busy);
+      // A second model must not write from a snapshot that an earlier edit is replacing.
+      if ([...working.values()].some(job=>selectionsOverlap(job.ref,ref)) || state.pending.some(item=>selectionsOverlap(item,ref)) ||
+          [...submissions.values()].some(item=>selectionsOverlap(item.ref,ref))) return {handled:false};
       const reply=await new Promise(resolve=>dispatch(instruction,{...ref,number:state.next++},resolve));
       if (!reply.ok) throw new Error(ui.texts.reasons[reply.reason] || ui.texts.reasons.failed);
       return {handled:true};

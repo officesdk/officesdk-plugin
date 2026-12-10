@@ -66,6 +66,7 @@ try {
     const dest = path.join(scratch,host);
     await fs.cp(input,dest,{recursive:true});
     const hermes = host==='hermes';
+    await fs.copyFile(path.join(layer,'kit-manifest.json'),path.join(dest,'kit-manifest.json'));
     if (!hermes) await fs.cp(path.join(layer,'skills/shimo-pptx'),path.join(dest,'styles/shimo-pptx'),{recursive:true});
     const resources = path.join(dest,hermes?'resources':'miniapp/client/resources');
     const server = path.join(dest,hermes?'runtime':'miniapp/node');
@@ -97,7 +98,7 @@ try {
       for(const part of ['host','tools']) await build({absWorkingDir:repo,preserveSymlinks:true,entryPoints:[path.join(adapter,part,'index.mjs')],outfile:path.join(dest,'lib',part,'index.mjs'),alias,bundle:true,platform:'node',format:'esm',target:'node22',minifyWhitespace:true,minifySyntax:true,keepNames:true,legalComments:'inline'});
       await prepend(path.join(dest,'runtime/panel.js'),await browser(path.join(adapter,'client/plugin.mjs'),'OfficeNativeDSH'));
       await prepend(path.join(dest,'desktop/plugin.js'),await browser(path.join(input,'desktop/card.mjs'),'OfficeHermesCard'));
-      for(const name of ['kit-manifest.json','download-sources.json','whats-new.json','capabilities.json']) await fs.copyFile(path.join(layer,name),path.join(dest,name));
+      for(const name of ['download-sources.json','whats-new.json','capabilities.json']) await fs.copyFile(path.join(layer,name),path.join(dest,name));
     } else {
       await fs.writeFile(path.join(dest,'miniapp/client/app.js'),await browser(path.join(input,'miniapp/client/app.js')));
     }

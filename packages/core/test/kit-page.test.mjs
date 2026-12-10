@@ -23,18 +23,19 @@ test('Sheet preserves native upload state, delegates real media reads, and resto
   assert.equal(window[key], sdk);
 });
 
-test('mount options per suite: sheet uses the host language with its own React and no revision; Writer and Sheet name the user', () => {
+test('mount options per suite: sheet uses the host language with the shared React scripts and no revision; Writer and Sheet name the user', () => {
   const common = { mode: 'edit', user, language: 'en-US', nextChangeSetRevision: 4 };
   // Sheet always turns its new/old UI switch off and passes no feedbackUrl (no feedback entry).
   const ui = { versionSwitch: { disabled: true } };
-  assert.deepEqual(suiteMountOptions({ suite: 'sheet', ...common }), { language: 'en-US', user, ui });
+  const runtimeScripts = ['shared/react.js', 'shared/react-dom.js', 'shared/react-aliases.js'];
+  assert.deepEqual(suiteMountOptions({ suite: 'sheet', ...common }), { language: 'en-US', user, ui, runtimeScripts });
   const document = suiteMountOptions({ suite: 'document', ...common });
   assert.deepEqual([document.language, document.nextChangeSetRevision, document.user, document.runtimeScripts.length], ['en-US', 4, user, 3]);
   const presentation = suiteMountOptions({ suite: 'presentation', ...common });
   assert.deepEqual([presentation.nextChangeSetRevision, presentation.user], [4, undefined]);
   for (const suite of ['document', 'presentation']) for (const mode of ['edit', 'view']) assert.equal('ui' in suiteMountOptions({ suite, ...common, mode }), false, `${suite} ${mode}: office-kit refuses ui outside Sheet`);
   assert.equal(suiteMountOptions({ suite: 'document', ...common, mode: 'view' }).nextChangeSetRevision, undefined, 'read only: no change log to continue');
-  assert.deepEqual(suiteMountOptions({ suite: 'sheet', ...common, mode: 'view' }), { language: 'en-US', ui }, 'read-only Sheet refuses edit options such as user, but still turns the UI switch off');
+  assert.deepEqual(suiteMountOptions({ suite: 'sheet', ...common, mode: 'view' }), { language: 'en-US', ui, runtimeScripts }, 'read-only Sheet refuses edit options such as user, but still turns the UI switch off');
   assert.deepEqual(suiteMountOptions({ suite: 'document', ...common, mode: 'view' }).user, user);
 });
 

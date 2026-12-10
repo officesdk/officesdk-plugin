@@ -1,6 +1,6 @@
 import { presentationSelectionMethods } from './presentation-selection.mjs';
 import { unionRects } from './selection-edit.mjs';
-import { deckProgress, plannedLayout, showViewTab, switchDeckView } from './presentation-generation.mjs';
+import { deckProgress, plannedLayout, showRibbonTab, switchDeckView } from './presentation-generation.mjs';
 import { PPTX_LIMITS, validatePptxOps } from '../agent/pptx.mjs';
 import { LABELS, NORMAL, SORTER, createOverlay, inspectDeck, rollback, runSteps, screenRect } from './presentation-agent.mjs';
 
@@ -26,12 +26,32 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
   const undoStack = [];
   let applying = false;
   let progress;
-  async function leaveSorter(first) {
+  function clearProgress() {
     progress?.dispose();
     progress = undefined;
+  }
+  async function cancelGeneration() {
+    clearProgress();
     overlay.busy(false);
     await switchDeckView(api(), document, NORMAL);
-    if (first) await api().PowerPoint.run(async ctx => { ctx.presentation.setSelectedSlides([first]); await ctx.sync(); });
+  }
+  async function finishGeneration() {
+    if (!progress) return;
+    // The native fallback dispatches ribbon clicks, which the edit guard otherwise intercepts.
+    overlay.busy(false);
+    const jsApi = api();
+    await switchDeckView(jsApi, document, NORMAL);
+    await jsApi.PowerPoint.run(async ctx => {
+      const slides = ctx.presentation.slides;
+      slides.load('items/id');
+      await ctx.sync();
+      if (slides.items.length) {
+        ctx.presentation.setSelectedSlides([slides.items[0].id]);
+        await ctx.sync();
+      }
+    });
+    showRibbonTab(document, 'Home');
+    clearProgress();
   }
   async function preparePages(count, roles, signal) {
     if (!Number.isInteger(count) || count < 1 || count > PPTX_LIMITS.maxPlannedSlides) throw agentError('invalid-edit', 'Invalid slide count.');
@@ -81,14 +101,14 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
       const pause = wait ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
       await Promise.race([progress.firstThumbnail, pause(1800)]);
       overlay.busy(false);
-      showViewTab(document);
+      showRibbonTab(document, 'View');
       if (animate()) await pause(320);
       signal?.throwIfAborted();
       progress.phase(slides, 'waiting');
       return {slideIds:slides};
     } catch (error) {
       rollBack(baseline);
-      await leaveSorter().catch(() => {});
+      await cancelGeneration().catch(() => {});
       throw error;
     }
   }
@@ -108,7 +128,7 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
       progress.phase(done, 'done');
     }
     await Promise.race([progress.firstThumbnail, pause(1800)]);
-    showViewTab(document);
+    showRibbonTab(document, 'View');
     if (animate() && !resuming) await pause(320);
     progress.track(ids.find(id => partial.includes(id)) ?? ids.find(id => !done.includes(id)) ?? ids[0]);
     if (!resuming) progress.phase(ids, 'waiting');
@@ -123,7 +143,7 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
     beginExistingTemplate,
     /** True while an AI edit or undo is writing: its changes are not the user's. */
     get applying() { return applying; },
-    async endGeneration() { if (progress) await leaveSorter(); },
+    endGeneration: finishGeneration,
     /** The user edited by hand: AI undo would also take that back, so it ends here. */
     handOff() { undoStack.length = 0; },
     get undoable() { return undoStack.at(-1)?.editId ?? null; },
@@ -167,7 +187,7 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
         } catch (error) {
           // The editor's own history takes the deck back; those undo steps reach Kit as changes too.
           if (plan) for (const [id, phase] of previous) plan.phase([id],phase);
-          if (plan && signal?.aborted) await leaveSorter().catch(() => {});
+          if (plan && signal?.aborted) await cancelGeneration().catch(() => {});
           if (!rollBack(baseline)) throw agentError('editor-failed', 'The edit failed and the editor could not return to the state before it; reload the document.');
           throw signal?.aborted ? agentError('cancelled', 'The edit was cancelled; nothing was changed.') : error;
         }
@@ -180,7 +200,7 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
           focus = undefined;
           plan.phase(targets, 'partial');
           plan.phase(finished, 'done');
-          if ([...plan.pages.values()].every(page => page.phase === 'done')) await leaveSorter(after.slides[0]?.id);
+          if ([...plan.pages.values()].every(page => page.phase === 'done')) await finishGeneration();
         } else if (report.together) {
           const position = id => after.slides.findIndex(slide => slide.id === id);
           focus = touched.some(id => after.selectedSlideIds?.includes(id)) ? undefined : [...touched].sort((left, right) => position(left) - position(right))[0];

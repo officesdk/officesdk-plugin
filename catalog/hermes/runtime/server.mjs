@@ -77,7 +77,7 @@ const ctx={
 const office=new Office(ctx,{},{
   localFileActions:true,dataRoot:data,writer,kitRoot:settings.kit,
   kitStaticRoots:{page:path.join(pkg,'resources/kit-page'),editor:path.join(pkg,'resources/editor'),fonts:path.join(pkg,'resources/host-fonts'),resources:settings.editor},
-  styleRoot:path.join(pkg,'skills/shimo-pptx/styles'),docTemplateRoot:path.join(pkg,'skills/shimo-docx/templates'),updater:{current:'1.0.6',status:async()=>({current:'1.0.6',latest:'1.0.6',available:false}),dispose(){}}
+  styleRoot:path.join(pkg,'skills/shimo-pptx/styles'),docTemplateRoot:path.join(pkg,'skills/shimo-docx/templates'),updater:{current:'1.0.7',status:async()=>({current:'1.0.7',latest:'1.0.7',available:false}),dispose(){}}
 });
 apply({shimoPreview:office,get:key => key==='userQuestions' ? {async ask({agent}) {
     const choices=agent.hermesChoices;
@@ -189,7 +189,7 @@ const server=http.createServer(async(req,res)=>{
     if(u.pathname.startsWith('/control/')){
       if(req.method!=='POST'||req.headers.authorization!=='Bearer '+auth||req.headers.origin)throw fail('Local backend authentication required');
       const b=await body(req);
-      if(u.pathname==='/control/health')return answer(res,{ok:true,package:pkg,version:'1.0.6',catalogUpdatesOnly:true});
+      if(u.pathname==='/control/health')return answer(res,{ok:true,package:pkg,version:'1.0.7',catalogUpdatesOnly:true});
       if(u.pathname==='/control/stop'){answer(res,{ok:true});void stop();return;}
       if(u.pathname==='/control/bind')return answer(res,await bind(b));
       if(u.pathname==='/control/tool')return answer(res,await tool(b.session,b.name,b.args??{},AbortSignal.timeout(180000),b.humanChoices,b.cwd));
@@ -314,7 +314,7 @@ const server=http.createServer(async(req,res)=>{
         const {name,args={}}=await body(req);
         if(!Object.hasOwn(methods,name)||args.workspaceFileScopeId!==scope.sessionId)throw fail('Unknown method or conversation.');
         if(name==='skillsCheckUpdates' || name==='updatePlugin')throw fail('Use the Hermes plugin manager to update OfficeSDK.','unsupported-operation');
-        if(name==='updateStatus')return answer(res,{ok:true,value:{current:'1.0.6',latest:'1.0.6',canUpdate:false}});
+        if(name==='updateStatus')return answer(res,{ok:true,value:{current:'1.0.7',latest:'1.0.7',canUpdate:false}});
         const abort=new AbortController();res.on('close',()=>abort.abort());
         if(name==='agentNext')item.panelPollAt=Date.now();
         const value=await office[name](scope,...methods[name].map(k=>args[k]),abort.signal);

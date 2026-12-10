@@ -88,10 +88,10 @@ def card_thumbnail(body: dict):
 @router.post("/desktop-ready")
 def desktop_ready(body: dict):
     import json, time
-    if body.get("version") != "1.0.6":
+    if body.get("version") != "1.0.7":
         raise HTTPException(400, "Version mismatch")
     root = bridge.data_dir()
     root.mkdir(parents=True,exist_ok=True)
     marker = root/"desktop-loaded.json"
-    marker.write_text(json.dumps({"version":"1.0.6","observedAt":time.time()}))
+    marker.write_text(json.dumps({"version":"1.0.7","observedAt":time.time()}))
     return {"ok":True}
