@@ -2,6 +2,9 @@
 # dist-tag, docs/NPM.md "移动 dist-tag"). Run by hand only: Actions → npm-publish → Run workflow.
 #
 # publish-installer: verify the universal installer attached to the public release, then publish those exact bytes.
+# A version on npm with the same bytes counts as done. npm processes a publish for a few minutes before the version
+# shows, so a second run in that window gets E409 ("previously staged version"): it waits up to 7 minutes for the
+# version to show and passes only with the same bytes.
 # mode publish (the default): `version` (the version packages/dsh-adapter/package.json is set to), `tag` (that
 # version's stage) and `dry_run`. dry_run is on by default: the package is built, gated and published with --dry-run,
 # nothing is sent to npm. Run it that way first, then again with dry_run off to publish.
@@ -471,21 +474,47 @@ jobs:
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import {createHash} from 'node:crypto';
-          import {execFileSync} from 'node:child_process';
+          import {execFileSync, spawnSync} from 'node:child_process';
           const version=process.env.VERSION, file='officesdk-officesdk-plugin-'+version+'.tgz';
           const registry='https://registry.npmjs.org';
           const manifest = JSON.parse(execFileSync('tar', ['-xzOf', file, 'package/package.json'], {encoding: 'utf8'}));
           if (manifest.name !== '@officesdk/officesdk-plugin' || manifest.version !== version) {
             throw Error('Release installer package name or version mismatch');
           }
-          const published = await fetch(registry+'/@officesdk%2fofficesdk-plugin/'+encodeURIComponent(version));
-          if (published.ok) {
-            const expected = 'sha512-'+createHash('sha512').update(fs.readFileSync(file)).digest('base64');
-            if ((await published.json()).dist.integrity !== expected) throw Error('npm already has different bytes for this version');
-            console.log('Identical installer already published');
-          } else if (published.status === 404) {
+          const expected = 'sha512-'+createHash('sha512').update(fs.readFileSync(file)).digest('base64');
+          // The integrity npm shows for this version, or null while it has none (404).
+          const lookup = async () => {
+            const res = await fetch(registry+'/@officesdk%2fofficesdk-plugin/'+encodeURIComponent(version),
+              {headers: {'cache-control': 'no-cache'}, signal: AbortSignal.timeout(15000)});
+            if (res.status === 404) return null;
+            if (!res.ok) throw Error('Could not verify the npm version: '+res.status);
+            return (await res.json()).dist.integrity;
+          };
+          const same = (integrity, note) => {
+            if (integrity !== expected) throw Error('npm already has different bytes for this version');
+            console.log(note);
+          };
+          const published = await lookup();
+          if (published !== null) same(published, 'Identical installer already published');
+          else {
             const args = ['publish','./'+file,'--registry',registry,'--tag',process.env.TAG,'--ignore-scripts','--provenance','--access','public'];
             if (process.env.DRY_RUN === 'true') args.push('--dry-run');
-            execFileSync('npm', args, {stdio:'inherit'});
-          } else throw Error('Could not verify the npm version: '+published.status);
+            const run = spawnSync('npm', args, {stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8'});
+            process.stderr.write(run.stderr ?? '');
+            if (run.error) throw run.error;
+            if (run.status !== 0) {
+              // E409: npm already holds this version from an earlier run, staged and still being processed, so the
+              // lookup above saw 404. Wait (bounded) until npm shows it, then accept it only with the same bytes.
+              if (process.env.DRY_RUN === 'true' || !/\bE409\b/.test(run.stderr ?? '')) throw Error('npm publish failed with exit code '+run.status);
+              console.log('npm has already staged '+version+' from an earlier run; waiting until it is visible');
+              const deadline = Date.now() + 7*60*1000;
+              let staged = null;
+              while (staged === null && Date.now() < deadline) {
+                await new Promise(done => setTimeout(done, 15000));
+                staged = await lookup();
+              }
+              if (staged === null) throw Error(version+' is staged but not visible on npm yet: re-run this job later');
+              same(staged, 'Identical installer already published (staged by an earlier run)');
+            }
+          }
           JS
