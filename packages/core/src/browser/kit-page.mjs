@@ -27,6 +27,16 @@ const SUITE_NOUN = { presentation: 'presentation', document: 'document', sheet: 
 export const ACT_EVENTS = Object.freeze(['keydown', 'beforeinput', 'input', 'compositionstart', 'paste', 'cut', 'drop', 'pointerdown', 'mousedown', 'touchstart', 'contextmenu']);
 const RUNTIME_SCRIPTS = ['shared/react.js', 'shared/react-dom.js', 'shared/react-aliases.js'];
 
+// Only the trusted Shimo Office view metadata supplies hostEditor. A different
+// runtime alone does not imply a different editor, and missing versions stay strict.
+export function usesSharedCatalog(hostEditor, release) {
+  if (!hostEditor || typeof hostEditor !== 'object' || !release) return false;
+  const known = value => typeof value === 'string' && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(value);
+  const differs = (actual, pinned) => known(actual) && known(pinned) && actual !== pinned;
+  if ('version' in hostEditor) return differs(hostEditor.version, release.version);
+  return ['writer', 'presentation'].some(suite => differs(hostEditor[suite], release.editors?.[suite]?.version));
+}
+
 /** What each suite's editor needs beyond the common options (office-kit editor package contracts). */
 export function suiteMountOptions({ suite, mode, user, language, nextChangeSetRevision }) {
   const editing = mode === 'edit';
@@ -166,7 +176,10 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       document.head.append(fonts);
     }
     const resourcesBase = new URL('resources/', staticRoot).href;
-    const catalog = editorModule.parseResourceCatalog(await (await call(fetchImpl, new URL('catalog.json', resourcesBase))).json());
+    const rawCatalog = await (await call(fetchImpl, new URL('catalog.json', resourcesBase))).json();
+    const catalog = meta.hostEditor && usesSharedCatalog(meta.hostEditor, editorModule.getReleaseInfo?.())
+      ? editorModule.parseSharedResourceCatalog(rawCatalog)
+      : editorModule.parseResourceCatalog(rawCatalog);
     const sheetLanguage = locale === 'en' ? 'en-US' : 'zh-CN';
     const sheetCatalog = meta.suite === 'sheet' && catalog.sharedLocales?.[sheetLanguage];
     const sheetDictionary = 'sdk-sheet/locales/lizard-service-excel-sdk/' + sheetLanguage + '.js';

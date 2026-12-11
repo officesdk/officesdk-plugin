@@ -16,6 +16,10 @@
 
 插件借用宿主的 Kit 客户端及媒体通道。进程的启动、重启和关闭由宿主管理。每次建立新连接都从 ready 帧读取协议及 `kitVersion`。Kit 版本与插件锁定值相同时，按当前平台的文件清单检查宿主提供的可执行文件目录（`executablePath` 或绝对路径 `binary`）。已知版本不同时跳过这份清单。缺少可靠版本信息时仍校验。宿主可提供 `kitStaticRoots` 指向编辑器资源，否则插件使用自身锁定的编辑器资源。石墨 Office 未注入 Kit 时，打开文档会提示宿主提供进程。
 
+编辑器资源单独判定版本。石墨 Office 提供 `kitStaticRoots.resources` 时，插件默认使用包内页面、加载器和字体，宿主也可以逐项提供这些目录。宿主可通过 `environment.host.editorVersion` 指明资源包的 Core 版本。当前桌面资源的 `catalog.json` 没有版本字段，未显式提供版本时，插件读取资源目录下 `writer/package.json`、`ppt/package.json` 中的对应套件版本，和页面加载器 `getReleaseInfo().editors` 中的锁定版本比较。仅在确认版本不同后使用兼容分支。单独更换 Kit 进程不会放宽页面校验。
+
+兼容分支忽略未接入的套件，按宿主清单加载组件脚本和样式，只挂载宿主声明且当前 SDK 已实现的槽位。路径、文件引用、摘要、主题和语言等检查继续执行。普通 Agent、插件自带资源、同版或缺少可信版本信息时，保留原清单校验。兼容代码在通用包构建时应用于已校验的编辑器副本，不改宿主资源和上游原件。
+
 ## 1. 项目是什么
 
 OfficeSDK（npm 包 `@officesdk/officesdk-plugin-dsh`，DSH 插件列表里显示为 OfficeSDK）是 DeepSeek Harness（DSH）的插件。装上以后，DSH

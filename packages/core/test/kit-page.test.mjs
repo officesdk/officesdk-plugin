@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attachmentKind, createChangeQueue, fitWholeWriterPage, pageLocale, startKitPage, suiteMountOptions, ACT_EVENTS } from '../src/browser/kit-page.mjs';
+import { attachmentKind, createChangeQueue, fitWholeWriterPage, pageLocale, startKitPage, suiteMountOptions, usesSharedCatalog, ACT_EVENTS } from '../src/browser/kit-page.mjs';
 import { injectWorkerSource, installSheetMediaBridge, sheetMediaReference, startSheetEditor } from '../src/browser/kit-sheet-assets.mjs';
 import { frameCommand } from '../src/browser/frame.mjs';
 
@@ -345,4 +345,16 @@ test('STRATEGY-6984: the tab\'s lang reaches the editor language and the AI over
     assert.equal(created[0].language, editorLanguage, query || 'no lang');
     assert.deepEqual(agents, [locale], query || 'no lang');
   }
+});
+
+test('only a known different host editor release or suite version enables catalog compatibility', () => {
+  const pinned = { version: '0.3.0-rc.33', editors: { writer: { version: '0.1.3-rc.22' }, presentation: { version: '0.1.1-rc.15' } } };
+  for (const host of [undefined, {}, true, { version: 'unknown' }, { version: pinned.version }, { writer: '0.1.3-rc.22' },
+    { kitVersion: '0.3.0-rc.39' }, { version: pinned.version, writer: '0.1.3-rc.24' }]) {
+    assert.equal(usesSharedCatalog(host, pinned), false);
+  }
+  assert.equal(usesSharedCatalog({ writer: '0.1.3-rc.24' }, undefined), false);
+  assert.equal(usesSharedCatalog({ version: '0.3.0-rc.39' }, pinned), true);
+  assert.equal(usesSharedCatalog({ writer: '0.1.3-rc.24' }, pinned), true);
+  assert.equal(usesSharedCatalog({ presentation: '0.1.1-rc.17' }, pinned), true);
 });

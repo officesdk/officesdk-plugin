@@ -25,7 +25,7 @@ import { liveLayouts, readLayouts } from './style-layouts.mjs';
 import { createBlankOfficeFile, copyFeedbackEmail, revealOriginal } from '../../../workspace/native-file-actions.mjs';
 import { createWriter, isLocalFileSystem } from './writer.mjs';
 import { PluginUpdater, redactCredentials, updateWithKit } from './updater.mjs';
-import { SharedKit, isShimoOfficeHost } from './shared-kit.mjs';
+import { SharedKit, hostEditorVersions, isShimoOfficeHost } from './shared-kit.mjs';
 import { OfficeKitRuntime } from './fetch/runtime.mjs';
 import { SkillStore } from '../skills/store.mjs';
 import { SKILL_NAMES } from '../skills/index.mjs';
@@ -226,11 +226,16 @@ export default class ShimoPreview extends TypertRemoteService {
         writeAccess: (scope, realPath) => writer.accessFor(scope, realPath),
         warn: text => logger?.warn?.(text),
       });
+      const hostResources = shared && environment.kitStaticRoots?.resources;
+      const hostEditor = hostResources && hostEditorVersions(hostResources, environment.host?.editorVersion);
+      const staticRoots = hostResources
+        ? { ...staticRootsOf(packageRoot), ...environment.kitStaticRoots }
+        : environment.kitStaticRoots ?? staticRootsOf(packageRoot, this.officeKit);
       kitHandler = createKitHttpHandler({ documents: this.kitDocs, admit, allowedOrigin, prefix: '/shimo',
         zoom:(view,value)=>fileZoomPreference(dataRoot,view.realPath,value),
         reviews:new ReviewStore(join(dataRoot,'pending-reviews'),environment.atomic ?? {withFileLock,writeFileAtomic}),
-        staticRoots: environment.kitStaticRoots ?? staticRootsOf(packageRoot, this.officeKit),
-        meta: view => ({ v: 1, previousZoom:fileZoomPreference(dataRoot,view.realPath), id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), name: basename(view.path), diskChanged: view.diskChanged, user: editorUser(view.principal) }) });
+        staticRoots,
+        meta: view => ({ v: 1, ...(hostEditor && { hostEditor }), previousZoom:fileZoomPreference(dataRoot,view.realPath), id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), name: basename(view.path), diskChanged: view.diskChanged, user: editorUser(view.principal) }) });
       // Start the engine download soon after start-up, and drop other versions not used for 30 days.
       if (!shared) {
         this.officeKit?.prefetch();

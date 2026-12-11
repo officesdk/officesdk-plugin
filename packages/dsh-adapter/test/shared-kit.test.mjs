@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { SharedKit, isShimoOfficeHost } from '../src/host/shared-kit.mjs';
+import { SharedKit, hostEditorVersions, isShimoOfficeHost } from '../src/host/shared-kit.mjs';
 
 test('only the identified Shimo Office host takes the managed Kit route', async t => {
   const root = await mkdtemp(join(tmpdir(), 'office-identity-'));
@@ -61,4 +61,19 @@ test('the host retains the process; each new channel checks its own version and 
   await assert.rejects(plugin.ready(), /detached/);
   const absent = new SharedKit(undefined,{manifest,platform:'test'});
   await assert.rejects(absent.ready(), /尚未注入/);
+});
+
+test('Shimo Office uses the editor packages in the supplied root, independent of the Kit process', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'shared-editor-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  assert.equal(hostEditorVersions(undefined, '0.3.0-rc.39'), undefined);
+  assert.deepEqual(hostEditorVersions(root), {});
+  await mkdir(join(root, 'writer'));
+  await mkdir(join(root, 'ppt'));
+  await writeFile(join(root, 'writer/package.json'), JSON.stringify({ name: '@shimo/sdk-writer', version: '0.1.3-rc.24' }));
+  await writeFile(join(root, 'ppt/package.json'), JSON.stringify({ name: 'other', version: '1.0.0' }));
+  assert.deepEqual(hostEditorVersions(root), { writer: '0.1.3-rc.24' });
+  await writeFile(join(root, 'ppt/package.json'), JSON.stringify({ name: '@shimo/sdk-ppt', version: '0.1.1-rc.17' }));
+  assert.deepEqual(hostEditorVersions(root), { writer: '0.1.3-rc.24', presentation: '0.1.1-rc.17' });
+  assert.deepEqual(hostEditorVersions(root, '0.3.0-rc.33'), { version: '0.3.0-rc.33' });
 });

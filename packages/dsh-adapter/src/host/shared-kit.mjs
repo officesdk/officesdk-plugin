@@ -24,6 +24,21 @@ export function isShimoOfficeHost(hostId, entry = process.argv[1], executable = 
   } catch { return false; }
 }
 
+// The desktop's unpacked editor root has no release version in catalog.json.
+// Its suite packages identify the installed editor independently of the Kit PID.
+export function hostEditorVersions(root, version) {
+  if (!root) return undefined;
+  if (version !== undefined) return { version };
+  const versions = {};
+  for (const [suite, dir, name] of [['writer', 'writer', '@shimo/sdk-writer'], ['presentation', 'ppt', '@shimo/sdk-ppt']]) {
+    try {
+      const pkg = JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8'));
+      if (pkg.name === name) versions[suite] = pkg.version;
+    } catch { /* A stripped or unreadable package supplies no version evidence. */ }
+  }
+  return versions;
+}
+
 /** Borrow the host's live channel. Its Kit process, work root and update lifecycle belong to the host. */
 export class SharedKit extends EventEmitter {
   #checked = new WeakMap();

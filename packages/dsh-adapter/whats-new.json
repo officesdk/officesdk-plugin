@@ -1,7 +1,16 @@
 {
   "v": 1,
-  "latestReleased": "1.0.8",
+  "latestReleased": "1.0.9",
   "entries": [
+    {
+      "version": "1.0.9",
+      "highlights": [
+        "部分已知问题修复"
+      ],
+      "highlightsEn": [
+        "Fixed some known issues."
+      ]
+    },
     {
       "version": "1.0.8",
       "highlights": [

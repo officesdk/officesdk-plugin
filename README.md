@@ -37,14 +37,14 @@ OfficeSDK is a plugin for editing Office files in the AI client you already use.
 
 ## 🚀 Quick start
 
-To install **OfficeSDK 1.0.8** on macOS or Windows, you’ll need Node.js 22.19.0 or later. Have an Office file ready, or use the sample presentation below.
+To install **OfficeSDK 1.0.9** on macOS or Windows, you’ll need Node.js 22.19.0 or later. Have an Office file ready, or use the sample presentation below.
 
 <details>
 <summary>Copy a request for your assistant to install OfficeSDK and open your first file</summary>
 
 ```text
-Follow the instructions at https://github.com/officesdk/officesdk-plugin to install and enable OfficeSDK 1.0.8 in this client.
-Run npx --yes @officesdk/officesdk-plugin@1.0.8. If the client blocks installation, tell me what remains and give me the exact action or command. Wait for me to finish, then verify the editor opens.
+Follow the instructions at https://github.com/officesdk/officesdk-plugin to install and enable OfficeSDK 1.0.9 in this client.
+Run npx --yes @officesdk/officesdk-plugin@1.0.9. If the client blocks installation, tell me what remains and give me the exact action or command. Wait for me to finish, then verify the editor opens.
 Open the file I specify in OfficeSDK. If I haven’t specified a file, download the sample below to the current workspace and open it.
 https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixtures/sample.pptx
 If I need to import the plugin or click a file card, tell me where to click. Once the file opens, tell me its name and what you see in the editor. If you can’t see the editor, ask me to confirm what’s on screen.
@@ -57,7 +57,7 @@ If I need to import the plugin or click a file card, tell me where to click. Onc
 Paste this command into your assistant’s chat and ask it to run the installer for the current client.
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.8
+npx --yes @officesdk/officesdk-plugin@1.0.9
 ```
 
 <a id="desktop-install"></a>
@@ -68,7 +68,7 @@ npx --yes @officesdk/officesdk-plugin@1.0.8
 The installer usually detects the current client. If it asks you to choose one, use the identifier in parentheses below. This example installs OfficeSDK for WorkBuddy from a terminal.
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.8 --host workbuddy
+npx --yes @officesdk/officesdk-plugin@1.0.9 --host workbuddy
 ```
 
 If WorkBuddy blocks the install in chat, open PowerShell on Windows or Terminal on Mac and paste the full command from the installer. Once registration succeeds, save your work, quit WorkBuddy, and reopen it. Ask your administrator if your organization blocks installation.

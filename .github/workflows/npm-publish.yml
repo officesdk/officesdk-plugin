@@ -70,7 +70,7 @@ on:
         description: Version (publish — the version packages/dsh-adapter/package.json is set to; dist-tag — one on npm)
         type: string
         required: true
-        default: '1.0.8'
+        default: '1.0.9'
       tag:
         description: npm dist-tag (publish — the version's stage; dist-tag — the tag to point at the version, e.g. latest)
         type: choice

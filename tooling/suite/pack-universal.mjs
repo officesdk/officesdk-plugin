@@ -35,6 +35,7 @@ import { registryAddress, stampCapabilities } from '../../scripts/capabilities.m
 import { GITATTRIBUTES } from '../../scripts/platform-package.mjs';
 import { PLATFORM_DIRS, renameClient, renamePlugin, thirdPartyNotices, universalManifest, universalProblems } from '../../scripts/universal-package.mjs';
 import { sourcesFor } from '../../packages/dsh-adapter/src/host/fetch/download-sources.mjs';
+import { installSharedEditorCatalog } from '../../scripts/shared-editor-catalog.mjs';
 import { enableHostEditorLocales } from '../../scripts/editor-locale-build.mjs';
 import { obfuscateTree } from './obfuscate.mjs';
 import { replaceFile } from './link-tree.mjs';
@@ -95,7 +96,9 @@ const vendor = officeKitPaths(repo).vendor;
 await fs.rm(path.join(adapter, 'resources/editor'), { recursive: true, force: true });
 await fs.cp(vendor.editorBundle, path.join(adapter, 'resources/editor/bundle'), { recursive: true });
 // Apply the same Kit adapter used by the desktop development install to the packaged copy.
-await enableHostEditorLocales(path.join(adapter, 'resources/editor/bundle/offline-editor.js'));
+const editorBundle = path.join(adapter, 'resources/editor/bundle/offline-editor.js');
+await enableHostEditorLocales(editorBundle);
+await fs.writeFile(editorBundle, installSharedEditorCatalog(await fs.readFile(editorBundle, 'utf8')));
 await fs.rm(path.join(adapter, 'resources/host-fonts'), { recursive: true, force: true });
 await fs.cp(vendor.hostFonts, path.join(adapter, 'resources/host-fonts'), { recursive: true });
 await fs.writeFile(path.join(adapter, 'kit-manifest.json'), kitManifestText);
