@@ -14,8 +14,9 @@ const mb = bytes => (bytes / 1048576).toFixed(0);
 const packaged = item => Boolean(item?.bundledDir && Object.keys(item.files).every(name => existsSync(join(item.bundledDir, ...name.split('/')))));
 
 export class OfficeKitRuntime {
-  constructor({ manifest, dataRoot, packageRoot, host = {}, mirror, npm, profile, downloader, log = () => {}, runFile }) {
+  constructor({ manifest, dataRoot, packageRoot, host = {}, editorOnly = false, mirror, npm, profile, downloader, log = () => {}, runFile }) {
     this.manifest = manifest;
+    this.editorOnly = editorOnly;
     this.root = join(dataRoot, 'office-kit');
     this.log = log;
     this.downloader = downloader ?? new Downloader({ root: this.root, log });
@@ -35,7 +36,7 @@ export class OfficeKitRuntime {
    */
   ready() {
     const here = item => item && (this.packaged(item) || this.downloader.isComplete(item));
-    return Boolean(!this.unsupported && here(this.kitItem) && here(this.editorItem));
+    return Boolean((this.editorOnly || (!this.unsupported && here(this.kitItem))) && here(this.editorItem));
   }
 
   /**
@@ -50,6 +51,11 @@ export class OfficeKitRuntime {
 
   /** The editor resources directory once known; the package's own copy (an offline package) until then. */
   get editorDir() { return this.editorPath; }
+
+  async ensureEditor() {
+    const editor = await this.downloader.ensure(this.editorItem, { signal: this.lifetime.signal });
+    this.editorPath = editor.dir;
+  }
 
   /**
    * The Kit executable, downloading Kit and the editor resources first when needed (KitProcess calls this before each
@@ -119,9 +125,10 @@ export class OfficeKitRuntime {
 
   /** What the Client shows while a document waits: `{ state, received, total, label?, error? }`. */
   status() {
-    if (this.unsupported) return { state: 'unsupported', platform: this.unsupported.platform };
+    if (!this.editorOnly && this.unsupported) return { state: 'unsupported', platform: this.unsupported.platform };
     // Only what has to be downloaded counts: a packaged item is ready and adds nothing to the sizes shown.
-    const rows = [this.kitItem, this.editorItem].filter(item => !this.packaged(item)).map(item => ({ item, progress: this.progress[item.key] }));
+    const items = this.editorOnly ? [this.editorItem] : [this.kitItem, this.editorItem];
+    const rows = items.filter(item => !this.packaged(item)).map(item => ({ item, progress: this.progress[item.key] }));
     const failed = rows.find(row => row.progress?.phase === 'failed');
     const total = rows.reduce((sum, row) => sum + (row.item.archive?.size ?? 0), 0);
     const received = rows.reduce((sum, row) => sum + (this.downloader.isComplete(row.item) || row.progress?.phase === 'ready' ? row.item.archive.size : row.progress?.received ?? 0), 0);

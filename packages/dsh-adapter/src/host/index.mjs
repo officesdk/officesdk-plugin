@@ -25,6 +25,7 @@ import { liveLayouts, readLayouts } from './style-layouts.mjs';
 import { createBlankOfficeFile, copyFeedbackEmail, revealOriginal } from '../../../workspace/native-file-actions.mjs';
 import { createWriter, isLocalFileSystem } from './writer.mjs';
 import { PluginUpdater, redactCredentials, updateWithKit } from './updater.mjs';
+import { SharedKit, isShimoOfficeHost } from './shared-kit.mjs';
 import { OfficeKitRuntime } from './fetch/runtime.mjs';
 import { SkillStore } from '../skills/store.mjs';
 import { SKILL_NAMES } from '../skills/index.mjs';
@@ -193,15 +194,16 @@ export default class ShimoPreview extends TypertRemoteService {
     const logger = ctx.logger?.('officesdk/kit');
     // The universal package (spec 261110-universal-package) carries kit-manifest.json instead of a Kit: the engine is
     // downloaded into the data directory when first needed (an offline package carries it and uses it in place).
-    const manifest = environment.kitDocuments || environment.kitProcess || environment.kitRoot ? undefined : environment.kitManifest ?? readManifest(packageRoot);
+    const shared = isShimoOfficeHost(environment.host?.id);
+    const manifest = !shared && (environment.kitDocuments || environment.kitProcess || environment.kitRoot) ? undefined : environment.kitManifest ?? readManifest(packageRoot);
     // Which sources each download tries (download-sources.json).
     this.sources = environment.sources ?? selectProfile(readDownloadSources(packageRoot, (level, text) => logger?.[level]?.(text)));
-    if (manifest) {
-      this.officeKit = environment.officeKit ?? new OfficeKitRuntime({ manifest, dataRoot, packageRoot, host: environment.host, profile: this.sources,
+    if (manifest && (!shared || !environment.kitStaticRoots?.resources)) {
+      this.officeKit = (shared ? undefined : environment.officeKit) ?? new OfficeKitRuntime({ manifest, dataRoot, packageRoot, editorOnly: Boolean(shared), host: environment.host, profile: this.sources,
         mirror: process.env.OFFICESDK_KIT_MIRROR || undefined, npm: process.env.OFFICESDK_EDITOR_NPM || undefined, log: (level, text) => logger?.[level]?.(text) });
     }
     // This machine's Kit executable (`.exe` on Windows); a missing or other platform's Kit is never launched.
-    const located = environment.kitDocuments || environment.kitProcess ? {}
+    const located = shared || environment.kitDocuments || environment.kitProcess ? {}
       : this.officeKit ? (this.officeKit.unsupported ? { unsupported: this.officeKit.unsupported } : { binary: () => this.officeKit.binary() })
       : resolveKit(kitRoot, environment.host);
     this.kitUnsupported = located.unsupported;
@@ -210,12 +212,14 @@ export default class ShimoPreview extends TypertRemoteService {
     if (located.unsupported) logger?.warn?.(`document service unavailable on ${located.unsupported.platform}: ${located.unsupported.reason}${located.unsupported.file ? ` (${located.unsupported.file})` : ''}`);
     let kitHandler;
     if (!located.unsupported) {
-      this.kit = environment.kitProcess ?? new KitProcess({ binary: located.binary, work: join(dataRoot, 'kit') });
+      this.kit = shared ? new SharedKit(environment.kitProcess, { manifest, platform: this.platform + '-' + (environment.host?.arch ?? process.arch),
+        ensureEditor: this.officeKit && (() => this.officeKit.ensureEditor()) })
+        : environment.kitProcess ?? new KitProcess({ binary: located.binary, work: join(dataRoot, 'kit') });
       this.kit.on?.('log', text => logger?.debug?.(text.trimEnd()));
       this.kit.on?.('down', ({ error }) => logger?.warn?.(`document service stopped: ${error?.message}`));
       // A Kit that started and opened its work directory moves the downgrade record up (§4.3); a failed start never does.
-      if (this.officeKit) this.kit.on?.('ready', () => { void this.officeKit.markStarted(); });
-      this.kitDocs = environment.kitDocuments ?? new KitDocuments({
+      if (!shared && this.officeKit) this.kit.on?.('ready', () => { void this.officeKit.markStarted(); });
+      this.kitDocs = (shared ? undefined : environment.kitDocuments) ?? new KitDocuments({
         kit: this.kit, exportRoot: join(dataRoot, 'kit-exports'),
         authorize: (peer, scope, signal, { action, path }) => this.suite.authorize(peer, scope, signal, action, path ?? '', 0),
         stat: (scope, path, signal) => source.stat(scope, path, signal),
@@ -228,8 +232,10 @@ export default class ShimoPreview extends TypertRemoteService {
         staticRoots: environment.kitStaticRoots ?? staticRootsOf(packageRoot, this.officeKit),
         meta: view => ({ v: 1, previousZoom:fileZoomPreference(dataRoot,view.realPath), id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), name: basename(view.path), diskChanged: view.diskChanged, user: editorUser(view.principal) }) });
       // Start the engine download soon after start-up, and drop other versions not used for 30 days.
-      this.officeKit?.prefetch();
-      void this.officeKit?.prune({ kitWork: join(dataRoot, 'kit') }).catch(() => {});
+      if (!shared) {
+        this.officeKit?.prefetch();
+        void this.officeKit?.prune({ kitWork: join(dataRoot, 'kit') }).catch(() => {});
+      }
       this.kitSweeper = setInterval(() => { void this.kitDocs.expire().catch(() => {}); }, 60_000);
       this.kitSweeper.unref?.();
     }

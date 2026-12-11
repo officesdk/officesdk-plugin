@@ -52,7 +52,7 @@ export function markerOf(item) {
   return `files-sha256-${createHash('sha256').update(text).digest('base64')}`;
 }
 
-async function hashFile(file, algorithm) {
+export async function hashFile(file, algorithm) {
   const hash = createHash(algorithm);
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return `${algorithm}-${hash.digest('base64')}`;

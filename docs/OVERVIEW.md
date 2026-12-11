@@ -10,6 +10,12 @@
 | office-kit（外部组件）用哪一版、怎么取 | [../components/README.md](../components/README.md) |
 | 更新日志 | [../packages/dsh-adapter/CHANGELOG.md](../packages/dsh-adapter/CHANGELOG.md) |
 
+## 石墨 Office 宿主接入
+
+石墨 Office 通过宿主构造参数 `environment.kitProcess` 注入已运行的 Kit。内嵌宿主可以在同一参数中给出 `host.id = "shimo-office"`。桌面安装包也可通过启动入口 `Resources/agent/host.mjs` 和同目录的托管插件清单识别。普通 Agent 沿用各自的运行时选择流程。
+
+插件借用宿主的 Kit 客户端及媒体通道。进程的启动、重启和关闭由宿主管理。每次建立新连接都从 ready 帧读取协议及 `kitVersion`。Kit 版本与插件锁定值相同时，按当前平台的文件清单检查宿主提供的可执行文件目录（`executablePath` 或绝对路径 `binary`）。已知版本不同时跳过这份清单。缺少可靠版本信息时仍校验。宿主可提供 `kitStaticRoots` 指向编辑器资源，否则插件使用自身锁定的编辑器资源。石墨 Office 未注入 Kit 时，打开文档会提示宿主提供进程。
+
 ## 1. 项目是什么
 
 OfficeSDK（npm 包 `@officesdk/officesdk-plugin-dsh`，DSH 插件列表里显示为 OfficeSDK）是 DeepSeek Harness（DSH）的插件。装上以后，DSH

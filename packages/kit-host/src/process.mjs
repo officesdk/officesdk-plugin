@@ -67,6 +67,8 @@ export class KitProcess extends EventEmitter {
   get generation() { return this.#generation; }
   /** The current Kit process id, if one was started. */
   get pid() { return this.#child?.pid; }
+  /** Executable selected for the live process, including a lazily resolved download. */
+  get executablePath() { return this.#child?.spawnfile; }
   /** The live client, or null while Kit is starting, restarting or stopped. */
   get client() { return this.#client && !this.#client.broken ? this.#client : null; }
 
