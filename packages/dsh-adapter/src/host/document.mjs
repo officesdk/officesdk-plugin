@@ -1,3 +1,4 @@
+import { officialDocument } from './official-document.mjs';
 import { wordTemplate } from './template-match.mjs';
 import { projectTemplate } from './project-template.mjs';
 import { ordinaryLiveTemplate } from './ordinary-live-template.mjs';
@@ -14,7 +15,7 @@ import { SuiteError } from '../../../core/src/index.mjs';
  * JS API has none (office-kit K2). Reading, editing and saving use the Host's format-neutral aiRead / aiEdit / aiSave.
  */
 export const DEFAULT_TEMPLATE = 'blank';
-/** Workbooks start from shimo-xlsx's `templates/<name>.xlsx` (scripts/build_template.py). */
+/** Workbooks start from shimo-xlsx's `templates/<name>.xlsx`. */
 export const DEFAULT_SHEET_TEMPLATE = 'blank';
 const TEMPLATE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -44,10 +45,14 @@ export function createSpreadsheet(service, sessionId, args, options) {
   return createFromTemplate(service, sessionId, { ...args, template: args?.template ?? DEFAULT_SHEET_TEMPLATE }, options, { extension: '.xlsx', root: service.sheetTemplateRoot, tool: 'spreadsheet_create', noun: 'spreadsheet' });
 }
 
-async function createFromTemplate(service, sessionId, { path, template, intent, outputArea, projectMetadata, meetingDecisionCount }, { approve, signal } = {}, { extension, root, tool, noun }) {
+async function createFromTemplate(service, sessionId, { path, template, intent, outputArea, projectMetadata, meetingDecisionCount, gongwen }, { approve, signal } = {}, { extension, root, tool, noun }) {
   const scope = await service.scopeOf(sessionId);
   if (typeof path !== 'string' || !path.toLowerCase().endsWith(extension)) throw new SuiteError('invalid-path', `${tool} makes ${extension} files; give a path ending in ${extension}.`);
   const isWord = extension === '.docx';
+  if (gongwen !== undefined) {
+    if (!isWord || (template != null && template !== 'gongwen')) throw new SuiteError('invalid-edit', '公文排版仅支持新建 gongwen 文档。');
+    template = 'gongwen';
+  }
   const creationArea = outputArea ?? (isWord ? 'page' : 'sheet');
   const cells = !isWord && parseRange(creationArea);
   const validArea = isWord ? ['page', 'opening'].includes(creationArea) : creationArea === 'sheet' ||
@@ -80,7 +85,10 @@ async function createFromTemplate(service, sessionId, { path, template, intent, 
   if (projectMetadata !== undefined && (!isWord || template !== 'project-plan')) throw new SuiteError('invalid-edit', 'Project metadata is only available with project-plan.');
   if (meetingDecisionCount !== undefined && (!isWord || template !== 'meeting-minutes' || !Number.isInteger(meetingDecisionCount) || meetingDecisionCount<1 || meetingDecisionCount>12)) throw new SuiteError('invalid-edit','Meeting decision count must be 1–12 for meeting-minutes.');
   const ordinaryLive = isWord && ['weekly-report','product-requirements','meeting-minutes','formal-letter','project-proposal'].includes(template);
-  const data = isWord && template === 'project-plan' ? await projectTemplate({root, dataRoot:service.dataRoot, metadata:projectMetadata ?? {}, signal}) : ordinaryLive ? await ordinaryLiveTemplate({root,dataRoot:service.dataRoot,template,signal,...(template==='meeting-minutes' && {rows:meetingDecisionCount ?? 3}),...(template==='project-proposal' && {rows:5})}) : loadTemplate(root, template, extension);
+  // Only the DSH host provides this writer. Other adapters keep their original file contract.
+  const live = gongwen !== undefined && service.prepareLiveGongwen?.(gongwen);
+  const data = gongwen !== undefined ? (live?.data ?? officialDocument(gongwen))
+    : isWord && template === 'project-plan' ? await projectTemplate({root, dataRoot:service.dataRoot, metadata:projectMetadata ?? {}, signal}) : ordinaryLive ? await ordinaryLiveTemplate({root,dataRoot:service.dataRoot,template,signal,...(template==='meeting-minutes' && {rows:meetingDecisionCount ?? 3}),...(template==='project-proposal' && {rows:5})}) : loadTemplate(root, template, extension);
   let created;
   try { created = await service.writer.create(scope, path, data, signal ?? AbortSignal.timeout(30_000)); }
   catch (error) {
@@ -94,10 +102,27 @@ async function createFromTemplate(service, sessionId, { path, template, intent, 
   const windowed = Boolean(identity?.isFile() && await service.realPathOf(scope, real) === real);
   if (windowed) service.generations.set(`${sessionId}\0${real}`, { steps: 0, imageBytes: 0, reserved: { steps: 0, imageBytes: 0 }, stopped: false, dev: identity.dev, ino: identity.ino, template, ...(isWord && template === 'project-plan' && {milestoneCount: projectMetadata?.milestoneCount ?? 4}), ...(template==='meeting-minutes' && {decisionCount:meetingDecisionCount ?? 3}), ...(template==='project-proposal' && {proposalCount:5}) });
   // Some hosts commit the requested paragraphs with the original file, before opening the editor.
-  if (isWord && created.initialContentReady) {
-    service.generations.delete(`${sessionId}\0${real}`);
-    const read = await service.agents.request(sessionId, {kind:'read',path,creationArea,initialContentReady:true}, signal);
-    return {created:true,template,...fallback && {templateFallback:fallback},...read,generating:false};
+  if (isWord && (created.initialContentReady || gongwen !== undefined)) {
+    let read;
+    const key = `${sessionId}\0${real}`;
+    const generation = service.generations.get(key);
+    try {
+      read = live?.write
+        ? await live.write(service, { sessionId, path, scope, generation, creationArea, approve, signal })
+        : await service.agents.request(sessionId, {kind:'read',path,creationArea,initialContentReady:true}, signal);
+    } finally {
+      if (service.generations.get(key) === generation) service.generations.delete(key);
+    }
+    const needsDocNo = gongwen?.letterhead === 'digital' && !gongwen.docNo;
+    return {
+      created:true, template,
+      ...(gongwen !== undefined && {
+        officialLayout: gongwen.format ?? 'ordinary', initialContentReady: true,
+        fontCheck: 'Check title and body fonts on the viewing device.',
+        ...(needsDocNo && { draft: true, missingFields: ['docNo'], draftNotice: '电子红头已预留发文字号位置。请告知用户这是待补文号的草稿，不要编造文号。' }),
+      }),
+      ...fallback && {templateFallback:fallback}, ...read, generating:false,
+    };
   }
   const read = await service.agents.request(sessionId, { kind: 'read', path, creationArea, ...(isWord && template === 'project-plan' ? {initialBlank:'project'} : template==='meeting-minutes' ? {initialBlank:'meeting'} : template==='project-proposal' ? {initialBlank:'proposal'} : template==='formal-letter' ? {initialBlank:'letter'} : ordinaryLive ? {initialBlank:'template'} : {}) }, signal);
   return { created: true, template, ...fallback && { templateFallback: fallback }, ...read, generating: windowed };

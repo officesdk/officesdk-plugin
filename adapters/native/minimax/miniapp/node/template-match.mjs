@@ -37,6 +37,11 @@ export function wordTemplate(intent, path, ids) {
   // The agent selects a template from the full conversation. Older callers can
   // supply a purpose or just a filename. Only infer a specialized genre where the
   // wording identifies it as the output, never from a mention inside the topic.
+  // A two-line decision log has no metadata or attendance table to fill.
+  const request = String(intent ?? '') || String(path ?? '').split(/[\\/]/).pop();
+  if (/(?:纪要|会议决定|会议记录|会上定|meeting (?:minutes|decisions))/i.test(request) &&
+      /(?:[两二2]\s*行(?:的)?(?:会议)?纪要|[一二两三四五六七八九十0-9]+\s*(?:行|句)(?:即可|就好|就行|以内)|(?:只要|只写|仅写|仅需|只留|只列)\s*(?:这)?[一二两三四五六七八九十0-9]+\s*(?:行|句|条决定)|(?:每项|每条|一项|一条)(?:决定)?一行|(?:only |just )?(?:two|2)[ -]lines?\b)/i.test(request) &&
+      !/(?:(?:按|沿用|使用|用)(?:会议纪要|纪要|原)?模板|保留表格|需要表格|use (?:a |the )?template)/i.test(request)) return 'blank';
   const target = targetPurpose(intent, path);
   // A negated style is a constraint, never a requested layout.
   const positive = target.replace(/(?:不要|不用|无需|不采用|不使用|without|do not use)[^，,。.;；]*/gu, '');

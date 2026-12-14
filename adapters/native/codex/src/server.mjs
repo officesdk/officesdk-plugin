@@ -6,10 +6,11 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {randomUUID} from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import {homedir} from 'node:os';
+import {codexRoots} from './workspace.mjs';
 import { readFile } from 'node:fs/promises';
 import {revealOriginal} from '../../../../packages/workspace/native-file-actions.mjs';
 import { makeEngine } from './engine.mjs';
+import { resumeBlocker } from './live-tools.mjs';
 import { deckStyles } from './templates.mjs';
 import { summarizeDocument, docxReadToken, DOCX_OPS } from '@core/agent/docx.mjs';
 import { summarizeWorkbook, XLSX_OPS } from '@core/agent/xlsx.mjs';
@@ -18,17 +19,7 @@ import { summarizeDeck, PPTX_OPS } from '@core/agent/pptx.mjs';
 const plugin = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(await readFile(path.join(plugin, 'plugin.json'), 'utf8'));
 const mcp = new McpServer({ name: 'officesdk', version });
-const engine = await makeEngine(plugin, async () => {
-  if (mcp.server.getClientCapabilities()?.roots) {
-    const { roots } = await mcp.server.listRoots();
-    const local = roots.filter((r) => r.uri.startsWith('file:')).map((r) => fileURLToPath(r.uri));
-    if (local.length) return local;
-  }
-  if(process.env.OFFICESDK_WORKSPACE)return [process.env.OFFICESDK_WORKSPACE];
-  // The host may omit MCP roots. Use only the project selected at installation.
-  const settings=JSON.parse(await readFile(path.join(homedir(),'.officesdk/codex/settings.json'),'utf8'));
-  return settings.workspace?[settings.workspace]:[];
-});
+const engine = await makeEngine(plugin, () => codexRoots(mcp.server));
 const uri = 'ui://officesdk/editor-' + version + '.html';
 const deliveryUri = 'ui://officesdk/delivery-' + version + '.html';
 const deliveryMeta = { ui: { resourceUri: deliveryUri }, 'openai/ui': { preferredModelDisplayMode: 'inline' } };
@@ -146,7 +137,7 @@ tool('office_delivery_reveal','在系统文件夹中显示交付原件',{path:sc
 tool('officesdk_deliver_files','交付同一条回复中的所有已保存原件。结束回复前调用一次，paths 列出该回复全部文件。',
   {paths:z.array(scalar).min(1)}, deliveryMeta,
   async ({paths},extra)=>{
-    const originals=[...new Set(await Promise.all(paths.map(p=>engine.checked(p))))];
+    const originals=[...new Set(await Promise.all(paths.map(p=>engine.deliveryPath(p))))];
     const deliveryId=randomUUID();
     deliveries.set(deliveryId,{paths:originals,thread:threadKey(extra)});
     return {...result({deliveryFiles:originals.map(file=>({name:path.basename(file),path:file}))}),_meta:{deliveryId}};
@@ -157,14 +148,14 @@ tool(
   { path: scalar, count: z.number().int().min(1).max(400), designMode: z.enum(['content','template']).optional(), style: z.enum(deckStyles).optional() },
   {},
   async (a) => {
-    const file = await engine.checked(a.path, { existing: false });
+    const file = await engine.checked(a.path, { existing: false, planOnly:true });
     if (!/\.pptx$/i.test(file)) throw Error('请使用 .pptx 文件名');
     return result(engine.plan(file, a.count, a.designMode === 'template' ? a.style ?? 'default' : undefined));
   },
 );
 tool(
   'officesdk_open',
-  'Open a local Word, Excel or PowerPoint file in the live editor. For ordinary office work, use OfficeSDK even when the user gives no app name, file name or extension. Draft meeting minutes or a report as Word, track incoming and outgoing stock or manage a budget in Excel, and prepare slides or a training deck in PowerPoint. Reuse the active original for revisions. Honor an explicit choice of a different format, app or chat-only answer. Answer questions about how Office works in chat. For a new document or spreadsheet set create=true and supply intent. Use a confirmed plan for new slides. Read, edit and save the returned viewId.',
+  'Open a local Word, Excel or PowerPoint file in the live editor. For a new file supply a relative filename. When no project is open the editor uses its private drafts folder. Use the returned path for delivery. For ordinary office work, use OfficeSDK even when the user gives no app name, file name or extension. Draft meeting minutes or a report as Word, track incoming and outgoing stock or manage a budget in Excel, and prepare slides or a training deck in PowerPoint. Reuse the active original for revisions. Honor an explicit choice of a different format, app or chat-only answer. Answer questions about how Office works in chat. For a new document or spreadsheet set create=true and supply intent. Use a confirmed plan for new slides. Read, edit and save the returned viewId.',
   {
     path: scalar,
     create: z.boolean().default(false),
@@ -179,6 +170,19 @@ tool(
   async (args,extra) => trackView(await engine.prepare(args),threadKey(extra)),
   'OfficeSDK',
 );
+// Some background chats do not mount fullscreen results. Offer the exact
+// unmounted session inline without creating a second document or Kit writer.
+tool('officesdk_resume','Show the pending editor inline when an open result did not mount. Use its original viewId once, then resume reading the same file.',
+  {viewId:id}, {ui:{resourceUri:uri},'openai/ui':{preferredModelDisplayMode:'inline'}},
+  async ({viewId},extra)=>{
+    const s=engine.get(viewId);
+    const blocked=resumeBlocker(s,viewThreads.get(viewId),threadKey(extra));
+    if (blocked) throw Error(blocked);
+    await engine.checked(s.file);
+    if (s.ready || s.resumed || engine.get(viewId)!==s) throw Error('请使用原编辑器继续。');
+    s.resumed=true;
+    return viewResult({viewId,name:s.name,suite:s.suite,path:s.file,writable:s.writable,hostFile:false,capability:s.key});
+  },'继续编辑原件');
 tool(
   'office_attach',
   'Mount bytes read from the currently opened Codex file resource',
@@ -192,8 +196,16 @@ tool(
   { viewId: id },
   {},
   async ({ viewId }, extra) => {
-    const value = await engine.command(viewId, 'read', {}, extra.signal),
-      suite = engine.get(viewId).suite;
+    let value;
+    try {
+      value = await engine.command(viewId, 'read', {}, extra.signal);
+    } catch (error) {
+      if (error.code !== 'EDITOR_NOT_MOUNTED') throw error;
+      const blocked=resumeBlocker(engine.get(viewId),viewThreads.get(viewId),threadKey(extra));
+      if (blocked) throw Error('编辑器尚未挂载。'+blocked+' 不要自动重试、重建或交付空稿。');
+      throw Error('编辑器尚未挂载。请使用原 viewId 调用一次 officesdk_resume，成功后再读取同一视图。不要新建副本或交付空稿。');
+    }
+    const suite = engine.get(viewId).suite;
     if (suite === 'document')
       return result({
         summary: summarizeDocument(value),
@@ -323,6 +335,8 @@ tool(
 for (const [name, resource] of [
   ['editor', uri],
   ['editor-v2', 'ui://officesdk/editor-v2.html'],
+  // Codex can retain the versioned file-viewer URI across plugin upgrades.
+  ...(version === '1.0.7' ? [] : [['editor-1.0.7', 'ui://officesdk/editor-1.0.7.html']]),
   ['delivery', deliveryUri],
 ])
   mcp.registerResource(name, resource, { mimeType: 'text/html;profile=mcp-app' }, async () => ({
@@ -352,4 +366,14 @@ async function stop() {
 process.stdin.once('end', stop);
 process.once('SIGTERM', stop);
 process.once('SIGINT', stop);
-await mcp.connect(new StdioServerTransport());
+// The editor requests fonts and assets together. Let stdout drain before the
+// next response so one slow host does not accumulate listeners and large buffers.
+class EditorTransport extends StdioServerTransport {
+  #written = Promise.resolve();
+  send(message) {
+    const sent = this.#written.then(() => super.send(message));
+    this.#written = sent.catch(() => {});
+    return sent;
+  }
+}
+await mcp.connect(new EditorTransport());

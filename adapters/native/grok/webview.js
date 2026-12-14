@@ -9,6 +9,7 @@ import {mount} from '../../../packages/workspace/native-header.mjs';
   const view=entry.searchParams.get('view');
   const suite=document.body.dataset.suite;
   const post=extra=>frame.contentWindow.postMessage({type:'office:workspace-view',view,suite,...extra},entry.origin);
+  send({kind:'webviewStarted',view});
   const chrome=mount(document.querySelector('#chrome'),{suite,nonce:document.currentScript.nonce,run:id=>id==='copyFeedbackEmail'?request(reply=>send({kind:'action',id,requestId:reply})):send({kind:'action',id}),report:e=>status.textContent=e.message,release:{current:OFFICE_VERSION}});
   function send(message){host.postMessage(message)}
   function command(message){

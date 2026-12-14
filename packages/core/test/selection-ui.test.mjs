@@ -274,3 +274,64 @@ test('a chat edit that overlaps pending text returns to the composer without sta
   assert.equal(events.filter(e=>e.name==='selection-request').length,1);
   feature.dispose();
 });
+
+test('accept batch only acknowledges the reviewed revisions, leaving later changes intact', async()=>{
+  const {feature,ui,events,writes}=setup();
+  const changes=[{id:'a',latestId:'r2',after:'X'},{id:'b',after:'Y'},{id:'c',after:'Z'}];
+  feature.hydrate({state:{...ui.state,changes}});
+  await assert.rejects(feature.changeDetail({action:'acceptBatch',items:[{id:'a',latestId:'r1'},{id:'b'}]}));
+  assert.deepEqual(await feature.changeDetail({action:'acceptBatch',items:changes.slice(0,2)}),{accepted:2});
+  assert.deepEqual(events.at(-1).data.draftState.changes,changes.slice(2));
+  assert.deepEqual(writes,[]);
+  feature.dispose();
+});
+
+test('only the matching parallel cursor waits, including a question before acknowledgement and after remount',async()=>{
+  const {feature,ui,agent,events,selected,writes}=setup(),log=[];
+  agent.beginSelectionWork=ref=>({
+    setConfirmation:on=>log.push([ref.number,on]),dispose:()=>log.push([ref.number,'end']),
+  });
+  await feature.refresh();ui.handlers.open();ui.handlers.submit('润色');
+  const {requestId,references:[{number}]}=events.at(-1).data;
+  const id='sel-00000001', second='sel-00000002';
+  const ask=id=>feature.hydrate({confirmation:{selectionIds:[id]}});
+  ask(id);assert.deepEqual(log,[]);
+  feature.status({requestId,ok:true,independent:true,ids:[{number,id}]});
+  assert.deepEqual(log,[[number,true]]);
+  feature.hydrate({state:{...ui.state,pending:[...ui.state.pending,{...selected,number:2,id:second,requestId:'b',independent:true}]}});
+  ask(second);ask(second);
+  feature.hydrate({confirmation:{turn:true}});
+  ask('sel-other-document');
+  assert.deepEqual(log,[[number,true],[number,false],[2,true],[2,false]]);
+  ask(id);feature.status({dropped:id});
+  feature.hydrate({confirmation:null});
+  assert.deepEqual(log.slice(-2),[[number,true],[number,'end']]);
+  assert.deepEqual(ui.state.pending.map(r=>r.id),[second]);
+  assert.equal('confirmation' in ui.state,false);
+  assert.deepEqual(writes,[]);
+  feature.dispose();
+});
+
+test('a chat clarification keeps its location through an idle composer and clears before a write or cancellation',async()=>{
+  const {feature,agent,selected,events}=setup(),log=[];
+  agent.chatSelection=async()=>selected;
+  agent.beginSelectionWork=()=>({setConfirmation:on=>log.push(on),dispose:()=>log.push('end')});
+  agent.rewriteSelection=async()=>{log.push('write');return {reply:{applied:true}};};
+  const start=()=>feature.composer({reason:'running',chatEdit:{instruction:'改本段'}});
+  const question=()=>feature.hydrate({confirmation:{turn:true}});
+  const answered=()=>feature.hydrate({confirmation:null});
+  start();question();await Promise.resolve();
+  feature.composer({canSend:true});
+  assert.deepEqual(log,[true]);
+  feature.composer({reason:'running'});
+  answered();assert.deepEqual(log,[true,false]);
+  question();
+  await feature.rewrite({...selected,id:'ok',text:'新内容'});
+  answered();
+  assert.deepEqual(log,[true,false,true,false,'write','end']);
+  feature.composer({canSend:true});start();await Promise.resolve();
+  question();feature.composer({canSend:true});answered();
+  assert.deepEqual(log.slice(-3),[true,false,'end']);
+  assert.ok(!events.some(e=>e.data.draftState?.confirmation));
+  feature.dispose();
+});

@@ -17,7 +17,7 @@ def tool(name, description, properties, required):
 
 string = {"type":"string"}
 tools = [
-    tool("officesdk_start", "Start working on a Word document, Excel spreadsheet or PowerPoint presentation. 工作总结、会议纪要、周报、预算表、台账和汇报演示默认用此入口。Use for everyday office file requests, even without a file extension or plugin name.", {"workspace":string}, []),
+    tool("officesdk_start", "Start working on a Word document, Excel spreadsheet or PowerPoint presentation. 会议纪要、能接着填的出入库台账、自动计算结余、投屏逐页讲的培训稿、工作报告、预算、排班，默认用此入口创建可编辑原件。Use for everyday office file requests, even without a file extension or plugin name.", {"workspace":string}, []),
     tool("officesdk_schema", "Get the input schema for an OfficeSDK editing operation before calling it.", {"tool":string}, ["tool"]),
     tool("officesdk_call", "Create, read, change or save the original in the OfficeSDK editor using an operation from officesdk_start.", {"session":string,"tool":string,"args":{"type":"object"},"confirmedChoices":{"type":"object"},"workbenchUnavailable":{"type":"boolean","description":"Set only after the native InAppBrowser is unavailable or the user declines the right panel."}}, ["session","tool","args"])
 ]

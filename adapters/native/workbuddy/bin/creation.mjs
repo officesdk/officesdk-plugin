@@ -16,6 +16,10 @@ const plans = new Map();
 const worksheets = path.join(project,'vendor/templates/blank.xlsx');
 
 export function selectWordTemplate(file, args) {
+  // WorkBuddy sometimes reduces a short, constrained request to a genre label.
+  // Never invent an attendance table or empty decision rows from that label alone.
+  if (args.template == null && args.meetingDecisionCount == null &&
+      /^(?:会议纪要|会议记录|例会纪要|例会记录|meeting minutes|meeting notes)$/i.test(String(args.intent ?? '').trim())) return 'blank';
   const selected = args.template ?? wordTemplate(args.intent,file,templateIds);
   const template = selected === 'basic' ? 'blank' : selected;
   if (!templateIds.includes(template)) throw Error('未知 Word 模板。');

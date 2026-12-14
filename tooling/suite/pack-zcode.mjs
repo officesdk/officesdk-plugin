@@ -39,6 +39,17 @@ export async function buildZCode({repo,scratch,layer,output,version,browser,buil
   let html=await fs.readFile(htmlPath,'utf8');
   html=html.replace('<script>',()=>'<script>'+workspace.replace(/<\/script/gi,'<\\/script')+'\n');
   html=html.replace('</head>',()=>'<style id="office-zcode-workspace-theme" media="screen">'+fileHeaderRibbon+theme+css+'</style><script>'+appearance+'</script></head>');
+  // Preserve the panel request when Writer rejects the initial snapshot. Closing
+  // the unmounted view discards no edits and the retry must not call panel_create.
+  const openingFailure='catch(p){throw await Ae("panel_close",{id:u.id}).catch(()=>{}),U=null,tc=e';
+  if(html.split(openingFailure).length!==2)throw Error('Unexpected ZCode panel open handler');
+  html=html.replace(openingFailure,()=> 'catch(p){if(U===u&&OfficeNative.retryWriterImport(u,p,o.snapshotRetried)){'+
+    'u.stopInputWatch?.();await Ae("panel_close",{id:u.id});if(U!==u)throw p;U=null;H("editor-root").replaceChildren();'+
+    'return zn(e,false,n,{...o,requestId:r,snapshotRetried:true,restoreCreation:t})}throw await Ae("panel_close",{id:u.id}).catch(()=>{}),U=null,tc=e');
+  const begin='t&&u.suite!=="presentation"&&await xe("documentUi",{beginCreation:';
+  if(html.split(begin).length!==2 || html.split('...l,generating:!!t,requestId:r').length!==2)throw Error('Unexpected ZCode creation handler');
+  html=html.replace(begin,'(t||o.restoreCreation)&&'+begin.slice(3))
+    .replace('...l,generating:!!t,requestId:r','...l,generating:!!(t||o.restoreCreation),requestId:r');
   await fs.writeFile(htmlPath,html);
   const writer=await browser(path.join(input,'writer.mjs'),'OfficeZCodeWriter');
   const loader=await fs.readFile(path.join(input,'zcode-editor.js'),'utf8');

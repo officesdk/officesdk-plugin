@@ -10,9 +10,14 @@ export function withFormulaCache(delta) {
     for (const column of sheet.data?.table?.cols ?? []) {
       for (const cell of column.data?.delta ?? []) {
         const a = cell.attributes;
-        // An invalidation has no result. A user-entered value takes precedence.
-        if (a?.ev == null || Object.hasOwn(a, 'cellValue') || a.formula === null) continue;
-        if (a.et === 'error') {
+        if (!a || Object.hasOwn(a, 'cellValue') || a.formula === null) continue;
+        // Sheet encodes a calculated empty result as a reset of all three cache fields.
+        // Propagate that reset to Kit too, or a prior number survives an undo/export.
+        // An ev-only invalidation is not a calculated result.
+        if (a.ev === null && a.et === null && a.ef === null) {
+          a.cellValue = null;
+        } else if (a.ev == null) continue;
+        else if (a.et === 'error') {
           let error = a.ev;
           if (typeof error === 'string') {
             try { error = JSON.parse(error); } catch { continue; }

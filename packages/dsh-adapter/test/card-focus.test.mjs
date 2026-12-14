@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createCardFocus} from '../src/client/deck-chat.mjs';
+import {bindCardPreview,createCardFocus} from '../src/client/deck-chat.mjs';
 import {fileAddress} from '../src/client/address.mjs';
 
 function surface(paths) {
@@ -51,4 +51,150 @@ test('an old card lookup cannot select a tab after a session change',async()=>{
   const focus=createCardFocus(()=>sidebar,async()=>({realPath:'/p/a/报告.docx'}));
   const pending=focus({sessionId:'chat',path:'/p/a/报告.docx'});sidebar.session='other';await pending;
   assert.equal(sidebar.opens,0);assert.equal(sidebar.focusRequests,0);
+});
+
+test('native DSH floating reuses the tab and drops stale cross-session requests',async()=>{
+  const {placement,moveDocument}=await import('../src/client/document-actions.mjs');
+  const {sidebar,layout}=surface(['a.docx']);
+  const calls=[];
+  layout.nodes={p:{kind:'pane',id:'p',host:'dock',tabs:['0']}};
+  assert.equal(placement(sidebar,'chat','0'),undefined);
+  sidebar.float=id=>calls.push(['float',id]);
+  sidebar.dock=id=>calls.push(['dock',id]);
+  const intent=placement(sidebar,'chat','0');
+  assert.equal(moveDocument(sidebar,'chat','0',intent),true);
+  layout.nodes.p.host='float';
+  assert.equal(moveDocument(sidebar,'chat','0',intent),false);
+  const dock=placement(sidebar,'chat','0');
+  assert.equal(moveDocument(sidebar,'chat','0',dock),true);
+  sidebar.session='other';
+  assert.equal(moveDocument(sidebar,'chat','0',dock),false);
+  assert.deepEqual(calls,[['float','0'],['dock','p']]);
+});
+
+test('float measures only the clicked tab at open time and leaves docking and invalid bounds to DSH', async () => {
+  const {placement,moveDocument}=await import('../src/client/document-actions.mjs');
+  const {sidebar,layout}=surface(['a.docx','b.xlsx']);
+  layout.nodes={p:{kind:'pane',id:'p',host:'dock',tabs:['0']},q:{kind:'pane',id:'q',host:'dock',tabs:['1']}};
+  const calls=[];
+  sidebar.float=(...args)=>calls.push(args);
+  sidebar.dock=(...args)=>calls.push(args);
+  let measured=0;
+  const rect={x:720.5,y:24,width:518.5,height:814};
+  const anchor={closest:selector=>{
+    assert.equal(selector,'[data-dockkit-pane]');
+    return {getBoundingClientRect(){ measured++;return rect; }};
+  }};
+  const move=()=>moveDocument(sidebar,'chat','1',placement(sidebar,'chat','1'),anchor);
+  move();
+  layout.nodes.q.host='float';
+  move();
+  assert.equal(measured,1);
+  layout.nodes.q.host='dock';
+  rect.width=700;
+  move();
+  rect.height=0;
+  move();
+  rect.height=NaN;
+  move();
+  assert.deepEqual(calls,[
+    ['1',{x:720.5,y:24,width:518.5,height:814}],['q'],
+    ['1',{x:720.5,y:24,width:700,height:814}],['1'],['1'],
+  ]);
+});
+
+test('card edit reuses a tab without entering fullscreen or crossing sessions',async()=>{
+  const {sidebar}=surface(['a.docx','b.xlsx']);
+  const open=createCardFocus(()=>sidebar);
+  for(const path of ['b.xlsx','slides.pptx','slides.pptx','a.txt'])
+    await open({sessionId:'chat',cwd:'/project',path,fullscreen:false});
+  await open({sessionId:'another',path:'other.docx',fullscreen:false});
+  assert.equal(sidebar.opens,1);
+  assert.equal(sidebar.focusRequests,0);
+  assert.equal(sidebar.selected,'2');
+});
+
+test('a normal delivery card reuses the original tab and delegates new files to the host viewer', async()=>{
+  const {sidebar}=surface(['a.docx','b.xlsx']);
+  const open=createCardFocus(()=>sidebar);
+  const files=[];
+  for(const path of ['b.xlsx','slides.pptx','a.docx'])
+    await open({sessionId:'chat',cwd:'/project',path,fullscreen:false,openFile:value=>files.push(value)});
+  assert.deepEqual(files,['slides.pptx']);
+  assert.equal(sidebar.opens,0);
+  assert.equal(sidebar.focusRequests,0);
+  assert.equal(sidebar.selected,'0');
+});
+
+function nativeCard(sidebar, path, {canWrite, probe}={}) {
+  // Node's EventTarget needs an options object to remove capturing listeners.
+  class Preview extends EventTarget {
+    removeEventListener(type, fn, options) {
+      super.removeEventListener(type, fn, options === true ? {capture:true} : options);
+    }
+  }
+  const preview = new Preview();
+  preview.title = path;
+  const native = [], errors = [];
+  const actions = {closest: selector => selector === '[data-presented-file]' ?
+    {querySelector: button => button === ':scope > button' ? preview : null} : null};
+  const focus = createCardFocus(()=>sidebar, probe, canWrite);
+  const dispose = bindCardPreview(actions, 'chat', '/project', ()=>sidebar, focus, message=>errors.push(message));
+  preview.click = (options={}) => {
+    const event = Object.assign(new Event('click', {cancelable:true}), {button:0, ...options});
+    if (preview.dispatchEvent(event)) native.push(preview.title);
+  };
+  return {preview, native, errors, dispose};
+}
+
+test('native mouse and keyboard activation reuse the writable original, including when a read-only alias is active', async()=>{
+  for (const ext of ['docx','xlsx','pptx']) {
+    const path = '/project/report.' + ext;
+    const {sidebar} = surface([path, 'report.' + ext, 'other/report.' + ext]);
+    const {preview,native,errors,dispose} = nativeCard(sidebar,path,{canWrite:id=>id==='1'});
+    preview.click({detail:1});
+    assert.equal(sidebar.selected,'1');
+    sidebar.selected='2';
+    preview.click({detail:0});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(sidebar.selected,'1');
+    assert.deepEqual([native,errors,sidebar.opens,sidebar.focusRequests],[[],[],0,0]);
+    dispose();
+    preview.click();
+    assert.deepEqual(native,[path]);
+  }
+});
+
+test('a distinct original, modifier keys, non-Office files and an empty sidebar retain native handling',async()=>{
+  const {sidebar} = surface(['a/report.xlsx']);
+  const path='/project/b/report.xlsx';
+  const {preview,native,errors,dispose}=nativeCard(sidebar,path,{probe:async(_,p)=>({realPath:p})});
+  preview.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(native,[path]);
+  preview.title='/project/a/report.xlsx';
+  preview.click({metaKey:true});
+  preview.title='/project/note.txt';
+  preview.click();
+  assert.deepEqual(native,[path,'/project/a/report.xlsx','/project/note.txt']);
+  assert.deepEqual(errors,[]);
+  dispose();
+  const empty=nativeCard(surface([]).sidebar,path);
+  empty.preview.click();
+  assert.deepEqual(empty.native,[path]);
+  empty.dispose();
+});
+
+test('a pending native card does not forward a stale click after navigation, unmount or a change of file',async()=>{
+  for (const action of ['switch','dispose','replace']) {
+    const {sidebar}=surface(['a.docx']);
+    const {preview,native,errors,dispose}=nativeCard(sidebar,'/project/b.docx',{probe:async()=>({})});
+    preview.click();
+    if (action==='switch') sidebar.session='new';
+    if (action==='dispose') dispose();
+    if (action==='replace') preview.title='/project/c.docx';
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual([native,errors,sidebar.opens],[[],[],0]);
+    dispose();
+  }
 });

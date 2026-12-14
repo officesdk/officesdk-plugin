@@ -1,3 +1,5 @@
+import {mkdir,rename,writeFile,rm} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, win32 } from 'node:path';
@@ -81,7 +83,7 @@ export function cliCommand(cli, args, { comspec = process.env.ComSpec || 'cmd.ex
  * one that DSH does not load until a restart. One that reloads the plugin leaves this instance's Kit stopped.
  */
 export async function updateWithKit({ updater, views = [], kit, platform = process.platform, target }) {
-  const unsaved = [...views].filter(view => view.unsaved || view.aiActive).length;
+  const unsaved = [...views].filter(view => view.unsaved || view.aiActive || view.writing || view.unknown || view.fault || view.holds?.size).length;
   if (unsaved) throw Object.assign(new Error(`${unsaved} open document${unsaved === 1 ? ' has' : 's have'} unsaved changes (perhaps in another window); save ${unsaved === 1 ? 'it' : 'them'} before updating.`), { code: 'unsaved-changes' });
   // Whatever would refuse the update anyway (not an npm install, no safe way to run the CLI) refuses before Kit stops.
   updater.command?.();
@@ -111,6 +113,7 @@ export class PluginUpdater {
     this.packageDir = packageRoot && resolve(packageRoot);
     this.current = readVersion(join(packageRoot, 'package.json'));
     this.channels = new ChannelStore(dataRoot);
+    this.dataRoot=dataRoot;
   }
 
   get source() { return this.sourceOf(); }
@@ -175,11 +178,28 @@ export class PluginUpdater {
       if (this.registry?.from === 'env') await setScopedRegistry(source.profileDir, this.registry.registry);
     }
     const { file, args, ...options } = this.command(version);
-    this.updating ??= withProfileLock(() => this.run(file, args, { cwd: source.profileDir, timeout: 600_000, ...options })).finally(() => { this.updating = undefined; });
+    this.updating ??= withProfileLock(async()=>{
+      // A rollback hint is local metadata only. Never run a downgrade or
+      // change the profile when recording it. A missing hint cannot block repair.
+      if(source.profile==='desktop' && this.dataRoot && !downgrade){
+        const dir=join(this.dataRoot,'npm'),temp=join(dir,randomUUID()+'.tmp');
+        try{
+          const prev=JSON.parse(readFileSync(join(source.packageDir,'package.json'),'utf8'));
+          if(prev.name===source.dependencies[0] && prev.version===this.current && typeof prev.engines?.dsh==='string'){
+            await mkdir(dir,{recursive:true,mode:0o700});
+            await writeFile(temp,JSON.stringify({previous:prev.version,requires:prev.engines.dsh,target:version}),{flag:'wx',mode:0o600});
+            try{await rename(temp,join(dir,'desktop-upgrade.json'));}
+            finally{await rm(temp,{force:true});}
+          }
+        }catch{}
+      }
+      return this.run(file,args,{cwd:source.profileDir,timeout:600_000,...options});
+    }).finally(() => { this.updating = undefined; });
     await this.updating;
     const after = this.source ?? source;
     const installed = readVersion(join(after.packageDir, 'package.json'));
     this.checked = undefined;
+    if(installed!==version)throw Object.assign(new Error('The requested plugin version could not be confirmed on disk. Check OfficeSDK in the DSH desktop profile before retrying.'),{code:'unavailable'});
     // Recomposing reloads changed files in place; a copy in another directory (the profile was renamed under this
     // running copy) loads only at the next start.
     const inPlace = !this.packageDir || after.packageDir === this.packageDir;

@@ -19,6 +19,8 @@ export function setup(t) {
   symlinkSync(path.join(outside, 'far.pptx'), path.join(workspace, 'link.pptx'));
   const kit = new KitProcess({ binary: process.execPath, work: path.join(base, 'kit'), restartMs: [50], killGraceMs: 300,
     spawn: (bin, args, options) => spawn(process.execPath, [FAKE, ...args], options) });
+  // The protocol fixture uses literal text markers in place of Office archives.
+  kit.verifySaved=undefined;
   const authorizations = [];
   const docs = new KitDocuments({
     kit, exportRoot: path.join(base, 'exports'),

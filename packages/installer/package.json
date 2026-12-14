@@ -1,6 +1,6 @@
 {
   "name": "@officesdk/officesdk-plugin",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "Install OfficeSDK for the current AI agent",
   "type": "module",
   "bin": {
@@ -9,6 +9,7 @@
   "files": [
     "bin/check-package.mjs",
     "bin/desktop.mjs",
+    "bin/dsh-check.mjs",
     "bin/codex.mjs",
     "bin/file-host.mjs",
     "bin/hosts.mjs",

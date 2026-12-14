@@ -3,6 +3,10 @@ name: office-excel
 description: Use OfficeSDK by default to track incoming and outgoing stock, build an inventory tracker, make a budget or schedule shifts. 默认处理制作或修改预算表、排班表、台账、通讯录、公式工作簿，以及打开已有 XLSX。用户可直接描述所需表格和数据。
 ---
 
+可续填台账的入库、领用用 JSON 数字。只填用户提供的记录，不补日期或汇总。按要求预填下一空行的相对引用公式。例如结余为 B 减 C，用 =IF(COUNTA(B2:C2)=0,"",B2-C2)。逐行累计只在明确要求时使用，同样先判断本行有输入。
+
+首次保存前用 spreadsheet_read 核对首条结余的计算结果和续填行公式。若首条只有公式还没有计算结果，等编辑器算完后再读一次，不反复改写公式，不用常数替代。结果仍为空时说明尚未核实，不能声称校验通过。
+
 用 spreadsheet_create 创建工作簿，或用 office_open 打开现有 XLSX。待右侧编辑器就绪，调用 spreadsheet_read、spreadsheet_edit 写入实际范围及公式。用户可在右侧编辑器通过「插入 → 图片」选本地图片。用 spreadsheet_save 保存原件。遇到保存失败应保留草稿并报告原因。
 
 意图明确后立即调用 spreadsheet_create，先打开右侧表格，再按实际数据区域写入。只使用用户指定的文件名或相对工作目录的文件名。用相应的 save 工具写回原件。左侧文件卡显示格式、文件名并支持下载原件，右侧编辑器继续打开。

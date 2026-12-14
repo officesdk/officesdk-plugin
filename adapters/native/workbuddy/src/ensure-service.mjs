@@ -29,7 +29,29 @@ async function ready() {
     throw Error('WorkBuddy is missing OfficeSDK editor or file card tools.');
   return true;
 }
-if (!await ready()) {
+// A same-version update can arrive while a document is still open. The
+// service refuses shutdown while a live panel or unsaved change exists. Retry
+// only at session start, never force-stop it or poll in the background.
+const pending = path.join(data,'.restart-when-idle');
+async function currentService() {
+  const running = await ready();
+  if (!fs.existsSync(pending)) return running;
+  if (running) {
+    const response = await fetch(origin+'/rpc', {method:'POST',redirect:'error',signal:AbortSignal.timeout(3000),
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret()},
+      body:JSON.stringify({tool:'_shutdown',args:{}})});
+    if (!response.ok || !(await response.json()).stopping) return true;
+    for (let i=0;i<30;i++) {
+      await sleep(100);
+      try { const probe=await fetch(origin+'/mcp',{method:'GET',redirect:'error',signal:AbortSignal.timeout(1500)});await probe.body?.cancel(); }
+      catch (error) { if(error.cause?.code==='ECONNREFUSED') break; throw error; }
+      if(i===29) throw Error('Previous OfficeSDK service is still closing.');
+    }
+  }
+  fs.rmSync(pending,{force:true});
+  return false;
+}
+if (!await currentService()) {
   const fd = fs.openSync(path.join(data,'service.log'),'a',0o600);
   try {
     const child=spawn(process.execPath,[path.join(project,'src/service.mjs')],{windowsHide:true,detached:true,stdio:['ignore',fd,fd]});

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {hosts} from '../../packages/installer/bin/hosts.mjs';
@@ -19,5 +20,6 @@ for(const [host,route] of Object.entries(routes)) {
   if(bytes.length!==route.size||createHash('sha256').update(bytes).digest('hex')!==route.sha256)throw Error('Invalid release asset for '+host);
   checked.push(host);
 }
+if (!missing.length) execFileSync('python3',[fileURLToPath(new URL('./verify-host-scope.py',import.meta.url)), folder, common],{stdio:['ignore','inherit','inherit']});
 console.log(JSON.stringify({version:packed.version,verifiedAssetsFor:checked,missing,complete:missing.length===0},null,2));
 if(missing.length)process.exitCode=1;

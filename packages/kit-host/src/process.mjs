@@ -1,3 +1,4 @@
+import {verifySaved} from './saved-package.mjs';
 import { spawn as spawnChild } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -48,6 +49,7 @@ export function lockWorkRoot(work, holder = randomUUID()) {
  * `suspend` also keeps it from starting again until `resume` (a plugin update replaces its executables).
  */
 export class KitProcess extends EventEmitter {
+  verifySaved = verifySaved;
   #child = null;
   #client = null;
   #generation = 0;

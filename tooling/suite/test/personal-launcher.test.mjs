@@ -38,3 +38,27 @@ test('Kimi registers a package-local executable and Qwen records the Python used
   const qwen=JSON.parse(await readFile(path.join(home,'Qwen Work/.mcp.json'),'utf8'));
   assert.equal(qwen.mcpServers.officesdk.command,python.stdout.trim());
 });
+
+test('personal imports preserve test builds and reject malformed or mismatched runtime identifiers',async t=>{
+  const python=spawnSync('python3',['--version']);
+  if(python.error?.code==='ENOENT')return t.skip('Python 3 is required to build personal imports');
+  const home=await mkdtemp(path.join(tmpdir(),'officesdk-personal-test-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const script=fileURLToPath(new URL('../../../adapters/native/personal/build-imports.py',import.meta.url));
+  const license=fileURLToPath(new URL('../../../LICENSE',import.meta.url));
+  const version='1.0.10-test.12';
+  const runtime='.officesdk/personal/versions/'+version+'-abc123456789abcd';
+  const build=(dir,v)=>spawnSync('python3',['-IB',script,home,dir,v,license],{encoding:'utf8'});
+  for(const [dir,v] of [[runtime,'1.0.10-test.11'],[runtime+'/..',version],[runtime.slice(0,-1),version],
+    [runtime.replace('test.12','test.x'),'1.0.10-test.x']]){
+    const bad=build(dir,v);
+    assert.notEqual(bad.status,0);
+    assert.match(bad.stderr,/Invalid OfficeSDK runtime identity/);
+  }
+  const result=build(runtime,version);
+  assert.equal(result.status,0,result.stderr);
+  for(const name of ['Kimi Work/kimi.plugin.json','Qwen Work/.claude-plugin/plugin.json'])
+    assert.equal(JSON.parse(await readFile(path.join(home,name),'utf8')).version,version);
+  for(const name of ['QwenWork','DoubaoWork'])
+    assert.ok(existsSync(path.join(home,'OfficeSDK-'+name+'-'+version+'.zip')));
+});

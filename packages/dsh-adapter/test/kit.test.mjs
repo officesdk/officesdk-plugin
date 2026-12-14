@@ -41,6 +41,8 @@ async function load(t, { mode = 'workspace-write', kitProcess, environment: over
   const writer = createWriter({ ctx: ctxLike, workspaceFiles, dataRoot: data, writableRoots, atomic: { withFileLock, writeFileAtomic } });
   // `kitProcess: null` leaves the Host to find Kit itself (environment.kitRoot / host).
   const kit = kitProcess === null ? undefined : kitProcess ?? new KitProcess({ binary: process.execPath, work: join(data, 'kit'), restartMs: [50], killGraceMs: 300, spawn: (bin, args, options) => spawn(process.execPath, [FAKE_KIT, ...args], options) });
+  // Only the fake protocol runner emits non-OOXML markers.
+  if (kit && !kitProcess) kit.verifySaved=undefined;
   const app = new Context();
   const provided = { workspaceFiles, webServer: { register: () => () => {} }, connection: { admit: () => ({ rejection: 403 }) },
     typert: { lookups: { get: () => ({ resolve: async id => ({ sessionId: id, workspaceRoot: ws }) }) } } };
@@ -216,4 +218,27 @@ test('rebinding a Kit view checks the file: another program\'s write is source-c
   assert.deepEqual(await service.rebind(scope, view.id, 2, false, signal()), { revision: 2, state: 'active', version: 'v2' });
   versions.set(join(ws, 'deck.pptx'), 'v3');
   await assert.rejects(service.rebind(scope, view.id, 3, false, signal()), remoteCode('officesdk/source-changed'));
+});
+
+test('local file menu checks the open document and recovers a checkpoint without replacing it',async t=>{
+  const {service,scope,ws}=await load(t,{environment:{localFileActions:true}});
+  const first=await readFile(new URL('../../../test/fixtures/sample.docx',import.meta.url));
+  await writeFile(join(ws,'a.docx'),first);
+  const view=await service.open(scope,'a.docx',1,'edit',signal());
+  const act=(action,selected=scope)=>service.fileMenuAction(selected,view.id,action,signal());
+  for (const verb of ['ask','native','apply']) {
+    await assert.rejects(act({kind:'document-chat',verb}),remoteCode('officesdk/unsupported-operation'));
+  }
+  const info=await act('health');
+  assert.equal(info.access,'allowed');
+  assert.equal(info.diskCurrent,true);
+  assert.equal(info.tools,null);
+  assert.equal((await act('audit')).format,'docx');
+  await assert.rejects(act('versions',{...scope,sessionId:'different'}),remoteCode('officesdk/forbidden'));
+  const {versions:[id]}=await act('checkpoint');
+  assert.deepEqual((await act('versions')).versions,[id]);
+  const {path}=await act('restore:'+id);
+  assert.notEqual(path,join(ws,'a.docx'));
+  assert.deepEqual(await readFile(path),first);
+  assert.deepEqual(await readFile(join(ws,'a.docx')),first);
 });

@@ -1,3 +1,4 @@
+import {writePersonalSkills} from './native-skills.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -23,6 +24,7 @@ try {
   await fs.cp(path.join(repo,'packages/dsh-adapter/src/host/fetch'),path.join(pkg,'runtime'),{recursive:true});
   await fs.copyFile(path.join(repo,'components/kit-manifest.json'),path.join(pkg,'kit-manifest.json'));
   await fs.cp(path.join(repo,'adapters/native/personal'),path.join(pkg,'personal'),{recursive:true});
+  await writePersonalSkills(path.join(pkg,'personal'));
   manifest.files.push('personal','runtime','kit-manifest.json','NOTICE');
   await fs.writeFile(path.join(pkg,'package.json'),JSON.stringify(manifest,null,2)+'\n');
   execFileSync('npm',['pack','--pack-destination',output],{cwd:pkg,stdio:'inherit'});

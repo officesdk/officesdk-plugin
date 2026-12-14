@@ -67,12 +67,18 @@ export class DocumentController {
     this.request = { loaded, failed };
     this.controller = new AbortController();
     const { signal } = this.controller;
-    this.set({ mode, dirty: false, diverged: false, loading: true, ready: false, error: undefined, errorCode:undefined, plannedSlides:undefined, diskSaveConfirmed:false, autoSaving:false, engine: undefined, reconnecting, url: previousUrl, fallback: undefined, handEdited: undefined, autosaveFailed: undefined, modeBlocked: undefined, history: undefined,
+    this.set({ mode, dirty: false, diverged: false, loading: true, ready: false, error: undefined, errorCode:undefined, plannedSlides:undefined, diskSaveConfirmed:false, connectionLost:false, autoSaving:false, engine: undefined, reconnecting, url: previousUrl, fallback: undefined, handEdited: undefined, autosaveFailed: undefined, modeBlocked: undefined, history: undefined,
       saveState: undefined, saveFailed: undefined, saveFailedSeen: undefined, authorizePrompt: undefined, changeAnchors:undefined });
     this.scheduler.clearTimeout(this.savedTick);
     // The mode a retry or reopen returns to; a preview is only ever a fallback from it.
     if (mode !== 'preview') this.editorMode = mode;
-    this.timer = this.scheduler.setTimeout(() => this.fail(Object.assign(new Error('Document rendering timed out'),{code:'officesdk/timeout'})), this.timeoutMs);
+    const resetDeadline = () => {
+      this.scheduler.clearTimeout(this.timer);
+      this.timer = this.scheduler.setTimeout(() => {
+        if (!signal.aborted && this.state.loading) this.fail(Object.assign(new Error('Document rendering timed out'), { code: 'officesdk/timeout' }));
+      }, this.timeoutMs);
+    };
+    resetDeadline();
     // The universal package downloads its document engine on first use (spec 261110-universal-package §4.2 step 7):
     // while open waits, show how far it is and do not count the download against the rendering timeout.
     const watchEngine = () => {
@@ -82,8 +88,7 @@ export class DocumentController {
         if (status?.state === 'downloading' || status?.state === 'waiting') {
           // `fallback`: the editor gave up on npm and comes from another source (only when the download profile lists one after npm).
           this.set({ engine: { received: status.received ?? 0, total: status.total ?? 0, ...status.fallback?.includes('npm') && { fallback: true }, ...status.platformStatus === 'test' && { testing: true } } });
-          this.scheduler.clearTimeout(this.timer);
-          this.timer = this.scheduler.setTimeout(() => this.fail(Object.assign(new Error('Document rendering timed out'),{code:'officesdk/timeout'})), this.timeoutMs);
+          resetDeadline();
         } else if (this.state.engine) this.set({ engine: undefined });
       }, () => {}).finally(() => { if (!signal.aborted && !this.lease && this.state.loading) this.engineTimer = this.scheduler.setTimeout(watchEngine, 1000); });
     };
@@ -109,6 +114,18 @@ export class DocumentController {
       if (signal.aborted) { release(lease); return; }
       if (!lease || typeof lease.id !== 'string' || lease.revision !== revision || !['docx', 'xlsx', 'pptx'].includes(lease.format)) throw new Error('Invalid document lease');
       this.lease = lease;
+      // Electron can suspend animation frames in a covered window. Only the renderer
+      // may wait for visibility. The host open RPC above always has a deadline.
+      const doc = this.events.document;
+      if (lease.backend === 'kit' && doc?.addEventListener) {
+        const onVisibility = () => {
+          if (signal.aborted || !this.state.loading || this.state.ready) return;
+          if (doc.hidden) this.scheduler.clearTimeout(this.timer);
+          else resetDeadline();
+        };
+        doc.addEventListener('visibilitychange', onVisibility, { signal });
+        if (doc.hidden) onVisibility();
+      }
       if (typeof lease.platform === 'string') this.platform = lease.platform;
       this.savedVersion = lease.version;
       this.editRevision = lease.editRevision ?? 0;
@@ -709,18 +726,38 @@ export class DocumentController {
     return result;
   }
 
-  scheduleRenew(expiresInMs) {
+  scheduleRenew(expiresInMs, attempt = 0) {
+    const lease = this.lease;
+    const current = () => !!lease && lease === this.lease && !this.controller?.signal.aborted;
     const interval = Number.isFinite(expiresInMs) && expiresInMs > 0 ? Math.max(1, Math.min(RENEW_MAX_MS, Math.floor(expiresInMs / 3))) : RENEW_MAX_MS;
     this.renewTimer = this.scheduler.setTimeout(async () => {
+      if (!current()) return;
       try {
-        const result = await this.call('renew', { id: this.lease.id });
-        if (this.lease) this.scheduleRenew(result?.expiresInMs ?? expiresInMs);
+        const result = await this.call('renew', { id: lease.id });
+        if (!current()) return;
+        if (this.state.connectionLost) this.set({connectionLost:false});
+        this.scheduleRenew(result?.expiresInMs ?? expiresInMs);
       } catch (error) {
-        // A Kit view goes stale when the document service restarts: reopen; its unsaved edits are in Kit.
-        if (error?.details?.rebuild && this.state.backend === 'kit') return this.reopen();
+        if (!current()) return;
+        const kit = this.state.backend === 'kit';
+        const transient = ['officesdk/unavailable','officesdk/timeout','ECONNRESET','ETIMEDOUT'].includes(error?.code)
+          || (!error?.code && /disconnect|network|fetch|socket|timed out|transport/i.test(error?.message));
+        if (kit && transient && attempt < 3) {
+          this.set({connectionLost:true});
+          return this.scheduleRenew(expiresInMs, attempt+1);
+        }
+        // Never tear down a dirty iframe on a transport failure. A delayed
+        // receipt is not permission to repeat the edit or save.
+        if (kit && (transient || error?.code === 'officesdk/lease-unavailable' || error?.details?.rebuild)) {
+          if (this.state.unstaged || (this.state.dirty && !error?.details?.rebuild) || this.state.autoSaving || this.pending.size) {
+            this.set({connectionLost:true});
+            return this.scheduleRenew(expiresInMs, 4);
+          }
+          if (!transient) return this.reopen();
+        }
         this.fail(error);
       }
-    }, interval);
+    }, attempt ? [0,750,1500,3000,15000][attempt] : interval);
   }
 
   fail(error) {

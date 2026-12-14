@@ -1,13 +1,13 @@
 import { officeRibbonTerms } from './ribbon-terms.mjs';
 import {startWriterWithoutRulers} from './writer-start.mjs';
 import {rememberFileZoom,withZoomMenu} from '../../../workspace/file-zoom.mjs';
-import {applyCompletedView} from '../../../workspace/completed-view.mjs';
+import {alignFirstWriterPage, applyCompletedView} from '../../../workspace/completed-view.mjs';
 import { executeRibbonAction } from '../../../workspace/ribbon-actions.mjs';
 import { createFrameChannel, quietModals, serveAgent } from './frame.mjs';
 
 export { quietModals };
 import { createWriterImages } from './kit-writer-images.mjs';
-import { installSheetMediaBridge, sheetMediaReference, startSheetEditor } from './kit-sheet-assets.mjs';
+import { installSheetMediaBridge, sheetMediaReference, startSheetEditor, recalculateSheet } from './kit-sheet-assets.mjs';
 import { createSelectionFeature, createSelectionUi } from './selection-ui.mjs';
 import { installEditorChrome } from './editor-chrome.mjs';
 import { installWriterOutline } from './writer-outline.mjs';
@@ -232,6 +232,8 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       async cancel(resourceRef) { await call(fetchImpl, new URL(`media?reference=${encodeURIComponent(resourceRef)}`, base), { method: 'DELETE' }); },
     };
 
+    // Some native shells own persistence. Those hosts have no Kit zoom endpoint.
+    const hostZoom = params.get('zoomOwner') === 'host';
     let initialZoom;
     let editor, agent, selection, chrome, rebuilding = null, dirtyNotified = false, printing = false, historyOff, lastHistory;
     let writerOutline, hostFocus = false;
@@ -368,11 +370,12 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       writerImages = images;
       const created = await createEditor(root, displayMode, meta.mode === 'edit', images?.attachmentStore);
       // Whether a change is the user's is decided when the editor makes it, not when the Host accepts it.
+      let viewportBody;
       created.on('change', change => {
         if (preparingPresentation) return;
         const applying = agent?.applying === true;
         if (applying) acted = true;
-        const inert = !acted;
+        const inert = !acted || (viewportBody !== undefined && viewportBody === change.body);
         const manual = !applying && !inert;
         if (manual) agent?.handOff?.();
         queue.push(images ? images.change(change) : change, { manual, ...(inert && { inert: true }) });
@@ -380,7 +383,13 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       // A fault while the editor is still mounting fails the mount itself (start() rejects); only a mounted editor rebuilds.
       created.on('transferFault', () => { if (editor === created) void rebuild(new PageError('unavailable', 'A change could not be delivered.', { rebuild: true })); });
       created.on('saveIntent', () => channel.notify('save-request', { editRevision: queue.sent }));
-      if (meta.suite === 'sheet') await startSheetEditor(window, created, sheetLanguage, sheetCatalog?.namespaces);
+      if (meta.suite === 'sheet') await startSheetEditor(window, created, sheetLanguage, sheetCatalog?.namespaces, {
+        root, signal: lifetime.signal, editable: meta.mode === 'edit',
+        publish(body, notify) {
+          viewportBody = body;
+          try { notify(); } finally { viewportBody = undefined; }
+        },
+      });
       else if (meta.suite === 'document' && window.MutationObserver) await startWriterWithoutRulers(created, root, lifetime.signal);
       else await created.start();
       editor = created;
@@ -403,16 +412,18 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
               root.setAttribute('data-meeting-font-fix', '');
           });
         } catch (error) { console.warn('officesdk: meeting font detection unavailable', error); }
-        if(!writerPosition && !meta.previousZoom)initialZoom=fitWholeWriterPage(document);
+        if(!writerPosition && !meta.previousZoom && !(hostZoom && params.has('previousZoom')))initialZoom=fitWholeWriterPage(document);
       }
-      if(!preparingPresentation&&!playbackFrame){
+      if(!preparingPresentation&&!playbackFrame&&(!hostZoom||writerPosition)){
         initialZoom=Promise.resolve(initialZoom).then(()=>rememberFileZoom(document,meta.suite,writerPosition?.zoom ?? meta.previousZoom,
-          value=>call(fetchImpl,new URL('zoom',base),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({value})}))).catch(()=>{});
+          value=>hostZoom ? undefined : call(fetchImpl,new URL('zoom',base),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({value})}))).catch(()=>{});
       }
-      if (writerPosition) {
+      if (writerPosition || (meta.suite === 'document' && meta.previousZoom)) {
         await initialZoom;
         await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
-        root.querySelector('.writer-document-preview__scroll')?.scrollTo({...writerPosition.offset, behavior:'instant'});
+        // Writer centers a restored zoom. Only a live recovery has a reading position to preserve.
+        if (writerPosition) root.querySelector('.writer-document-preview__scroll')?.scrollTo({...writerPosition.offset, behavior:'instant'});
+        else alignFirstWriterPage(document);
       }
       watchHistory();
       agent = createAgent?.({ editor, document, channel, view: base, locale, writerImages: images });
@@ -483,9 +494,14 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       // `settle: false` (autosave) only waits for what was already sent: an IME composition or a cell being
       // edited stays with the user.
       async flush(args) {
+        // A save can arrive while a multi-cell edit is still recalculating its formulas.
+        await writes;
         if (rebuilding) await rebuilding;
         if (!editor) throw new PageError('no-editor', 'The editor is not ready.');
-        if (meta.mode === 'edit' && args?.settle !== false) await editor.prepare();
+        if (meta.mode === 'edit' && args?.settle !== false) {
+          if (meta.suite === 'sheet' && args?.retryFormulaCache === true) await recalculateSheet(editor);
+          await editor.prepare();
+        }
         await queue.idle();
         await reviews?.flush();
         if (queue.stopped) throw new PageError('stage-failed', 'The latest changes did not reach the document service; the editor is reloading.');
@@ -532,6 +548,9 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
           await start;
           return {ok:true};
         }
+        if (args?.deliverNewDeck && meta.suite === 'presentation' && meta.mode === 'edit') {
+          return {applied: await agent?.deliverNewDeck?.() ?? false};
+        }
         if (args?.endGeneration) {
           if (meta.suite === 'presentation' || agent?.creating) await commit(undefined, () => agent?.endGeneration?.());
           return {ok:true};
@@ -548,12 +567,9 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       changeDetail: async (args, abort) => {
         if (meta.mode !== 'edit' || !selection) throw new PageError('read-only', 'Open this document for editing.');
         if (args.action === 'remove') { acted = true; return delivered(selection.changeDetail(args, abort)); }
-        if (args.action === 'accept') {
-          const result=await selection.changeDetail(args, abort);
-          await reviews?.flush().catch(() => {});
-          return result;
-        }
-        return selection.changeDetail(args, abort);
+        const result = await selection.changeDetail(args, abort);
+        if (result?.accepted) await reviews?.flush().catch(() => {});
+        return result;
       },
       readSelection: async () => {
         const selected = meta.mode === 'edit' ? await agent?.readSelection?.() : undefined;

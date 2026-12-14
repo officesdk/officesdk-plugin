@@ -48,13 +48,14 @@ async function tree(files) {
 const X = `sha512-${createHash('sha512').update('x').digest('base64')}`;
 const CATALOG = JSON.stringify({ v: 1, layer: 'full', remoteCatalog: false, skills: {
   'shimo-pptx': [{ version: '0.0.9', files: { 'SKILL.md': { sha512: X } } }],
+  'shimo-xlsx': [{ version: '1.0.0', files: { 'SKILL.md': { sha512: X } } }],
   'shimo-docx': [{ version: '0.0.5', files: { 'SKILL.md': { sha512: X } } }],
 } });
 const SOURCES = JSON.stringify({ v: 1, profile: 'public', profiles: { public: { kit: ['release'], editor: ['release'], skills: { sources: ['bundled'], catalog: ['bundled'] } } } });
 const M = JSON.stringify({ editor: { files: { 'catalog.json': { sha256: sri('{}') } } } });
 const base = () => ({
   ...Object.fromEntries(REQUIRED.map(name => [name, name === 'package.json' ? JSON.stringify({ name: '@officesdk/officesdk-plugin-dsh', version: '0.1.0', files: ['lib'] }) : name === 'kit-manifest.json' ? M : name === 'skills-catalog.json' ? CATALOG : name === 'download-sources.json' ? SOURCES : 'x'])),
-  'skills/shimo-pptx/SKILL.md': 'x', 'skills/shimo-docx/SKILL.md': 'x',
+  'skills/shimo-pptx/SKILL.md': 'x', 'skills/shimo-docx/SKILL.md': 'x', 'skills/shimo-xlsx/SKILL.md': 'x',
 });
 const FULL = { kitManifest: M, version: '0.1.0', layer: 'full' };
 
@@ -81,8 +82,8 @@ test('universalProblems: what may not ship, what must, and the manifest byte for
 });
 
 test('universalProblems: the public build carries exactly its two skills, complete, from the bundled public profile (261113)', async () => {
-  const extra = await universalProblems(await tree({ ...base(), 'skills/shimo-xlsx/SKILL.md': 'x' }), FULL);
-  assert.ok(extra.includes('skills/shimo-xlsx must not ship in the public build'), extra.join(' | '));
+  const extra = await universalProblems(await tree({ ...base(), 'skills/shimo-extra/SKILL.md': 'x' }), FULL);
+  assert.ok(extra.includes('skills/shimo-extra must not ship in the public build'), extra.join(' | '));
   const lost = base(); delete lost['skills/shimo-docx/SKILL.md'];
   const lostProblems = await universalProblems(await tree(lost), FULL);
   assert.ok(lostProblems.includes('skills/shimo-docx/SKILL.md is missing'), lostProblems.join(' | '));
@@ -90,4 +91,15 @@ test('universalProblems: the public build carries exactly its two skills, comple
   assert.ok(remote.includes('the public build carries its skills: skills-catalog.json must be layer full with remoteCatalog false'), remote.join(' | '));
   const other = await universalProblems(await tree({ ...base(), 'download-sources.json': JSON.stringify({ v: 1, profile: 'other' }) }), FULL);
   assert.ok(other.includes('download-sources.json must name the public profile with bundled skills'), other.join(' | '));
+});
+
+test('only an explicit rollback accepts the original two-skill bundle', async () => {
+  const files = base();
+  const catalog = JSON.parse(CATALOG);
+  delete catalog.skills['shimo-xlsx'];
+  delete files['skills/shimo-xlsx/SKILL.md'];
+  files['skills-catalog.json'] = JSON.stringify(catalog);
+  const root = await tree(files);
+  assert.ok((await universalProblems(root, FULL)).includes('skills/shimo-xlsx/SKILL.md is missing'));
+  assert.deepEqual(await universalProblems(root, { ...FULL, rollback: true }), []);
 });

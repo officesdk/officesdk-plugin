@@ -196,7 +196,7 @@ test('runtime context: names the remembered style for any folder of that workspa
   assert.equal(self.styleContext(ws), '', 'default needs no reminder');
   await self.styleMemory.set(ws, 'second');
   const text = self.styleContext(join(ws, 'docs'));
-  assert.match(text, /^Workspace default PPT style \(shimo-pptx\): second \(黑底画报 \/ Dark editorial\)\./);
+  assert.match(text, /^Workspace default PPT style \(officesdk-pptx\): second \(黑底画报 \/ Dark editorial\)\./);
   assert.match(text, /only when the user requests the workspace default/);
   assert.doesNotMatch(text, /--style|offline/i);
   assert.equal(self.styleContext(undefined), '');

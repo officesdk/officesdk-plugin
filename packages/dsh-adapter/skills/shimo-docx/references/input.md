@@ -1,5 +1,7 @@
 # doc JSON 字段
 
+本页参数仅适用于独立的 Python 脚本。编辑器内新建中文公文请使用[公文排版规则](gbt9704/guide.md)。
+
 UTF-8 JSON 对象。单行字段不能含换行。
 
 ## 通用
@@ -14,7 +16,7 @@ UTF-8 JSON 对象。单行字段不能含换行。
 | `signing_unit`、`date` | 落款署名与日期（如"2026年11月2日"） |
 | `fonts` | 覆盖字体：`title`/`body`/`heading`/`secondary`/`footer` |
 | `font_policy` | `named`（默认，写标准字体名）或 `installed`（选本机已装的回退字体） |
-| `draft_label` | 是否在页眉写"草稿 · 待核定"：redhead 默认 true，plain 默认 false |
+| `draft_label` | 是否在页眉写"草稿 · 待核定"：默认 false，仅在用户指定时设置 |
 
 ## 正文块
 

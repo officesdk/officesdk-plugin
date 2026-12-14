@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { columnIndex, columnLetters, describeXlsxSteps, parseRange, rangeText, summarizeWorkbook, validateXlsxOps, xlsxProgress } from '../src/index.mjs';
 import { sheetSelectionMethods } from '../src/browser/selection-edit.mjs';
-import { chartPosition, createKitSheetAgent, inspectWorkbook, runXlsxSteps } from '../src/browser/sheet-agent.mjs';
+import { chartPosition, createKitSheetAgent, inspectWorkbook, prepareStockEntries, runXlsxSteps } from '../src/browser/sheet-agent.mjs';
 
 /** A stand-in for the patched `editor.api.sheet`: worksheets of cells `{ value?, formula?, ...format }`, calls recorded. */
 function fakeSheet({ sheets = [{ name: 'Sheet1', rows: 50, columns: 10 }], failOn, bounding = true } = {}) {
@@ -42,6 +42,41 @@ function fakeSheet({ sheets = [{ name: 'Sheet1', rows: 50, columns: 10 }], failO
   };
   return { api, book, calls };
 }
+
+test('replacing formulas clears just the written cells in each write mode, including clearRange', async () => {
+  for (const opts of [{}, {rowByRow:true}, {rowByRow:true,cellByCell:48},
+    {creationTracks:{select:async()=>{},finish:()=>{}}}]) {
+    const { api, book, calls } = fakeSheet();
+    const data = book[0].cells;
+    for (const key of ['0,0','0,1','0,2','1,0','1,1','1,2','2,0']) data.set(key,{formula:'=1+2',bold:true});
+    const { steps } = validateXlsxOps([
+      {op:'setValues', range:'A1', values:[['',null,'=5+6'],[0,'确认',false]]},
+      {op:'clearRange', range:'A3'},
+    ], inspectWorkbook(api));
+    await runXlsxSteps(api, steps, opts);
+    // The fake setValue also deletes formulas, so assert the explicit SDK clears.
+    assert.deepEqual(calls.filter(([name]) => name === 'setData').map(row => row[2]).sort(),
+      ['A1','A2','A3','B1','B2','C2']);
+    assert.equal(data.get('0,2').formula,'=5+6');
+    assert.equal(data.get('1,0').value.value,0);
+    assert.equal(data.get('1,1').value.value,'确认');
+    assert.equal(data.get('1,2').value.value,false);
+  }
+});
+
+test('a refused write restores the previous formula and cancellation leaves untouched rows alone', async () => {
+  const fake = fakeSheet({failOn:'setValue'});
+  fake.book[0].cells.set('0,0',{formula:'=2+3'});
+  const ops = [{op:'setValues', range:'A1', values:[[0],['']]}];
+  await assert.rejects(runXlsxSteps(fake.api, validateXlsxOps(ops,inspectWorkbook(fake.api)).steps), /refused/);
+  assert.equal(fake.book[0].cells.get('0,0').formula,'=2+3');
+  const other = fakeSheet();
+  other.book[0].cells.set('1,0',{formula:'=7+8'});
+  const controller = new AbortController();
+  await assert.rejects(runXlsxSteps(other.api,validateXlsxOps(ops,inspectWorkbook(other.api)).steps,
+    {rowByRow:true, signal:controller.signal, wait:async()=>controller.abort()}), /Stopped/);
+  assert.equal(other.book[0].cells.get('1,0').formula,'=7+8');
+});
 
 test('A1 addresses convert both ways', () => {
   assert.equal(columnIndex('A'), 0); assert.equal(columnIndex('Z'), 25); assert.equal(columnIndex('AA'), 26); assert.equal(columnIndex('ab'), 27);
@@ -321,10 +356,89 @@ test('summary finds formula-only sheets, respects right-edge and read limits', (
   assert.equal(clipped.sheets[0].values[0].length,4);
 });
 
+test('a blank-looking formula row below the SDK used range is included without counting empty styles',()=>{
+  for (const width of [5, 30, 5000]) {
+    const {api,book}=fakeSheet({sheets:[{name:'Ledger',rows:10000,columns:width}]});
+    const ws=api.workbook.getWorksheets()[0];
+    api.workbook.getWorksheets=()=>[ws];
+    const get=ws.getRange;
+    ws.getUsedRange=()=>get({row:0,column:0,rowCount:103,columnCount:5});
+    ws.getRange=r=>{assert.ok(r.rowCount*r.columnCount<=2000);return get(r)};
+    book[0].cells.set('103,4',{formula:'=IF(C104="","",C104-D104)'});
+    book[0].cells.set('104,4',{bold:true});
+    const summary=summarizeWorkbook(inspectWorkbook(api)).sheets[0];
+    assert.equal(summary.used,'A1:E104');
+    assert.equal(summary.formulas.E104,'=IF(C104="","",C104-D104)');
+  }
+});
+
 test('selection rewrite refuses to acknowledge an SDK write that did not change the grid',async()=>{
   const {api,book}=fakeSheet();
   book[0].cells.set('0,0',{value:'Windows106'});
   const editor=sheetSelectionMethods({api:()=>api,locked:fn=>fn(),apply:async()=>{}});
   const anchor={sheet:'Sheet1',row:0,column:0,rowCount:1,columnCount:1};
   await assert.rejects(editor.rewriteSelection({anchor,cells:[[{text:'Windows106',raw:'Windows106'}]],values:[['expanded']]}),{code:'write-unverified'});
+});
+
+test('a formula batch drains the second SDK changeset before releasing the edit lock', async () => {
+  const fake = fakeSheet({ bounding: false }), calls = [];
+  const agent = createKitSheetAgent({
+    editor: { api: { sheet: fake.api }, prepare: async () => calls.push(agent.applying) },
+    document: fakePage(), animate: () => false, wait: async () => {},
+  });
+  await agent.apply({ ops: [{ op:'setFormula', cell:'E3', formula:'=C3-D3' }] });
+  assert.deepEqual(calls, [true, true]);
+  calls.length = 0;
+  await agent.apply({ ops: [{ op:'setValues', range:'C3:E3', values:[[20,3,'=C3-D3']] }] });
+  assert.deepEqual(calls, [true, true]);
+  assert.equal(agent.applying, false);
+});
+
+test('New stock ledgers retain identifiers, calculate with numbers and leave unfilled balances blank',()=>{
+  const workbook={sheets:[{name:'物料',active:true,rowCount:100,columnCount:12}]};
+  const values=[['编号','物料名称','入库数量','领用数量','结余'],['007','胸牌','20','3','=C2-D2'],['008','挂绳','0',null,'=E2+C3-D3']];
+  const {steps}=validateXlsxOps([{op:'setValues',range:'A1:E3',values},
+    {op:'setFormula',cell:'E4',formula:'=E3+C4-D4'},{op:'setFormula',cell:'E5',formula:'=SUM(C2:C5)-SUM(D2:D5)'}],workbook);
+  prepareStockEntries(steps,workbook,true);
+  assert.deepEqual(steps[0].values[1],['007','胸牌',20,3,'=IF(COUNTA(C2:D2)=0,"",C2-D2)']);
+  assert.equal(steps[0].values[2][2],0);
+  assert.deepEqual(steps[0].textCodes,[{row:1,column:0},{row:2,column:0}]);
+  assert.equal(steps[1].formula,'=IF(COUNTA(C4:D4)=0,"",E3+C4-D4)');
+  assert.equal(steps[2].formula,'=SUM(C2:C5)-SUM(D2:D5)');
+  assert.equal(values[1][2],'20');
+});
+
+test('Imported ledgers preserve formulas, text codes, large numbers and unrelated cells',()=>{
+  const formula='IF(COUNT(D4:E4)=0,"",D4-E4)';
+  const cells={range:{row:2,column:1},rows:[['物料名称','单位','入库','领用','结余'].map(text=>({text})),[{},{},{},{},{formula}]]};
+  const workbook={sheets:[{name:'物料',active:true,rowCount:100,columnCount:12,cells}]};
+  const {steps}=validateXlsxOps([{op:'setValues',range:'B4:E5',values:[['001','条','12','4'],['002','条','15','2']]},
+    {op:'setValues',range:'D4:E4',values:[['0001','1234567890123456']]},
+    {op:'setFormula',cell:'F4',formula:'=D4-E4'}],workbook);
+  prepareStockEntries(steps,workbook,false);
+  assert.deepEqual(steps[0].values,[['001','条',12,4],['002','条','15','2']]);
+  assert.deepEqual(steps[1].values,[['0001','1234567890123456']]);
+  assert.equal(steps[2].formula,'=D4-E4');
+  assert.equal(cells.rows[1][4].formula,formula);
+});
+
+test('a pending calculation differs from a calculated empty string and zero', () => {
+  const row = [
+    {formula:'B2-C2',value:null,text:''},
+    {formula:'IF(A3="","",1)',value:{type:'primitive',value:''},text:''},
+    {formula:'D3-D3',value:{type:'primitive',value:0},text:'0'},
+  ];
+  const used = {column:0,row:0,rowCount:1,columnCount:3,getData:()=>[row]};
+  const ws = {name:'S',id:'s',rowCount:1,columnCount:3,getUsedRange:()=>used};
+  const book = inspectWorkbook({workbook:{getWorksheets:()=>[ws]}});
+  assert.deepEqual(book.sheets[0].cells.rows[0].map(c=>c.calculationPending),[true,undefined,undefined]);
+  assert.deepEqual(summarizeWorkbook(book).sheets[0].values,[['','','0']]);
+});
+
+test('text identifiers retain leading zeroes on a later edit outside an inventory table',()=>{
+  const book={sheets:[{name:'Orders',active:true,rowCount:40,columnCount:8}]};
+  const {steps}=validateXlsxOps([{op:'setValues',range:'B4:D5',values:[['0012',0,'0'],['ZIP','01234','=A1']]}],book);
+  prepareStockEntries(steps,book,false);
+  assert.deepEqual(steps[0].textCodes,[{row:3,column:1},{row:4,column:2}]);
+  assert.deepEqual(steps[0].values,[['0012',0,'0'],['ZIP','01234','=A1']]);
 });

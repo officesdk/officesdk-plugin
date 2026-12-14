@@ -31,7 +31,16 @@ OfficeSDK（npm 包 `@officesdk/officesdk-plugin-dsh`，DSH 插件列表里显�
 - **本机完成**：打开、编辑、保存都在用户电脑上进行，不需要任何服务端。
 - **office-kit 是外部组件**：Kit 与编辑器页面属于外部组件 office-kit，不在本仓库里（见 [../NOTICE](../NOTICE)）。
 
-DSH 版本要求写在 `packages/dsh-adapter/package.json` 的 `engines.dsh`（现为 `>=0.2.1-rc.3 <0.3.0-0`）；平台成熟度写在
+1.0.10 的 Word 与 Excel 技能和通用修复覆盖各个宿主。技能按各端已有入口调用，工具参数以当前宿主的声明为准。DSH 单独提供任务续跑、子任务调度、MCP 资料整合、IM 发起、浮窗、批量审阅和光标等待确认提示。
+
+非 DSH 构建使用 v1.0.9 的宿主接口和审阅界面，在临时目录内加入当前原生适配器、引擎修复、Word 和 Excel 技能。构建需能读取对应的 Git 提交。导出源码构建时可用 `OFFICESDK_NATIVE_BASE_REPO` 指向含该提交的本地仓库。执行 `node tooling/suite/verify-release-set.mjs <产物目录>` 同时检查路由、文件校验值、技能资源及 DSH 专属入口。
+
+DSH 版本由 `packages/dsh-adapter/package.json` 的 `engines.dsh` 声明。支持 0.2 系列从 0.2.1-rc.3 起、0.3 系列从 0.3.0-rc.1 起。0.4 的预发布版和正式版暂不在范围内。
+0.3 增加了 `connection.authentication` 服务。插件按宿主实际提供的服务注入，两个系列均由宿主的 `connection.admit` 鉴权。
+扩大版本范围时，同步核对 DSH 的 peer 依赖和生成的 `capabilities.json`，在新旧宿主分别验证安装、升级、打开、编辑、保存与重开。
+用 `node tooling/suite/check-dsh-compatibility.mjs <解包后的插件目录> <旧版DSH目录> <新版DSH目录>` 检查版本边界。每个 DSH 目录须包含该版本的 `node_modules`，脚本直接使用对应宿主的版本判定函数。
+
+平台成熟度写在
 `packages/dsh-adapter/capabilities.source.json`（现在 darwin-arm64 为 `stable`，win32-x64 为 `test`）。
 
 ## 2. 架构

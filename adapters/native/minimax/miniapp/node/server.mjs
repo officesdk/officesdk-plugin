@@ -118,7 +118,7 @@ export async function serve(context,{workspace,engine,kitDir=path.join(engine,'k
         plans.set(file,plan);
         await persist();
       }
-      if (plan.style==='content') return {file,planId:plan.planId,needsUserConfirmation:true,next:'在本次聊天用 ask_user 仅确认页数，提交后执行 confirm。取消则停止。',suggestedSlideCount:plan.count,designMode:'content'};
+      if (plan.style==='content') return {file,planId:plan.planId,needsUserConfirmation:true,next:'在本次聊天调用一次 ask_user，且只给一道页数单选题。不要追问其他资料或模板。以用户提交页数执行 confirm，取消则停止。',suggestedSlideCount:plan.count,designMode:'content'};
       return {file,planId:plan.planId,needsUserConfirmation:true,
         next:'在本次聊天调用 MiniMax 原生 ask_user，两步单选页数和风格，等待实际提交后执行 office_file action=confirm。跳过或取消就停止。',
         suggestedSlideCount:plan.count,suggestedStyle:plan.style,

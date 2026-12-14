@@ -49,17 +49,42 @@ function writerReadingSizes(doc) {
   if(target>0&&body>0)return {target,body};
 }
 
-// Align the first physical page after Writer has finished laying out the reading zoom.
+const pendingOrigin = new WeakMap();
+
+// Writer may replace or recenter the scroll surface after zoom and sidebar
+// layout. Follow only the initial layout and yield to the first user action.
 export function alignFirstWriterPage(doc) {
-  const scroll=doc.querySelector('.writer-document-preview__scroll') ?? doc.querySelector('.writer-next-workbench__viewport');
+  const surface=()=>doc.querySelector('.writer-document-preview__scroll') ?? doc.querySelector('.writer-next-workbench__viewport');
+  const scroll=surface();
   if(!scroll)return;
-  const page=[...scroll.querySelectorAll('svg[data-paint-key="page:1"]')].find(el=>el.getBoundingClientRect().width);
-  const rect=page?.getBoundingClientRect(), viewport=scroll.getBoundingClientRect();
-  scroll.scrollTo({
-    left:rect ? Math.max(0,scroll.scrollLeft+rect.left-viewport.left-scroll.clientLeft) : 0,
-    top:rect ? Math.max(0,scroll.scrollTop+rect.top-viewport.top-scroll.clientTop) : 0,
-    behavior:'instant'
-  });
+  pendingOrigin.get(doc)?.();
+  const reset=el=>el.scrollTo({left:0,top:0,behavior:'instant'});
+  reset(scroll);
+  const win=doc.defaultView;
+  if(!win || !doc.addEventListener)return;
+  const lifetime=new AbortController();
+  const options={capture:true,passive:true,signal:lifetime.signal};
+  let timer;
+  const correct=()=>{
+    const el=surface();
+    if(el && (el.scrollLeft || el.scrollTop))reset(el);
+  };
+  const stop=()=>{
+    lifetime.abort();
+    win.clearTimeout(timer);
+    pendingOrigin.delete(doc);
+  };
+  pendingOrigin.set(doc,stop);
+  for(const event of ['pointerdown','wheel','touchstart','keydown','pagehide'])win.addEventListener(event,stop,options);
+  doc.addEventListener('scroll',event=>{if(event.target===surface())correct();},options);
+  const settle=()=>{
+    win.clearTimeout(timer);
+    if(doc.hidden)return;
+    correct();
+    timer=win.setTimeout(()=>{correct();stop();},1500);
+  };
+  doc.addEventListener('visibilitychange',settle,options);
+  settle();
 }
 
 export async function applyCompletedView(doc,suite,fontPx,sheetPoints) {
@@ -103,7 +128,10 @@ export async function applyCompletedView(doc,suite,fontPx,sheetPoints) {
     const sizes=writerReadingSizes(doc);
     if(!sizes)return false;
     ratio=sizes.target/sizes.body;
-    if(Math.abs(sizes.target-sizes.body)<.25)return true;
+    if(Math.abs(sizes.target-sizes.body)<.25){
+      alignFirstWriterPage(doc);
+      return true;
+    }
   }else{
     const fontInput=q('input[aria-label="字号"],input[aria-label="Font Size" i]');
     const bodyPx=(sheetPoints || parseFloat(fontInput?.value))*96/72;
@@ -123,6 +151,8 @@ export async function applyCompletedView(doc,suite,fontPx,sheetPoints) {
   if(!applied)return false;
   if(sheet){const address=q('.sm-quick-jump input');if(address)await enter(address,'A1');}
   if(!word)return true;
+  // Closing the zoom menu can recenter a wide page on the next paint.
+  await layout();
   alignFirstWriterPage(doc);
   const painted=writerReadingSizes(doc);
   return Boolean(painted && Math.abs(painted.target-painted.body)<.6);

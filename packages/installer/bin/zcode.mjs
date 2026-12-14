@@ -7,7 +7,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 
 const run=promisify(execFile);
-async function materializeWasm(staging,editor) {
+export async function materializeWasm(staging,editor) {
   const loader=await fs.readFile(path.join(staging,'resources/editor/zcode-editor.js'),'utf8');
   const required=new Set([...loader.matchAll(/mcp-([0-9a-f]{64})\.wasm/g)].map(x=>x[1]));
   if(!required.size)throw Error('Missing native module map for the ZCode viewer');
@@ -29,7 +29,7 @@ async function materializeWasm(staging,editor) {
     }
   }
   await visit(editor);
-  if(required.size)throw Error('The verified engine lacks modules required by the ZCode viewer');
+  if(required.size)throw Error('ZCode editor module mismatch. Reinstall the matching OfficeSDK editor resources. Missing SHA-256: '+[...required].join(', '));
 }
 export async function prepareMarket(staging,target,engine,version) {
   const info = path.join(staging,'dist/build-info.json');

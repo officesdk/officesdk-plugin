@@ -2,6 +2,11 @@
 // at startup so both the page geometry and the native toggle agree.
 export async function startWriterWithoutRulers(editor, root, signal) {
   const previousVisibility = root.style.visibility;
+  // Writer's initial ribbon measurement can loop on a very narrow sidebar.
+  // Mount offscreen at a stable width, then restore the real pane before fitting the page.
+  const previousMinWidth = root.style.minWidth;
+  const narrow = root.clientWidth < 575;
+  if (narrow) root.style.minWidth = '575px';
   root.style.visibility = 'hidden';
   let previousTab;
   const findControl = async selector => {
@@ -27,6 +32,7 @@ export async function startWriterWithoutRulers(editor, root, signal) {
     if (multiple && multiple.getAttribute('aria-pressed') !== 'true') multiple.click();
   } finally {
     if (previousTab?.isConnected && !signal.aborted) previousTab.click();
+    if (narrow) root.style.minWidth = previousMinWidth;
     root.style.visibility = previousVisibility;
   }
 }

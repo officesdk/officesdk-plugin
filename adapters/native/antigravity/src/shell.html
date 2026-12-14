@@ -66,11 +66,14 @@
     </div>
     <div id="menu" role="group" aria-label="更多" hidden></div>
   </header>
+  <div id="resume" hidden role="status" style="padding:6px 12px">
+    <span id="resumeText"></span> <button id="resumeButton" type="button">继续生成</button>
+  </div>
   <div id="problem" role="alert"></div>
   <form id="plan" hidden>
     <label>演示页数 <input id="count" type="number" min="1" max="30" required></label>
     <label>风格 <select id="style"><option value="default">通用演示</option><option value="slide-000">空白演示</option><option value="slide-002">团队汇报</option><option value="slide-008">培训分享</option></select></label>
-    <button>确认并创建</button>
+    <button>确认并继续生成</button>
   </form>
   <iframe id="editor" title="OfficeSDK" allow="fullscreen" hidden></iframe>
   <script src="shell.js"></script>

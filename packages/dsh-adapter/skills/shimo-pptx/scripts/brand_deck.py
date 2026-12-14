@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an editable brand-style PPTX from a deck JSON spec (shimo-pptx, offline mode).
+"""Build an editable brand-style PPTX from a deck JSON spec (officesdk-pptx, offline mode).
 
 Usage:
   python brand_deck.py build --spec deck.json --out deck.pptx [--style <name>]
@@ -78,7 +78,7 @@ CHART_FONTS = {'base': 13, 'labels': 13, 'doughnut_labels': 10, 'value_axis': 11
 
 def _find_images():
     """find_images.py beside this script, loaded by path (python -I does not put the script folder on sys.path)."""
-    spec = importlib.util.spec_from_file_location('shimo_find_images', Path(__file__).with_name('find_images.py'))
+    spec = importlib.util.spec_from_file_location('officesdk_find_images', Path(__file__).with_name('find_images.py'))
     module = importlib.util.module_from_spec(spec)
     # No __pycache__ inside the installed skill folder.
     was, sys.dont_write_bytecode = sys.dont_write_bytecode, True
@@ -551,7 +551,7 @@ class Deck:
                 self.rect(s, x, y, w, h, '#000000', alpha=mask, name=key + '-mask')
             return True
         self.rect(s, x, y, w, h, panel_color, name=key + '-panel')
-        self.warnings.append(f'{self.where}：未提供 {key}，图位暂时改为色面。请按 shimo-pptx 补图：先用 scripts/find_images.py 上网找，'
+        self.warnings.append(f'{self.where}：未提供 {key}，图位暂时改为色面。请按 officesdk-pptx 补图：先用 scripts/find_images.py 上网找，'
                              f'找不到合适的用 scripts/theme_art.py 按主题生成配图，写进 {key} 后加 --overwrite 重跑。')
         return False
 

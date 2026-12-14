@@ -265,6 +265,19 @@ test('titles and headings outside a live template are formatted directly (their 
   assert.deepEqual(fake.doc[0].fmt, { size: 22, bold: true, alignment: 'Centered' });
 });
 
+test('expanding a selection keeps the Writer continuation format instead of applying the first Normal paragraph', async () => {
+  const fake = fakeWord({paragraphs:['示例机关','原正文'],marked:false});
+  const doc = await readOf(fake);
+  const {steps} = validateDocxOps([
+    {op:'setText',paragraph:1,text:'扩写一'},
+    {op:'insertParagraph',after:1,ref:'next',text:'扩写二'},
+    {op:'insertParagraph',afterRef:'next',text:'扩写三'},
+  ],doc);
+  await runDocxSteps(fake.Word,steps,doc,{continueSelection:true});
+  assert.deepEqual(fake.doc.map(item=>item.text),['示例机关','扩写一','扩写二','扩写三']);
+  assert.deepEqual(fake.calls.filter(([key])=>['style','styleId','alignment','font'].includes(key)),[]);
+});
+
 test('body text in a non-template document takes the look of the document\'s own body paragraph, found after earlier inserts', async () => {
   const fake = fakeWord({ paragraphs: ['已有正文'], marked: false });
   const original = fake.Word.run;

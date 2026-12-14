@@ -4,7 +4,7 @@
  * bundle, SDK resources, host fonts and page, served by kit-host's HTTP handler; the parent page plays the
  * DSH tab. Each suite starts from a fresh (cold) Kit work root.
  *
- *   node tooling/suite/e2e-kit-suites.mjs [--suite document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|sheet-growth|sheet-appearance|editor-opening|desktop-smoke|all] [--resources packages/dsh-adapter/resources]
+ *   node tooling/suite/e2e-kit-suites.mjs [--suite workflow|document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|sheet-growth|sheet-appearance|editor-opening|desktop-smoke|all] [--resources packages/dsh-adapter/resources]
  *        [--large-docx <file>] [--large-xlsx <file>] [--shots <dir>] [--headed]
  */
 import { createServer } from 'node:http';
@@ -96,9 +96,17 @@ const mediaCount = (file, dir) => Number(execFileSync('sh', ['-c', 'unzip -l "$1
  */
 function alterOnDisk(dir, name) {
   const scratch = mkdtempSync(path.join(tmpdir(), 'kit-alter-'));
-  execFileSync('sh', ['-c', 'cd "$1" && unzip -q "$2" -d z && cd z && printf " " >> "[Content_Types].xml" && zip -q -r -X ../altered.zip .', 'sh', scratch, path.join(dir, name)]);
-  copyFileSync(path.join(scratch, 'altered.zip'), path.join(dir, name));
-  rmSync(scratch, { recursive: true, force: true });
+  // Info-ZIP treats ZIP and ZIPOPT as command-line defaults, including an alternate output archive.
+  const env = { ...process.env };
+  for (const key of ['ZIP', 'ZIPOPT', 'UNZIP', 'UNZIPOPT']) delete env[key];
+  try {
+    execFileSync('unzip', ['-q', path.join(dir, name), '-d', 'z'], { cwd: scratch, env });
+    writeFileSync(path.join(scratch, 'z', '[Content_Types].xml'), ' ', { flag: 'a' });
+    execFileSync('zip', ['-q', '-r', '-X', '../altered.zip', '.'], { cwd: path.join(scratch, 'z'), env });
+    copyFileSync(path.join(scratch, 'altered.zip'), path.join(dir, name));
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 /** One suite's environment: a cold Kit work root, a Host over it, a browser page as the DSH tab. */
@@ -592,6 +600,17 @@ async function localEditSuite(browser) {
         const bar=el.querySelector('path[stroke-linecap="round"]');
         return el.getBoundingClientRect().width && bar && bar.style.display!=='none';
       }).length===2);
+      const expectLabels = labels => f.waitForFunction(expected => {
+        const visible = Array.from(document.querySelectorAll('[data-shimo-agent="cursor"]'))
+          .filter(cursor => cursor.style.display !== 'none').map(cursor => cursor.querySelector('span')?.textContent);
+        return JSON.stringify(visible) === JSON.stringify(expected);
+      }, labels, {timeout:5000});
+      await call('documentUi',{confirmation:{turn:false,selectionIds:[refs[1].id]}});
+      await expectLabels(['Agent · 修改中','Agent · 待用户确认']);
+      await env.shot('second-selection-confirmation');
+      await call('documentUi',{confirmation:null});
+      await expectLabels(['Agent · 修改中','Agent · 修改中']);
+      check(suite,'only the second selected range waits for confirmation and both cursors resume',true);
       if (ppt) {
         const wordName = 'kit-edit.docx';
         copyFileSync(path.join(fixtures,wordName),path.join(env.workspace,wordName));
@@ -1161,10 +1180,32 @@ async function newFileSuite(browser) {
         return Math.abs(paper.top - viewport.top) < 16 && paper.bottom <= viewport.bottom + 16;
       }) : end.sheets[0].active;
       check(suite,'completion returns to the beginning and clears the temporary frames',first && !await frame.locator('[data-shimo-agent=frame]:visible').count());
+      if (word) {
+        await env.page.setViewportSize({width:380,height:744});
+        await frame.waitForFunction(()=>window.innerWidth<=380);
+        await call('documentUi',{readingView:{generated:true}});
+        await env.page.waitForTimeout(400);
+        const origin = () => frame.evaluate(()=>{
+          const s=document.querySelector('.writer-document-preview__scroll');
+          return {x:s.scrollLeft,y:s.scrollTop,maxX:s.scrollWidth-s.clientWidth,maxY:s.scrollHeight-s.clientHeight,
+            zoom:document.querySelector('.editor-statusbar__zoom-value')?.textContent};
+        });
+        const position=await origin();
+        check(suite,'narrow Writer generation ends at both scroll origins',position.maxX>0 && position.maxY>0 && !position.x && !position.y,position);
+        await frame.evaluate(()=>{
+          const scroll=document.querySelector('.writer-document-preview__scroll');
+          scroll.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaX:32,deltaY:96}));
+          scroll.scrollTo(32,96);
+        });
+        await env.page.waitForTimeout(500);
+        const moved=await origin();
+        check(suite,'later manual navigation stays put',moved.x>0 && moved.y>0 && moved.zoom===position.zoom,moved);
+      }
       await call('flush',{});
       await env.docs.save(view.id,env.peer);
       await env.closeView(view,{autosave:false});
-      await env.open(file);
+      const reloaded=await env.open(file);
+      if(reloaded.failed)throw Error(reloaded.failed.message);
       const reopened=await call('inspect',{});
       const sheetXml=word ? '' : unzipText(path.join(env.workspace,file),'xl/worksheets/sheet1.xml');
       check(suite,'saved content survives reopen',word ? texts.every(text=>reopened.paragraphs.some(p=>p.text===text)) : data.every((line,i)=>reopened.sheets[0].cells.rows[i][0].text===line[0]) && sheetXml.includes('<f>B1+C1</f>'));
@@ -1325,15 +1366,21 @@ async function editorOpeningSuite(browser) {
 }
 
 // A round trip through each real editor, including Unicode paths and spaces.
-async function desktopSmokeSuite(browser) {
-  for (const kind of ['docx','tracked-docx','xlsx','pptx']) {
+async function desktopSmokeSuite(browser,workflow=false) {
+  for (const kind of workflow?['docx','xlsx','pptx']:['docx','tracked-docx','xlsx','pptx']) {
     const ext=kind.split('-').at(-1);
-    const suite='desktop-smoke-'+kind;
+    const suite=(workflow?'workflow-':'desktop-smoke-')+kind;
     const env=await environment(browser,suite);
     try {
       const file='兼容 测试.'+ext;
       // sample.docx has Track Changes enabled. Exercise keyboard input there and the Agent on a normal DOCX.
-      copyFileSync(path.join(fixtures,kind==='docx'?'kit-edit.docx':'sample.'+ext),path.join(env.workspace,file));
+      if(workflow){
+        const {renderWork}=await import('../../packages/dsh-adapter/src/tools/work-output.mjs');
+        const units=Array.from({length:ext==='pptx'?20:3},(_,i)=>({
+          title:'单元 '+(i+1),lines:['OfficeSDK draft '+(i+1)],rows:[['OfficeSDK draft '+(i+1),i+1]]
+        }));
+        writeFileSync(path.join(env.workspace,file),await renderWork(ext,units));
+      }else copyFileSync(path.join(fixtures,kind==='docx'?'kit-edit.docx':'sample.'+ext),path.join(env.workspace,file));
       const open=async()=>{
         const opened=await env.open(file);
         if(opened.failed)throw Error(opened.failed.message);
@@ -1345,6 +1392,12 @@ async function desktopSmokeSuite(browser) {
         return response.result;
       };
       const view=await open(), before=await call('inspect'), marker='OfficeSDK 验证 '+ext;
+      if(workflow){
+        const expected=ext==='pptx'?20:3;
+        check(suite,'generated content reaches the editor',JSON.stringify(before).includes('OfficeSDK draft '+expected) &&
+          (ext!=='pptx' || before.slides.length===20),env.errors);
+        await env.shot('opened');
+      }
       const operation=ext==='docx'?{op:'insertParagraph',text:marker}
         :ext==='xlsx'?{op:'setValues',range:'A1',values:[[marker]]}
         :{op:'addTextBox',slideId:before.slides[0].id,text:marker,left:30,top:40,width:350,height:60};
@@ -1370,7 +1423,7 @@ async function desktopSmokeSuite(browser) {
 const browser = await chromium.launch({ headless: !values.headed,
   ...(process.platform==='win32' && process.env.OFFICESDK_TEST_BROWSER ? {executablePath:process.env.OFFICESDK_TEST_BROWSER} : {}) });
 try {
-  for (const [name, run] of [['editor-opening', editorOpeningSuite], ['desktop-smoke', desktopSmokeSuite], ['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite], ['sheet-growth', sheetGrowthSuite], ['sheet-appearance', sheetAppearanceSuite]]) {
+  for (const [name, run] of [['editor-opening', editorOpeningSuite], ['desktop-smoke', desktopSmokeSuite], ['workflow', browser=>desktopSmokeSuite(browser,true)], ['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite], ['sheet-growth', sheetGrowthSuite], ['sheet-appearance', sheetAppearanceSuite]]) {
     if (values.suite !== 'all' && values.suite !== name) continue;
     try { await run(browser); } catch (error) { check(name, `the ${name} run finished`, false, error.message); }
   }

@@ -4,9 +4,9 @@
  */
 export const STATUS_TEXTS = Object.freeze({
   zh: { selecting: '框选中', title: '写入标题', body: '撰写正文', content: '生成内容', points: '梳理要点', conclusion: '完善结论', shape: '绘制图形', image: '插入图片',
-    page: '创建页面', format: '调整格式', delete: '删除中', fill: '填充数据', formula: '编写公式', sheet: '命名工作表', table: '创建表格', chart: '生成图表', edit: '修改中' },
+    page: '创建页面', format: '调整格式', delete: '删除中', fill: '填充数据', formula: '编写公式', sheet: '命名工作表', table: '创建表格', chart: '生成图表', edit: '修改中', confirmation: '待用户确认' },
   en: { selecting: 'Selecting', title: 'Writing title', body: 'Writing text', content: 'Writing content', points: 'Listing points', conclusion: 'Wrapping up', shape: 'Drawing shape', image: 'Placing image',
-    page: 'Creating slide', format: 'Formatting', delete: 'Deleting', fill: 'Filling data', formula: 'Writing formulas', sheet: 'Naming sheet', table: 'Creating table', chart: 'Making chart', edit: 'Editing' },
+    page: 'Creating slide', format: 'Formatting', delete: 'Deleting', fill: 'Filling data', formula: 'Writing formulas', sheet: 'Naming sheet', table: 'Creating table', chart: 'Making chart', edit: 'Editing', confirmation: 'Awaiting confirmation' },
 });
 
 /** "Agent · <status>" in the locale's words. */

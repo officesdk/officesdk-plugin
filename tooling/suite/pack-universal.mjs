@@ -144,6 +144,17 @@ try {
   const capabilitiesFile = path.join(root, 'capabilities.json');
   await replaceFile(capabilitiesFile, `${JSON.stringify(publicCapabilities(JSON.parse(await fs.readFile(capabilitiesFile, 'utf8')), entries), null, 2)}\n`);
   for (const [lang, text] of Object.entries(PUBLIC_SKILLS_LOCALE)) await replaceFile(path.join(root, 'locale/skills', `${lang}.json`), JSON.stringify(text));
+  // Keep the repository's original multi-host history. The DSH package needs only
+  // the installation behavior, without unrelated marketplace product labels.
+  for (const file of ['CHANGELOG.md', 'whats-new.json']) {
+    const target = path.join(root, file);
+    const text = (await fs.readFile(target, 'utf8'))
+      .replaceAll('WorkBuddy 限制聊天内安装时', '部分客户端限制聊天内安装时')
+      .replaceAll('If WorkBuddy blocks installation in chat', 'If a client blocks installation in chat')
+      .replaceAll('Hermes 市场版每次调用时', '部分市场版本每次调用时')
+      .replaceAll('The Hermes marketplace plugin reads', 'A marketplace-specific version reads');
+    await replaceFile(target, text);
+  }
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
   manifest.officeSdkReleaseNotes = releasePreview(JSON.parse(await fs.readFile(path.join(root, 'whats-new.json'), 'utf8')), manifest.version);
   manifest.files = [...new Set([...manifest.files, 'skills-catalog.json'])];

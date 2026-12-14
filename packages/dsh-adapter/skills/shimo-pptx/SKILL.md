@@ -1,5 +1,5 @@
 ---
-name: shimo-pptx
+name: officesdk-pptx
 description: Use OfficeSDK to create, redesign, and revise editable presentation slides or extract a PowerPoint template. 按资料制作 PPT、更新图表和数据、调整指定页、生成演讲备注或点击动画时加载。普通新稿先按内容规划，再用 presentation_create 在右侧的 OfficeSDK 编辑器里实时生成自由布局。仅按用户明确要求使用模板样式包。配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。
 whenToUse: 用户要求新建演示文稿、按材料制作 PPT 或将已有演示改版另存时加载。用户指定的布局和素材优先；编辑现有文件使用 presentation_read 和 presentation_edit。 图文任务由本技能处理，只有用户点名某个外部生图服务时才调用该服务。
 metadata:
@@ -12,7 +12,7 @@ metadata:
 ## 1. 确认要保留的内容
 
 - **局部修改**：读取当前原件及选中对象。只修改指定范围，沿用最新会话、真实页 ID 和对象 ID。有配套状态文件且要联动多处数据时，按[数据更新](references/studio.md#数据更新)检查冲突。用户已手改的标题优先保留。
-- **新建或改版另存**：先读[规划与构图](references/editorial.md)，按完整语义单元推导页数。未指定时让内容决定页数。普通新稿只确认页数，用户确认后再新建。DSH 和 Hermes 用 `presentation_plan`，Codex 用 `officesdk_plan`，其他客户端使用各自的建稿工具。等待或取消期间不创建文件。改版另存时原稿只读。
+- **新建或改版另存**：先读[规划与构图](references/editorial.md)，按完整语义单元推导页数。未指定时让内容决定页数。普通新稿只确认页数，用户确认后再新建。使用当前宿主提供的 `presentation_plan` 或 `officesdk_plan`。等待或取消期间不创建文件。改版另存时原稿只读。
 - **提炼模板**：用 `extract` 导出零内容页的原生母版及版式槽位清单。检查母版中是否仍有旧客户信息。复制旧页改内容时只对副本使用原生编辑，保留图层、图表和动效。
 - **增加演示效果**：先判断听众要在第几次点击看到什么。按[组合与时间线](references/motion.md)对已保存副本操作，或在新稿计划中写入动作。已含时间线的页保留现有效果，不叠加第二套。
 
@@ -30,7 +30,7 @@ DSH 返回 confirmed 后直接调用 `presentation_create`，传原路径、确�
 
 ## 4. 选择写入路径
 
-1. 阅读[实时生成和宿主约定](references/host.md)及[跨风格排版规范](references/style.md)。普通新稿用实际页 ID 逐页执行 `addTextBox`、`addShape`、`addImage`，沿用本次设计的视觉方向。在 Codex 用 `officesdk_open/read/edit/save`，DSH 用 `presentation_create/read/edit/save`。使用实际宿主提供的参数。先读后写，填充现有槽用 `setText`。指定已安装模板时按模板填充。依赖不齐也可走这条路径。
+1. 阅读[实时生成和宿主约定](references/host.md)及[跨风格排版规范](references/style.md)。普通新稿用实际页 ID 逐页执行 `addTextBox`、`addShape`、`addImage`，沿用本次设计的视觉方向。按宿主实际提供的入口使用 `presentation_create/read/edit/save` 或 `officesdk_open/read/edit/save`。使用实际宿主提供的参数。先读后写，填充现有槽用 `setText`。指定已安装模板时按模板填充。依赖不齐也可走这条路径。
 2. 自由布局的空白页可按[命令和输入格式](references/studio.md)生成 `live` 批次。按上述规则确认后，在右侧编辑器创建空白页，然后用最新读数绑定。中间批次传 `completedSlideIds: []`，完成后才回传对应页。批次报错时确认是否整批撤回，读取后仅重试未生效操作。取消后停止。重开后用 `bind` 验证 ID。
 3. 用户需要带数据的原生图表、表格、富文本、自由曲线、渐变、组合、时间线、备注或指定母版时，先核实模板和实时工具支持情况。需要文件生成且宿主允许时，用同一份内容计划的 `build` 生成新 PPTX，再用 OfficeSDK 打开校验。告知用户此路径在文件生成后打开。不能实时写的高级对象不得用假数据、整页图片或普通色块代替。若要求仅实时生成或禁止文件路径，保留现场，说明缺口。不得后台修改已打开的文件。
 
@@ -39,3 +39,5 @@ DSH 返回 confirmed 后直接调用 `presentation_create`，传原路径、确�
 按页核对标题、证据、单位、字号、裁切、字形、溢出及页序。运行 `check` 和可用的 `preview`，观察真实文件。保存后重开，抽查改动与未改页，放映检查有动作的页。区分文件结构、实际渲染、保存重开和客户端实测。保留生成状态文件供后续更新，未经允许不对外分享源数据。按宿主交付保存成功的最终文件一次，标注仍未验证的限制。
 
 在 DSH 的实时制作中，过程卡已汇报时不要往聊天里写进度，完成后只回两三句。不要贴 `sources.md` 全文。限流、返工等过程信息不写进幻灯片。default 模板的标题和副标题占位符按语义分行，封面短标题每行 2–6 个汉字。default 样式里城市、风景这类横图用全幅图文，按实际图框用 `--box 720x354.6`，必要时选 `--anchor top|bottom|left|right` 避开主体。
+
+不要添加工具品牌、生成标签、推广语或来源水印，保留用户提供的真实标志、内容署名和必要出处。

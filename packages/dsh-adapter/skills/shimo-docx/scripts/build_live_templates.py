@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build the empty templates document_create starts from (shimo-docx live mode).
+"""Build the empty templates document_create starts from (officesdk-docx live mode).
 
 Usage: python build_live_templates.py [--out <templates dir>]
 
 gongwen : 公文版式——A4，上 37、下 35、左 28、右 26 mm，页码「— 1 —」奇右偶左；正文三号仿宋固定行距 29pt 首行缩进 2 字；
           标题二号小标宋居中；一级黑体、二级楷体、三级仿宋加粗，均 16pt。与离线脚本 plain 模式同一套参数（assets/style.json）。
-redhead : 红头公文——与 gongwen 同一套页面、样式与页码，正文前预置两段占位：发文机关标志（「Shimo Issuer」样式：小标宋 42pt 红色居中）
-          与发文字号（「Shimo Doc Number」样式：仿宋三号居中，下方 1.5pt 红线）。格式都在段落样式里，模型用 setText 换掉占位文字后
+redhead : 红头公文——与 gongwen 同一套页面、样式与页码，正文前预置两段占位：发文机关标志（「OfficeSDK Issuer」样式：小标宋 42pt 红色居中）
+          与发文字号（「OfficeSDK Doc Number」样式：仿宋三号居中，下方 1.5pt 红线）。格式都在段落样式里，模型用 setText 换掉占位文字后
           红字、字号、红线照旧；没有空段，第一个插入的段落接在红线下面。不加离线版的「草稿 · 待核定」页眉。
 blank   : 普通文章和空白文档，共用 A4 白页与左对齐的正文章节。
 basic   : 旧版普通 A4 文档——页边距 25.4 / 31.8 mm，正文宋体小四 1.5 倍行距，标题与各级标题黑体，页脚居中页码「— 1 —」。
@@ -80,7 +80,7 @@ def no_title_rule(style):
 def mark(d):
     # The live agent applies the title and heading styles only in a document that has this style (its own templates,
     # whose headings carry no outline level); elsewhere it formats them directly.
-    d.styles.add_style('Shimo Live', WD_STYLE_TYPE.PARAGRAPH).hidden = True
+    d.styles.add_style('OfficeSDK Live', WD_STYLE_TYPE.PARAGRAPH).hidden = True
 
 
 def clear_body(d, empty=True):
@@ -170,11 +170,11 @@ def redhead():
     fonts = dict(gw.STYLE['fonts'])
     red = gw.STYLE['red_line']
     s = d.styles
-    issuer = s.add_style('Shimo Issuer', WD_STYLE_TYPE.PARAGRAPH)
+    issuer = s.add_style('OfficeSDK Issuer', WD_STYLE_TYPE.PARAGRAPH)
     issuer.base_style = s['Normal']
     font(issuer, fonts['title'], T['redhead'], color=red['color'])
     paragraph(issuer, WD_ALIGN_PARAGRAPH.CENTER, line=T['redhead_line'], before=98, after=2 * T['body_line'] - 16)
-    number = s.add_style('Shimo Doc Number', WD_STYLE_TYPE.PARAGRAPH)
+    number = s.add_style('OfficeSDK Doc Number', WD_STYLE_TYPE.PARAGRAPH)
     number.base_style = s['Normal']
     font(number, fonts['body'], T['body'])
     paragraph(number, WD_ALIGN_PARAGRAPH.CENTER, line=T['body_line'], after=2 * T['body_line'])

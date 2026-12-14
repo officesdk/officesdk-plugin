@@ -1,3 +1,5 @@
+import { agentLabel } from './agent-status.mjs';
+
 // The waiting marquee has no document content. Its locator measures the live paper or SDK range on each paint.
 export function creationBands(bounds, rows = 1) {
   if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
@@ -24,14 +26,18 @@ export function writerOpening(document, page = writerPaper(document)) {
 
 export function createGenerationSurface(overlay, locale) {
   const key = 'new-file-area';
+  const preparing = locale==='en'?'Agent · Preparing':'Agent · 准备写入';
   let active = false;
   return {
     get active() { return active; },
     async start(find) {
       active = true;
       await overlay.select(key,find,{edge:true,writer:true,persistent:true,
-        label:locale==='en'?'Agent · Preparing':'Agent · 准备写入',selecting:locale==='en'?'Agent · Selecting':'Agent · 框选中'});
+        label:preparing,selecting:agentLabel(locale,'selecting')});
       if (active) await overlay.phase(key,'placeholder');
+    },
+    setConfirmation(pending) {
+      if (active) overlay.status(key, pending ? agentLabel(locale,'confirmation') : preparing);
     },
     writing() { if (active) overlay.drop(key); },
     finish() {

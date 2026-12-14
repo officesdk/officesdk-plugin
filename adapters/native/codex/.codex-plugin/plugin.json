@@ -1,7 +1,7 @@
 {
   "name": "officesdk",
   "version": "1.0.2-local.5",
-  "description": "在 Codex 中实时创建、修改和保存本地办公原件。",
+  "description": "把会议决定整理成 Word 纪要、制作可续填的 Excel 物料台账、准备逐页投屏的 PPT 培训材料。在 Codex 中打开、编辑和保存原件。",
   "author": {
     "name": "OfficeSDK"
   },

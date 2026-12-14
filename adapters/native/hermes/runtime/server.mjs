@@ -51,6 +51,8 @@ const files={
 };
 const writer={
   canWrite:()=>true,
+  // Table completion and live edits must use the same workspace/read-only policy as creation.
+  async writeAccess(scope,name) { return this.accessFor(scope,name); },
   async accessFor(scope,name) {
     const target=await canonical(scope,name);
     if(scope.readOnly) return 'denied';
@@ -323,6 +325,9 @@ const server=http.createServer(async(req,res)=>{
       if(route==='rpc'&&req.method==='POST'){
         const {name,args={}}=await body(req);
         if(!Object.hasOwn(methods,name)||args.workspaceFileScopeId!==scope.sessionId)throw fail('Unknown method or conversation.');
+        // Older native panels ask for a previous selection on startup. The
+        // shared editor no longer persists a template pick.
+        if(name==='templatePick' && !office.templatePick)return answer(res,{ok:true,value:null});
         if(name==='skillsCheckUpdates')throw fail('本地包通过离线安装器更新。','unsupported-operation');
         if(name==='updatePlugin')throw fail('Install the next Hermes local package with install.command.','unsupported-operation');
         if(name==='updateStatus')return answer(res,{ok:true,value:{current:'0.1.18',latest:'0.1.18',canUpdate:false}});

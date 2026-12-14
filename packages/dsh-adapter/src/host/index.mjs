@@ -18,6 +18,7 @@ import { DEFAULT_LIMITS, NEW_SLIDES_MESSAGE, PPTX_LIMITS, SuiteError, checkRewri
 import { KitDocuments, KitProcess, createKitHttpHandler } from '../../../kit-host/src/index.mjs';
 import { AgentHub } from './agent.mjs';
 import { createDocument, createSpreadsheet, nounOf } from './document.mjs';
+import { prepareLiveGongwen } from './live-gongwen.mjs';
 import { createAuthorizer } from './authorizer.mjs';
 import { fromKit, principalKey, toRemote } from './errors.mjs';
 import { createSource } from './source.mjs';
@@ -33,6 +34,7 @@ import { readManifest } from './fetch/office-kit.mjs';
 import { readDownloadSources, selectProfile } from './fetch/download-sources.mjs';
 import { NO_CONVERTER, resolveKit, unsupportedError } from './kit-platform.mjs';
 import { WhatsNew } from './whats-new.mjs';
+import {FileVersions,inspectOfficeFile} from '../../../core/src/file-versions.mjs';
 import { ReviewStore } from './review-store.mjs';
 import { StyleMemory, styleCard, styleCards } from './style-catalog.mjs';
 import { StyleSuggestions, suggestionContext } from './style-suggest.mjs';
@@ -172,6 +174,7 @@ export default class ShimoPreview extends TypertRemoteService {
     // ~/.dsh/plugins/officesdk.
     const dataRoot = environment.dataRoot ?? join(dshHomePath('plugins'), 'officesdk');
     this.dataRoot = dataRoot;
+    this.versions=new FileVersions(join(dataRoot,'file-versions'),environment.atomic ?? {withFileLock,writeFileAtomic});
     this.updater = environment.updater ?? new PluginUpdater({ packageRoot, dataRoot });
     this.whatsNewNotes = environment.whatsNew ?? new WhatsNew({ packageRoot, file: join(dataRoot, 'whats-new-seen.json'), atomic: environment.atomic ?? { withFileLock, writeFileAtomic } });
     this.writer = environment.writer ?? createWriter({ ctx, workspaceFiles: ctx.workspaceFiles, dataRoot, writableRoots: environment.writableRoots ?? writableRoots, atomic: environment.atomic ?? { withFileLock, writeFileAtomic } });
@@ -183,8 +186,15 @@ export default class ShimoPreview extends TypertRemoteService {
       runtimeRoot: environment.runtimeRoot ?? join(packageRoot, 'resources', 'runtime'), tempRoot: environment.tempRoot, dataRoot, routePrefix: '/shimo', limits: config,
     });
     Object.defineProperty(this.suite, 'hostCapabilities', { get: () => writer.canWrite() ? {} : { edit: false, save: false } });
+    // DSH 0.3 resolves authentication in the caller's Cordis scope. A hard dependency
+    // would prevent 0.2 from starting. Both paths must go through the host's admit().
+    let admissionContext = ctx;
+    ctx.inject?.(['connection.authentication'], scoped => {
+      admissionContext = scoped;
+      scoped.effect(() => () => { if (admissionContext === scoped) admissionContext = ctx; });
+    });
     const admit = req => {
-      const admission = ctx.connection.admit(req);
+      const admission = admissionContext.connection.admit(req);
       return 'rejection' in admission ? admission : { peer: this.peerOf(admission.peer) };
     };
     const allowedOrigin = (origin, req) => environment.allowedOrigin?.(origin, req) ?? sameOrigin(origin, req);
@@ -195,6 +205,7 @@ export default class ShimoPreview extends TypertRemoteService {
     // The universal package (spec 261110-universal-package) carries kit-manifest.json instead of a Kit: the engine is
     // downloaded into the data directory when first needed (an offline package carries it and uses it in place).
     const shared = isShimoOfficeHost(environment.host?.id);
+    if (!shared) this.prepareLiveGongwen = prepareLiveGongwen;
     const manifest = !shared && (environment.kitDocuments || environment.kitProcess || environment.kitRoot) ? undefined : environment.kitManifest ?? readManifest(packageRoot);
     // Which sources each download tries (download-sources.json).
     this.sources = environment.sources ?? selectProfile(readDownloadSources(packageRoot, (level, text) => logger?.[level]?.(text)));
@@ -381,6 +392,42 @@ export default class ShimoPreview extends TypertRemoteService {
       if (!this.isKit(id)) throw new SuiteError('unsupported-operation', 'Open a local file to use this action.');
       const view = this.kitDocs.view(id, peer);
       if (view.scope.sessionId !== workspaceFileScope.sessionId) throw new SuiteError('forbidden', 'This file belongs to another session.');
+      if(action==='audit'){
+        const confirm=async()=>{
+          await this.suite.authorize(peer,workspaceFileScope,signal ?? peer.signal,'open',view.path,0);
+          if(this.kitDocs.view(id,peer)!==view || view.stale || view.unknown || view.fault || view.unsaved || view.writing || view.aiActive)
+            throw new SuiteError('busy','Finish saving the document first.');
+          await this.kitDocs.checkDisk(id,peer,signal);
+          if(await realpath(view.realPath)!==view.realPath)throw new SuiteError('source-changed','Reopen the original before checking it.');
+        };
+        await confirm();
+        const report=await inspectOfficeFile(view.realPath);
+        await confirm();
+        return report;
+      }
+      if(action==='health'){
+        await this.suite.authorize(peer,workspaceFileScope,signal ?? peer.signal,'open',view.path,0);
+        const tools = this.officeToolHealth?.() ?? null;
+        const access=await this.kitAccess({id,mode:view.writer?'edit':'view'});
+        const diskCurrent=await this.kitDocs.checkDisk(id,peer,signal).then(()=>true,()=>false);
+        return {tools,access:access??'denied',diskCurrent,unsaved:view.unsaved,
+          ready:!view.unknown && !view.fault && !view.stale};
+      }
+      if (action==='versions' || action==='checkpoint' || (typeof action==='string' && action.startsWith('restore:'))) {
+        const check=async target=>{
+          const current=this.kitDocs.view(id,peer);
+          if(current!==view || !view.writer || view.stale || view.unknown)
+            throw new SuiteError('read-only','Reopen the original in its editing session.');
+          if(action==='checkpoint' && (view.unsaved || view.aiActive || view.writing || view.fault))
+            throw new SuiteError('busy','Finish saving the document first.');
+          await this.suite.authorize(peer,workspaceFileScope,signal ?? peer.signal,'save',target ?? view.path,0);
+          if(await this.writer.accessFor(view.scope,target ?? view.realPath)!=='allowed')
+            throw new SuiteError('sandbox-denied','Version history requires a writable local document.');
+          if(!target)await this.kitDocs.checkDisk(id,peer,signal);
+        };
+        return this.versions.run({principal:peer.principal,workspaceRoot:view.scope.workspaceRoot,
+          file:view.realPath,action,check,signal});
+      }
       if (['docx','xlsx','pptx'].includes(action)) {
         return createBlankOfficeFile(action, {folder:view.scope.workspaceRoot,
           templateDir:join(packageRoot,'templates'), wordTemplate:join(packageRoot,'skills/shimo-docx/templates/blank.docx'),
@@ -547,7 +594,7 @@ export default class ShimoPreview extends TypertRemoteService {
     let card;
     try { card = styleCard(this.styleRoot, style, { thumb: false }); } catch {}
     const title = card ? ` (${card.name.zh}${card.name.en !== card.name.zh ? ` / ${card.name.en}` : ''})` : '';
-    return `Workspace default PPT style (shimo-pptx): ${style}${title}. Use this pack only when the user requests the workspace default. Otherwise use content design.`;
+    return `Workspace default PPT style (officesdk-pptx): ${style}${title}. Use this pack only when the user requests the workspace default. Otherwise use content design.`;
   }
   /** The input box's style picker: every pack's card, and this workspace's default. */
   async listStyles(workspaceFileScope, signal) {
@@ -951,7 +998,7 @@ export default class ShimoPreview extends TypertRemoteService {
   }
 
   /** AI tool: show the change for confirmation, apply it in the editor. The file is untouched until a save. */
-  async aiEdit(sessionId, { path, ops, summary, callId, readToken, completedSlideIds }, signal) {
+  async aiEdit(sessionId, { path, ops, summary, callId, readToken, completedSlideIds, requireReview=false }, signal) {
     const scope = await this.scopeOf(sessionId);
     const editId = randomUUID();
     // Too many new slides fails before images are read or the editor is asked; the editor checks again.
@@ -963,7 +1010,7 @@ export default class ShimoPreview extends TypertRemoteService {
     const steps = Array.isArray(ops) ? ops.length : 0;
     // The budget counts batches still running too, so parallel edits cannot overshoot it.
     const used = generation && { steps: generation.steps + generation.reserved.steps, imageBytes: generation.imageBytes + generation.reserved.imageBytes };
-    const auto = Boolean(generation && !generation.stopped && used.steps + steps <= GENERATION_LIMITS.maxSteps && used.imageBytes + loaded.imageBytes <= GENERATION_LIMITS.maxImageBytes);
+    const auto = !requireReview && Boolean(generation && !generation.stopped && used.steps + steps <= GENERATION_LIMITS.maxSteps && used.imageBytes + loaded.imageBytes <= GENERATION_LIMITS.maxImageBytes);
     if (auto) { generation.reserved.steps += steps; generation.reserved.imageBytes += loaded.imageBytes; }
     let result;
     try { result = await this.whileAiWrites(sessionId, path, () => this.agents.request(sessionId, { kind: 'edit', path, ops: loaded.ops, summary, editId, ...(completedSlideIds !== undefined && {completedSlideIds}), ...(callId && { callId }), ...(auto && { auto: true }), ...(auto && generation.slideProgress && { slideProgress: slideSnapshot(generation) }), ...(typeof readToken === 'string' && { readToken }) }, signal)); }

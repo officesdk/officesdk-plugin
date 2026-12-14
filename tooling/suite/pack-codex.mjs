@@ -3,7 +3,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 
-export async function buildCodex({repo,scratch,layer,output,version,build,shipNotices}) {
+export async function buildCodex({repo,scratch,layer,output,version,build,shipNotices,includeOfficeIntent=false}) {
   const source=path.join(repo,'adapters/native/codex');
   const dest=path.join(scratch,'codex');
   const recipe=path.join(dest,'assembly');
@@ -17,9 +17,19 @@ export async function buildCodex({repo,scratch,layer,output,version,build,shipNo
   }
   await fs.copyFile(path.join(source,'assemble.mjs'),path.join(recipe,'assemble.mjs'));
   for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md','icon.svg','skills','templates','.mcp.json','mcp.json','.codex-plugin','plugin.json'])await fs.cp(path.join(source,f),path.join(dest,f),{recursive:true});
+  // Prompt access is opt-in for local validation. Keep ordinary builds unchanged.
+  if(includeOfficeIntent === true){
+    await fs.mkdir(path.join(dest,'hooks'),{recursive:true});
+    for(const f of ['hooks.json','office-intent.cjs']){
+      await fs.copyFile(path.join(source,'hooks',f),path.join(dest,'hooks',f));
+    }
+  }
   for(const f of ['.codex-plugin/plugin.json','plugin.json']){
     const name=path.join(dest,f),manifest=JSON.parse(await fs.readFile(name));
     manifest.version=version;
+    if(includeOfficeIntent === true && f==='plugin.json'){
+      manifest.extensions['com.openai'].hooks='./hooks/hooks.json';
+    }
     await fs.writeFile(name,JSON.stringify(manifest,null,2)+'\n');
   }
   await fs.cp(path.join(layer,'skills'),path.join(dest,'styles'),{recursive:true});

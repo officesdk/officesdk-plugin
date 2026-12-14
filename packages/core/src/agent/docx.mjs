@@ -30,7 +30,7 @@ export const DOCX_STYLES = Object.freeze({ title: 'Title', subtitle: 'Subtitle',
  * levels); anywhere else they get DOCX_STYLE_FALLBACK's direct formatting.
  */
 export const DOCX_OUTLINE_STYLES = Object.freeze(['title', 'heading1', 'heading2', 'heading3']);
-export const DOCX_LIVE_MARK = 'Shimo Live';
+export const DOCX_LIVE_MARK = 'OfficeSDK Live';
 /**
  * Direct formatting used when the document has no style with that id (Chinese Word files name theirs "1", "a3"…;
  * the Writer API applies styles by id). Sizes in points. No outline level: Kit cannot save a document after the Writer

@@ -127,6 +127,17 @@ export function createChangeRail(React) {
       });
       return ()=>cancelAnimationFrame(frame);
     },[rail,revealed]);
+    async function acceptBatch() {
+      if (lock.current || draft?.text?.trim() || !records?.length) return;
+      const items=records.map(({id,latestId})=>({id,latestId}));
+      lock.current=true; setWorking(true); setError(''); setConfirm(undefined);
+      try {
+        await controller.agent('changeDetail',{action:'acceptBatch',items});
+        for (const item of items) rail.markRead(item.latestId ?? item.id);
+        setActive(undefined); setExpanded(undefined); setDraft(undefined);
+      } catch(e){setError(e.message);}
+      finally {lock.current=false;setWorking(false);}
+    }
     async function run(id,action) {
       if (lock.current) return;
       const instruction=draft?.id===id?draft.text.trim():'';
@@ -190,6 +201,9 @@ export function createChangeRail(React) {
     return h('aside',{className:'office-change-rail','data-collapsed':collapsed,'data-keyboard':keyboard,'aria-label':title,
       onPointerDownCapture:()=>setKeyboard(false),onKeyDownCapture:e=>{if(e.key==='Tab')setKeyboard(true);}},
       h('header',null,!collapsed && h('strong',null,title),
+        !collapsed && records?.length>1 && h('button',{type:'button',className:'office-accept-batch',
+          disabled:working || !!draft?.text?.trim() || !!saveFailed, onClick:acceptBatch,
+          title:en?'Accept all displayed changes':'采用当前全部修改'},en?'Accept all':'全部采用'),
         h('button',{type:'button',className:'office-rail-toggle',onClick:rail.toggle,title:toggle,'aria-controls':listId,'aria-expanded':!collapsed,
           'aria-label':toggle+(unread?(en?', new changes':'，有新增修改'):'')},
           icon(collapsed?'M10 3.5 5.5 8l4.5 4.5':'M6 3.5 10.5 8 6 12.5'),

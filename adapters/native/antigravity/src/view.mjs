@@ -1,3 +1,4 @@
+import {activatePeer, expandDelivery, servePane} from './delivery-pane.mjs';
 import {hostInteractions} from '../../../../packages/workspace/host-interactions.mjs';
 import {mountFileTabs} from '../../../../packages/workspace/file-tabs.mjs';
 import {fileTabIcon} from '../../../../packages/workspace/file-tab-icon.mjs';
@@ -8,7 +9,13 @@ import {App,PostMessageTransport} from '@modelcontextprotocol/ext-apps';
 import {z} from 'zod';
 const app=new App({name:'OfficeSDK',version:OFFICE_VERSION},{},{autoResize:false});
 const template=document.querySelector('#office'),info=document.querySelector('#info'),picker=document.querySelector('#picker');
-let active;
+let active, delivery;
+const panes = new Map();
+function restoreCards(){
+  delivery.hidden=false;
+  picker.hidden=true;
+  if (delivery.offsetHeight) app.sendSizeChanged({height:delivery.offsetHeight});
+}
 const views=new Map();
 const tabs=mountFileTabs(template,{
   icon:fileTabIcon,
@@ -16,9 +23,12 @@ const tabs=mountFileTabs(template,{
   async close(file,next,current){
     const view=views.get(file.id);
     if(current && next)await mount(next.reply);
-    else await beforeLeave(view);
+    if(!current || !next || file.reply?._meta?.office?.plan)await beforeLeave(view,true);
     view?.port.close();view?.frame.remove();views.delete(file.id);
-    if(current&&!next){active=undefined;picker.hidden=false;info.hidden=true;}
+    if(current&&!next){
+      active=undefined;info.hidden=true;
+      if(delivery)restoreCards();else picker.hidden=false;
+    }
   },report:e=>notice(e.message)
 });
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
@@ -41,37 +51,51 @@ async function readOriginal(uri){
   if(!item)throw Error('Antigravity 未返回这个原件的二进制内容');
   return item.blob;
 }
-async function beforeLeave(v=active){
+async function beforeLeave(v=active,closing=false){
   if(!v?.loaded)return;
   const id=crypto.randomUUID();
   await new Promise((resolve,reject)=>{
     const done=e=>{if(e.data?.type!=='left'||e.data.id!==id)return;clearTimeout(timer);v.port.removeEventListener('message',done);e.data.error?reject(Error(e.data.error)):resolve()};
     const timer=setTimeout(()=>{v.port.removeEventListener('message',done);reject(Error('未收到保存回执'))},12000);
-    v.port.addEventListener('message',done);v.port.postMessage({type:'leave',id});
+    v.port.addEventListener('message',done);v.port.postMessage({type:'leave',id,closing});
   });
 }
-app.onteardown=async()=>{await tabs.queue(async()=>{for(const view of views.values())await beforeLeave(view)});return {}};
+app.onteardown=async()=>{for(const peer of panes.values())peer.close();panes.clear();await tabs.queue(async()=>{for(const view of views.values())await beforeLeave(view)});return {}};
 async function mount(reply,focusMode=false){
   applyOfficeLanguage(document,app.getHostContext()?.locale||navigator.language);
   const s=reply.structuredContent,meta=reply._meta?.office;
   if(reply.isError)throw Error(reply.content?.[0]?.text||'打开失败');
   if(s?.deliveryFiles){
     info.hidden=true;picker.hidden=true;
-    const showFile=async(f,focus)=>{
-      const view=reply._meta.deliveryViews.find(v=>v.structuredContent.session===f.session);
-      await app.requestDisplayMode({mode:'fullscreen'});
-      await mount(view,focus);
+    delivery?.remove();
+    delivery=document.createElement('div');
+    document.body.prepend(delivery);
+    const showFile=async(f,focus=false)=>{
+      const view=reply._meta?.deliveryViews?.find(v=>v.structuredContent.session===f.session);
+      if(!view?._meta?.office)throw Error('请从原对话的文件名重新打开文件');
+      info.hidden=true;
+      const fresh=await currentFile(view);
+      if(await activatePeer(fresh._meta.office,focus))return;
+      if(!await expandDelivery(app)){
+        notice(document.documentElement.lang.startsWith('zh')?'请点原对话中的文件名打开原件':'Open the file from its name in the original conversation.');
+        await app.sendSizeChanged({height:delivery.offsetHeight+info.offsetHeight});
+        return;
+      }
+      delivery.hidden=true;
+      try {await tabs.queue(()=>mount(fresh,focus))}
+      catch(error){restoreCards();throw error}
     };
-    showDeliveryStrips(s.deliveryFiles,{open:showFile,focusWorkspace:f=>showFile(f,true),reveal:async f=>{
+    showDeliveryStrips(s.deliveryFiles,{container:delivery,keepCard:true,open:showFile,focusWorkspace:f=>showFile(f,true),reveal:async f=>{
       const r=await app.callServerTool({name:'office_delivery_reveal',arguments:{session:f.session}});
       if(r.isError)throw Error(r.content?.[0]?.text||'打开所在文件夹失败');
-    },report:e=>notice(e.message),resize:height=>app.sendSizeChanged({height})});return;
+    },report:e=>notice(e.message),resize:height=>{if(height&&!delivery.hidden)app.sendSizeChanged({height})}});return;
   }
   if(s?.choose){picker.hidden=false;notice('办公目录 '+s.workspace);return}
   if(!s?.session||!meta?.url)throw Error('未收到 Antigravity 文件视图信息');
   if(active?.id===s.session)return;
   const url=new URL(meta.url);url.searchParams.set('lang',document.documentElement.lang);if(url.protocol!=='http:'||url.hostname!=='127.0.0.1')throw Error('编辑器地址无效');
   await beforeLeave();
+  bindPane(reply);
   const old=views.get(s.session);
   if(active){active.frame.hidden=true;active.frame.removeAttribute('id');}
   template.id='office-template';
@@ -100,6 +124,16 @@ async function mount(reply,focusMode=false){
           }else if(m.type==='context'){
             view.context=s.name+' · OfficeSDK '+JSON.stringify({session:s.session,name:s.name,selection:m.selection});
             if(active===view)await app.updateModelContext({content:[{type:'text',text:view.context}]});
+          }else if(m.type==='resumePlan'){
+            if(active!==view || !meta.plan || !Number.isInteger(m.count) || m.count<1 || m.count>30)
+              throw Error('请在原会话的演示文稿中继续。');
+            if(!view.resume){
+              const text='继续本次演示文稿任务，已确认 '+m.count+' 页。复用 OfficeSDK session '+s.session+'，读取当前进度，仅补齐未完成页，保存并交付原件。不要再次确认或新建文件。';
+              view.resume=app.sendMessage({role:'user',content:[{type:'text',text}]}).then(ack=>{
+                if(ack?.isError)throw Error('未接收继续请求');
+              }).catch(error=>{view.resume=undefined;throw error});
+            }
+            await view.resume;
           }else if(m.type==='sendSelection'){
             const capabilities=app.getHostCapabilities();
             if(!capabilities?.message?.text)throw Error('当前面板无法向聊天发送任务，请在会话旁打开原件后重试。');
@@ -119,8 +153,37 @@ async function mount(reply,focusMode=false){
   };
   frame.src=url.href;
 }
+function bindPane(reply){
+  const session=reply.structuredContent.session;
+  if(delivery||panes.has(session))return;
+  const peer=servePane(reply._meta.office,focus=>tabs.queue(()=>reopen(reply,focus)).catch(()=>{}));
+  if(peer)panes.set(session,peer);
+}
+async function currentFile(reply){
+  const {session,path}=reply.structuredContent;
+  // A closed deck may have originated in a confirmation view. Get a current
+  // descriptor for the saved original, never replay its creation arguments.
+  if(!views.has(session)&&path&&!reply._meta.office.hostFile){
+    reply=await app.callServerTool({name:'officesdk_open',arguments:{path}});
+  }
+  if(reply.isError||!reply._meta?.office?.url)throw Error(reply.content?.[0]?.text||'无法打开原件');
+  return reply;
+}
+async function reopen(reply,focus){
+  await mount(await currentFile(reply),focus);
+  if(active?.loaded)active.port.postMessage({type:'focusMode',focus});
+}
 const routes=hostInteractions({openPanelFile:mount});
-app.ontoolresult=r=>tabs.queue(()=>routes.openFile(r));
+app.ontoolresult=r=>tabs.queue(async()=>{
+  const meta=r._meta?.office;
+  // Replayed tool results outlive their five-minute idle sessions. A previous
+  // server's loopback address must not receive a new editor's message port.
+  if(meta && !meta.hostFile && r.structuredContent?.path && !r.isError &&
+     (!meta.issuedAt || Date.now()-meta.issuedAt>=4*60*1000)){
+    return reopen(r,false);
+  }
+  return routes.openFile(r);
+});
 picker.onsubmit=async e=>{
   e.preventDefault();try{const result=await app.callServerTool({name:'officesdk_open',arguments:{path:document.querySelector('#name').value,create:e.submitter?.name==='create'}});await tabs.queue(()=>routes.openFile(result))}catch(error){notice(error.message)}
 };

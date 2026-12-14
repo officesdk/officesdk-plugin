@@ -6,6 +6,10 @@ export const railStyles = `
 .office-change-rail header{box-sizing:border-box;display:flex;flex:none;height:36px;justify-content:space-between;align-items:center;padding:0 6px 0 14px;border-bottom:0;box-shadow:inset 0 -1px #ececed}
 .office-change-rail[data-collapsed=true]{width:36px}
 .office-change-rail[data-collapsed=true] header{padding:0;justify-content:center}
+.office-accept-batch{margin-left:auto;font:inherit;font-size:12px;cursor:pointer;color:inherit;background:transparent;border:0;padding:4px;white-space:nowrap}
+.office-accept-batch:disabled{opacity:.5;cursor:default}
+.office-accept-batch:is(:hover,:focus-visible){text-decoration:underline}
+@container office-changes (max-width:183px){.office-change-rail header:has(.office-accept-batch) strong{display:none}}
 .office-rail-toggle{position:relative;display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:6px;color:#535961;background:transparent;cursor:pointer}
 .office-rail-toggle:is(:hover,:focus-visible){background:#f1f2f4}
 .office-rail-dot{position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:#df4046;box-shadow:0 0 0 1px #fff;pointer-events:none}

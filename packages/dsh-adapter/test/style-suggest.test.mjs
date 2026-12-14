@@ -165,7 +165,7 @@ test('Host: runtime context lists the recommendation on the first step after the
   assert.equal(await self.styleSuggestion(scope, signal()), null, 'answered: no strip');
   assert.equal(self.styleContext(ws, 'other'), '', 'other Sessions see nothing');
   await self.styleMemory.set(ws, 'third');
-  assert.match(self.styleContext(ws, 's1'), /^Workspace default PPT style \(shimo-pptx\): third .*\nPPT styles you recommended last turn/s, 'both, workspace first');
+  assert.match(self.styleContext(ws, 's1'), /^Workspace default PPT style \(officesdk-pptx\): third .*\nPPT styles you recommended last turn/s, 'both, workspace first');
   assert.match(self.styleContext(ws), /^Workspace default PPT style/, 'no Session: the workspace part only');
 });
 

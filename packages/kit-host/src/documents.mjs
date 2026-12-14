@@ -118,7 +118,7 @@ export class KitDocuments {
     // The same tab reopening (a reload, a disk change) takes over its own writer view at once instead of waiting
     // for that view's release: the old view closes without autosaving; its edits stay in Kit's record.
     const previous = this.#writerOf(opened.documentId);
-    if (mode === 'edit' && previous?.peerId === peer.id) { previous.closed = true; this.views.delete(previous.id); }
+    if (mode === 'edit' && previous?.peerId === peer.id && previous.scope.sessionId === scope.sessionId && previous.principal === (peer.principal ?? 'owner')) { previous.closed = true; this.views.delete(previous.id); }
     const writer = mode === 'edit' && !this.#writerOf(opened.documentId);
     const view = { id: randomUUID(), peerId: peer.id, principal: peer.principal ?? 'owner', peer, scope, path: filePath, realPath: real,
       ...(bundledPreview && {preparingPresentation:true}),
@@ -225,16 +225,30 @@ export class KitDocuments {
     await this.whenIdle(view.id);
     this.#ready(view, 'save');
     const client = await this.#client();
+    if (view.writing) fail('busy','A save is in progress. Wait for the previous save receipt.');
     // A change Kit takes after this save frame (the page is not frozen) keeps the document unsaved.
     const accepted = view.accepted;
     // From the write until the new version is known, a disk check waits: the change it sees is this save.
     const writing = (async () => {
       const saved = await client.request('save', { documentId: view.documentId, target: view.realPath, ...(overwrite && { overwrite: true }) }, { signal });
       if (!saved.ok) { if (saved.unknown) view.unknown = true; throw kitFailure(saved, 'saving'); }
+      try {
+        const after = await this.stat(view.scope, view.path, signal);
+        if (this.kit.verifySaved) {
+          if (!after?.version || await realpath(after.absolutePath)!==view.realPath) throw Error('path changed');
+          await this.kit.verifySaved(view.realPath,view.suite);
+          const confirmed=await this.stat(view.scope,view.path,signal);
+          if (confirmed.version!==after.version) throw Error('version changed');
+        }
+        view.version=after?.version;
+      } catch (error) {
+        view.unsaved=true;
+        view.unknown=true;
+        this.warn?.('Save confirmation failed: '+error.message);
+        fail('unavailable','Could not verify the saved file. Reopen the original and check it before retrying.',{rebuild:true});
+      }
       if (view.accepted === accepted) view.unsaved = false;
       this.#inert.delete(view.documentId);
-      const after = await this.stat(view.scope, view.path, signal).catch(error => { this.warn?.(`could not read the version of ${view.path} after saving: ${error?.message}`); return undefined; });
-      view.version = after?.version;
     })();
     const settled = writing.catch(() => {});
     view.writing = settled;
@@ -335,6 +349,13 @@ export class KitDocuments {
       if (target === 'download' || replaced) rmSync(file, { force: true });
       if (exported.error) throw exported.error;
       throw kitFailure(exported, 'exporting');
+    }
+    if (this.kit.verifySaved) {
+      try { await this.kit.verifySaved(file,view.suite); }
+      catch {
+        if(target==='download'||replaced)await rm(file,{force:true});
+        fail('invalid-output','Could not verify the exported file.');
+      }
     }
     if (replaced) {
       try { await this.renameFile(file, replaced); }
@@ -461,10 +482,8 @@ export class KitDocuments {
       if (autosave && view.writer && !view.stale && view.unsaved && view.principal === 'owner' && !view.fault && !view.unknown && !view.aiActive && !view.holds.size
         && await this.authorize(view.peer, view.scope, undefined, { action: 'save', path: view.path }).then(() => true, () => false)
         && await this.writeAccess(view.scope, view.realPath).catch(() => 'denied') === 'allowed') {
-        await this.whenIdle(view.id);
-        const client = await this.#client();
-        saved = (await client.request('save', { documentId: view.documentId, target: view.realPath })).ok === true;
-        if (saved) this.#inert.delete(view.documentId);
+        await view.writing;
+        if (view.unsaved) saved = (await this.save(view.id,view.peer)).saved;
       } else if (this.#onlyInert(view)) {
         // Nothing was edited: Kit drops the editor's housekeeping by reading the file again, so its record is clean.
         // A change still on its way may be a real edit, and another view may open meanwhile: decide again after both.

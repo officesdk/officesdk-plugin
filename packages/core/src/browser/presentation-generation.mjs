@@ -136,6 +136,7 @@ export function deckProgress(document, slideIds, locale, slideSize) {
   }
   for (const event of ['wheel','touchmove']) document.addEventListener(event, pauseFollowing, {passive:true});
   const firstThumbnail = new Promise(resolve => { mounted = resolve; });
+  let confirmationId;
   function draw(slideId) {
     if (disposed) return;
     reveal();
@@ -165,10 +166,12 @@ export function deckProgress(document, slideIds, locale, slideSize) {
         thumb.append(layer);
       }
       const cursor = layer.querySelector('[data-agent]');
-      if (layer.dataset.phase !== page.phase) {
+      const pending = id === confirmationId && !page.target && page.phase !== 'writing';
+      if (layer.dataset.phase !== page.phase || layer.hasAttribute('data-confirmation') !== pending) {
         layer.dataset.phase = page.phase;
+        layer.toggleAttribute('data-confirmation',pending);
         mounted();
-        cursor.firstElementChild.textContent = (locale === 'en'
+        cursor.firstElementChild.textContent = pending ? agentLabel(locale,'confirmation') : (locale === 'en'
         ? { creating:'Agent · Creating', waiting:'Agent · Preparing', partial:'Agent · Preparing', writing:'Agent · Writing' }
         : { creating:'Agent · 建页中', waiting:'Agent · 准备中', partial:'Agent · 准备中', writing:'Agent · 生成中' })[page.phase];
       }
@@ -205,6 +208,10 @@ export function deckProgress(document, slideIds, locale, slideSize) {
   draw();
   return {
     pages, firstThumbnail, track,
+    setConfirmation(pending) {
+      confirmationId = pending ? activeId : undefined;
+      draw();
+    },
     phase(ids, phase) {
       for (const id of ids) {
         const page = pages.get(id);

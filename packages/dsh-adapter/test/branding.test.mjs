@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { listZip, readZipEntry } from '../../core/src/zip.mjs';
 
 // The name users see (document tab header, DSH plugin list, component names) is OfficeSDK in both languages.
 // Identifiers keep the shimo prefix (officesdk, shimo-pptx, /shimo, shimoPreview); only display text is checked here.
@@ -25,8 +26,8 @@ const DESCRIPTIONS = {
   '../locale/en.json': 'Edit Word documents, Excel spreadsheets, and PowerPoint presentations directly in DeepSeek Harness. Open a file, change its content or formatting, and save it back to the original without opening a separate Office app. The editors currently offer 233 features across Word (81), Excel (64), and PowerPoint (88). Edit the file yourself or ask AI to revise a specific passage, cell range, or slide text box. Review each change where it was made.',
   '../locale/tools/zh.json': '让对话里的 AI 新建、读取、修改和保存 Word、Excel 和 PowerPoint 文件。你可以在右侧编辑器中查看写入过程和修改结果。使用时需同时开启 OfficeSDK 主插件。',
   '../locale/tools/en.json': 'Let the AI in your conversation create, read, edit, and save Word, Excel, and PowerPoint files. Follow live edits and review the results in the side editor. Enable the main OfficeSDK plugin to use these tools.',
-  '../locale/skills/zh.json': '内置 Word 和 PPT 默认风格。Word 可起草会议纪要、工作周报、产品需求文档、项目计划、项目建议书和正式信函。PPT 可制作团队工作汇报、员工培训和经验分享。两者都可从空白页开始。风格随插件安装，你自己的同名 skill 优先。',
-  '../locale/skills/en.json': 'Start Word documents and PowerPoint presentations with built-in styles. In Word, draft meeting minutes, weekly reports, product requirements, project plans, proposals, and formal letters. In PowerPoint, create team updates, training decks, and knowledge-sharing presentations. Both can start from a blank page or slide. The styles ship with the plugin, and your own skills of the same name take precedence.',
+  '../locale/skills/zh.json': '内置 Word、Excel 和 PPT 技能。Excel 可创建台账和预算，按单元格更新原表并核对公式。Word 可起草会议纪要、工作周报、产品需求文档、项目计划、项目建议书和正式信函，并按需排版中文公文。PPT 可制作团队工作汇报、员工培训和经验分享。三种格式均可从空白文件开始。技能随插件安装，你自己的同名 skill 优先。',
+  '../locale/skills/en.json': 'Create and edit Word, Excel and PowerPoint files. In Excel, build trackers and budgets, update individual cells, and check formulas. In Word, draft meeting minutes, weekly reports, product requirements, project plans, proposals, and formal letters. Format Chinese official documents on request. In PowerPoint, create team updates, training decks, and knowledge-sharing presentations. All three can start from a blank file. The skills ship with the plugin, and your own skills of the same name take precedence.',
 };
 
 test('Chinese package overview describes all three editors, with short summaries for the other entries', () => {
@@ -45,6 +46,7 @@ test('Chinese package overview describes all three editors, with short summaries
   for (const lang of ['zh', 'en']) {
     const skills = JSON.parse(read(`../locale/skills/${lang}.json`)).meta.description;
     assert.match(skills, /Word/);
+    assert.match(skills, /Excel/);
     assert.match(skills, lang === 'zh' ? /PPT/ : /PowerPoint/);
     assert.match(skills, lang === 'zh' ? /同名 skill 优先/ : /same name take precedence/);
   }
@@ -76,4 +78,31 @@ test('docs name the plugin and its skills component as OfficeSDK; the changelog 
   for (const manifest of ['../package.json', '../../core/package.json']) assert.doesNotMatch(JSON.parse(read(manifest)).description, /石墨|\bShimo\b/, manifest);
   assert.match(read('../../../README.md'), /The built-in Word skill.*In DeepSeek Harness, confirm the slide count.*design the slides around your content.*ask to compare the available templates/);
   assert.doesNotMatch(read('../../../README.md'), /石墨|\bShimo\b/);
+});
+
+test('skill prompts and comment defaults stay neutral', () => {
+  for (const extension of ['docx','xlsx','pptx']) {
+    const root = '../skills/shimo-' + extension;
+    const skill = read(root + '/SKILL.md');
+    assert.ok(skill.includes('name: officesdk-' + extension));
+    const prompts = [skill, ...extension === 'pptx' ? [] : [read(root + '/checks/guide.md')]];
+    for (const text of prompts) assert.doesNotMatch(text, /Claude|Anthropic|mizzlelover|Google Docs|ChatGPT|Shimo-|石墨|PPT[- ]Master/iu);
+  }
+  assert.doesNotMatch(read('../src/host/shared-kit.mjs'), /selftestError\([^\n]*(?:石墨|Shimo Office)/iu);
+  const script = read('../skills/shimo-docx/checks/scripts/comment.py');
+  assert.ok(script.includes('"--author", default="审阅人"'));
+  assert.ok(script.includes('"--initials", default="审"'));
+});
+
+test('bundled document templates leave author, company and application metadata empty', () => {
+  for (const directory of ['templates','skills/shimo-docx/templates','skills/shimo-xlsx/templates','skills/shimo-pptx/styles']) {
+    const root = new URL('../' + directory + '/', import.meta.url);
+    for (const name of readdirSync(root,{recursive:true}).filter(path=>/\.(?:docx|xlsx|pptx)$/i.test(path))) {
+      const archive = listZip(readFileSync(new URL(name,root)));
+      for (const entry of archive.entries.filter(item=>/^docProps\/(core|app|custom)\.xml$/.test(item.name))) {
+        const xml = readZipEntry(archive,entry,2*1024*1024).toString('utf8');
+        assert.doesNotMatch(xml, /<(?:[\w.-]+:)?(?:Application|Company|Manager|creator|lastModifiedBy|keywords|description|subject|category)\b[^>]*>\s*[^<\s]/iu, name + ' ' + entry.name);
+      }
+    }
+  }
 });

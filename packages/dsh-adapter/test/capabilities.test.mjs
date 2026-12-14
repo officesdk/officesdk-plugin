@@ -26,12 +26,11 @@ test('capabilities agree with package.json, the office-kit pin, the skills and t
   assert.deepEqual(capabilities.requires, { dsh: manifest.engines.dsh, node: manifest.engines.node });
   assert.deepEqual(capabilities.officeKit, { version: pin.officeKit.version, ...pin.officeKit.commit && { commit: pin.officeKit.commit }, platforms: [...pin.officeKit.platforms].sort() });
   assert.deepEqual(capabilities.skills, readSkills(join(adapter, 'skills')));
-  assert.deepEqual(capabilities.skills.map(skill => skill.name), ['shimo-docx', 'shimo-pptx']);
+  assert.deepEqual(capabilities.skills.map(skill => skill.name), ['officesdk-docx', 'officesdk-pptx', 'officesdk-xlsx']);
   const tools = readToolNames(join(adapter, 'src/tools'));
-  // A tool may serve several products (selection_rewrite: Word and spreadsheets); every registered one belongs to one at least,
-  // except spreadsheet_create, which needs a spreadsheet skill no build bundles.
-  assert.deepEqual([...new Set(capabilities.products.flatMap(product => product.aiTools))].sort(), [...tools].filter(tool => tool !== 'spreadsheet_create').sort(), 'every registered tool belongs to a product');
-  assert.deepEqual(capabilities.products.find(product => product.id === 'spreadsheet').templates, []);
+  // A tool may serve several products (selection_rewrite: Word and spreadsheets); every registered one belongs to one at least.
+  assert.deepEqual([...new Set(capabilities.products.flatMap(product => product.aiTools))].sort(), [...tools].sort(), 'every registered tool belongs to a product');
+  assert.deepEqual(capabilities.products.find(product => product.id === 'spreadsheet').templates, ['blank']);
   assert.deepEqual(capabilities.products.find(product => product.id === 'document').templates, ['blank', 'formal-letter', 'gongwen', 'meeting-minutes', 'product-requirements', 'project-plan', 'project-proposal', 'weekly-report']);
   assert.deepEqual(capabilities.products.find(product => product.id === 'presentation').stylePacks, ['default', 'slide-000', 'slide-002', 'slide-008']);
   assert.deepEqual(capabilities.products.map(product => product.id), ['presentation', 'document', 'spreadsheet']);

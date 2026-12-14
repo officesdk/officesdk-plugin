@@ -60,7 +60,7 @@ test('the host retains the process; each new channel checks its own version and 
   assert.equal(host.listenerCount('down'),0);
   await assert.rejects(plugin.ready(), /detached/);
   const absent = new SharedKit(undefined,{manifest,platform:'test'});
-  await assert.rejects(absent.ready(), /尚未注入/);
+  await assert.rejects(absent.ready(), /宿主尚未提供编辑引擎/);
 });
 
 test('Shimo Office uses the editor packages in the supplied root, independent of the Kit process', async t => {

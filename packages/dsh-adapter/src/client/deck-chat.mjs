@@ -11,7 +11,7 @@ const tableSaves = new Set(['document_finish_project_table', 'document_finish_me
 const createMatch = event => {
   const { name, arguments: raw, turn } = event.data;
   const args=parse(raw);
-  if (Number.isInteger(turn) && ((name==='skill' && /^(office|shimo)-(docx|xlsx|pptx)$/.test(args?.name))
+  if (Number.isInteger(turn) && ((name==='skill' && /^(officesdk|office|shimo)-(docx|xlsx|pptx)$/.test(args?.name))
       || (/^(document|spreadsheet)_(read|create|edit|save)$/.test(name) || tableSaves.has(name) || name === 'presentation_save') && typeof args?.path==='string')) {
     return {id:String(turn),role:'start'};
   }
@@ -341,24 +341,26 @@ function missingOfficeResults(snapshot,turn,cwd) {
 
 // DSH keys tabs by the exact resource URI. Cards may carry an absolute path for
 // a file the agent opened relative to its workspace. Match within the mounted session.
-export function createCardFocus(sidebarOf,probe) {
+function officeTabs(sidebar,sessionId,canWrite) {
+  const tabs=Object.values(sidebar.mountedSurface()?.layout.tabs??{});
+  const active=sidebar.active?.()?.id;
+  return tabs.flatMap(tab=>{
+    try {
+      const source=parseSource(tab.contentId);
+      return source.sessionId===sessionId&&/\.(docx|xlsx|pptx)$/i.test(source.path)?[{tab,path:source.path}]:[];
+    }catch{return [];}
+  }).sort((a,b)=>Number(canWrite(b.tab.id))-Number(canWrite(a.tab.id)) ||
+    Number(b.tab.id===active)-Number(a.tab.id===active));
+}
+
+export function createCardFocus(sidebarOf,probe,canWrite=()=>false) {
   let latest=0;
-  function officeTabs(sidebar,sessionId) {
-    const tabs=Object.values(sidebar.mountedSurface()?.layout.tabs??{});
-    const active=sidebar.active?.()?.id;
-    return tabs.flatMap(tab=>{
-      try {
-        const source=parseSource(tab.contentId);
-        return source.sessionId===sessionId&&/\.(docx|xlsx|pptx)$/i.test(source.path)?[{tab,path:source.path}]:[];
-      }catch{return [];}
-    }).sort((a,b)=>Number(b.tab.id===active)-Number(a.tab.id===active));
-  }
-  return async ({sessionId,path,cwd})=>{
+  return async ({sessionId,path,cwd,fullscreen=true,openFile})=>{
     const ticket=++latest, sidebar=sidebarOf();
     const current=()=>ticket===latest&&sidebar?.mounted?.getSnapshot?.()===sessionId;
-    if(!sessionId||!path||!current())return;
+    if(!sessionId||!path||!/\.(docx|xlsx|pptx)$/i.test(path)||!current())return;
     const key=pathKey(path,cwd);
-    let tabs=officeTabs(sidebar,sessionId);
+    let tabs=officeTabs(sidebar,sessionId,canWrite);
     let match=tabs.find(entry=>pathKey(entry.path,cwd)===key);
     if(!match&&tabs.length&&probe){
       const resolve=async file=>{
@@ -367,23 +369,54 @@ export function createCardFocus(sidebarOf,probe) {
       const [real,...opened]=await Promise.all([path,...tabs.map(entry=>entry.path)].map(resolve));
       if(!current())return;
       const same=new Map(tabs.map((entry,i)=>[entry.tab.contentId,opened[i]]));
-      tabs=officeTabs(sidebar,sessionId);
+      tabs=officeTabs(sidebar,sessionId,canWrite);
       match=tabs.find(entry=>pathKey(entry.path,cwd)===key||(real&&same.get(entry.tab.contentId)===real));
     }
     if(sidebar.isExpanded?.()===false)sidebar.toggleExpanded?.();
     if(match)sidebar.focus(match.tab.id);
+    else if(!fullscreen && openFile)await openFile(path);
     else await sidebar.openResource(fileAddress(sessionId,path,/^[A-Za-z]:[\\/]|^\\\\/.test(path)?'win32':undefined),{revealIfOpened:true});
-    if(!current())return;
+    if(!fullscreen||!current())return;
     const target=sidebar.commandTarget?.(null);
     if(!target||target.sessionId!==sessionId||(match&&target.tabId!==match.tab.id))return;
     if(!sidebar.host?.autoFullscreen?.()&&sidebar.mountedSurface()?.layout.mode!=='fullscreen')sidebar.toggleFullscreen(target);
   };
 }
 
-export function registerDeckChat(ctx,React,sidebarOf=()=>ctx.get?.('sidebarRight')) {
-  const canFocus=()=>{const sidebar=sidebarOf();return typeof sidebar?.toggleFullscreen==='function'&&typeof sidebar.focus==='function'&&typeof sidebar.openResource==='function';};
+// DSH 0.3 opens native cards with an absolute address even when the editor already
+// owns a workspace-relative tab. Keep the host's click for a genuinely new file.
+export function bindCardPreview(actions,sessionId,cwd,sidebarOf,focusFile,onError) {
+  const preview=actions?.closest('[data-presented-file]')?.querySelector(':scope > button');
+  if(!preview || !sessionId)return;
+  let forwarding=false, disposed=false;
+  const click=event=>{
+    if(forwarding || event.defaultPrevented || event.button!==0 || event.metaKey ||
+        event.ctrlKey || event.shiftKey || event.altKey)return;
+    const path=preview.title;
+    if(!/\.(docx|xlsx|pptx)$/i.test(path))return;
+    const sidebar=sidebarOf();
+    if(sidebar?.mounted?.getSnapshot?.()!==sessionId || typeof sidebar.focus!=='function' ||
+       !sidebar.mountedSurface || !officeTabs(sidebar,sessionId,()=>false).length)return;
+    event.preventDefault();
+    event.stopPropagation();
+    const openFile=async()=>{
+      // Finish this click before handing a miss back to the native React button.
+      await Promise.resolve();
+      if(disposed || preview.title!==path || sidebar.mounted.getSnapshot()!==sessionId)return;
+      forwarding=true;
+      try { preview.click(); } finally { forwarding=false; }
+    };
+    void focusFile({sessionId,path,cwd,fullscreen:false,openFile}).catch(error=>onError(error.message));
+  };
+  preview.addEventListener('click',click,true);
+  return ()=>{disposed=true;preview.removeEventListener('click',click,true);};
+}
+
+export function registerDeckChat(ctx,React,sidebarOf=()=>ctx.get?.('sidebarRight'),canWrite) {
+  const canOpen=()=>{const sidebar=sidebarOf();return typeof sidebar?.focus==='function'&&typeof sidebar.openResource==='function';};
+  const canFocus=()=>canOpen()&&typeof sidebarOf().toggleFullscreen==='function';
   const focusFile=createCardFocus(sidebarOf,(sessionId,path)=>ctx.connection.rpc.call('/api','shimoPreview/probe',
-    {args:{workspaceFileScopeId:sessionId,path,kind:'file'}}).then(unwrapRemote));
+    {args:{workspaceFileScopeId:sessionId,path,kind:'file'}}).then(unwrapRemote),canWrite);
   const h=React.createElement;
   function CompletedOfficeTurn({node,useChat}) {
     const turn=node.data.turn, snapshot=useChat(s=>s);
@@ -414,7 +447,14 @@ export function registerDeckChat(ctx,React,sidebarOf=()=>ctx.get?.('sidebarRight
         const trigger=menu?.getTriggerProps({kind:'file',value:{sessionId,path:file.path}});
         const reveal=path=>{setError('');return ctx.connection.rpc.call('/api','shimoPreview/revealDelivery',
           {args:{workspaceFileScopeId:sessionId,path}}).then(unwrapRemote).catch(e=>setError(e.message))};
-        return fileStrip(h,{path:file.path,en:english,open:()=>openFile(file.path),focus:canFocus()?()=>focusFile({sessionId,path:file.path,cwd}).catch(e=>setError(e.message)):undefined,reveal,trigger});
+        const open=()=>{
+          setError('');
+          const sidebar=sidebarOf();
+          if(!canOpen() || sidebar?.mounted?.getSnapshot?.()!==sessionId || typeof sidebar?.mountedSurface!=='function')return openFile(file.path);
+          return focusFile({sessionId,path:file.path,cwd,fullscreen:false,openFile}).catch(e=>setError(e.message));
+        };
+        return fileStrip(h,{path:file.path,en:english,open,
+          focus:canFocus()?()=>focusFile({sessionId,path:file.path,cwd}).catch(e=>setError(e.message)):undefined,reveal,trigger});
       }), ...(error?[h('span',{role:'alert'},error)]:[]));
   }
   ctx.inject?.(['uiConversation'],scope=>{
@@ -425,12 +465,17 @@ export function registerDeckChat(ctx,React,sidebarOf=()=>ctx.get?.('sidebarRight
       const sessionId=actionUrl?new URLSearchParams(actionUrl.split('?')[1]).get('sessionId'):undefined;
       const cwd=useSessions?.(state=>state.byId[sessionId]?.cwd);
       const [issue,setIssue]=React.useState('');
-      return h('span',{'data-office-card-actions':''},
-        canFocus() && cardAction(h,'focus',en,e=>{
-          const preview=e.currentTarget.closest('[data-presented-file]')?.querySelector(':scope > button');
-          e.stopPropagation();
-          if(preview?.title){setIssue('');void focusFile({sessionId,path:preview.title,cwd}).catch(error=>setIssue(error.message));}
-        }),cardAction(h,'folder',en,()=>onAction('reveal'),!available||pending),issue&&h('span',{role:'alert'},issue));
+      const actions=React.useRef(null);
+      React.useLayoutEffect(()=>bindCardPreview(actions.current,sessionId,cwd,sidebarOf,focusFile,setIssue),
+        [sessionId,cwd,actionUrl]);
+      const focus=e=>{
+        const preview=e.currentTarget.closest('[data-presented-file]')?.querySelector(':scope > button');
+        e.stopPropagation();
+        if(preview?.title){setIssue('');void focusFile({sessionId,path:preview.title,cwd}).catch(error=>setIssue(error.message));}
+      };
+      return h('span',{ref:actions,'data-office-card-actions':''},
+        canFocus() && cardAction(h,'focus',en,focus),
+        cardAction(h,'folder',en,()=>onAction('reveal'),!available||pending),issue&&h('span',{role:'alert'},issue));
     }));
     scope.uiConversation.events.register(presentationRequest);
     scope.uiConversation.events.register(deckChatDefinition);

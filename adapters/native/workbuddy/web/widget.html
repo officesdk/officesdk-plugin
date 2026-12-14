@@ -85,7 +85,7 @@ const icons=JSON.parse(document.getElementById('titleIcons').textContent);
 const tabs=document.getElementById('tabs'),state=document.getElementById('state');
 const files=new Map(),panes=new Map(),calls=new Map();
 let next=0,session,requestedSession,origin,active,serial=Promise.resolve();
-let hostPanel=false;
+let hostPanel=false, cancelPendingSheet;
 const routes=hostInteractions({
  get openHostPanel(){return hostPanel ? openHostFile : undefined},
  openPanelFile: async (id,name,source)=>{
@@ -209,7 +209,7 @@ async function select(id,claim=false){
  document.title=pane.frame.title=files.get(id);document.getElementById('fileIcon').href=iconFor(document.title);state.textContent='';
  render();document.getElementById('tab-'+id)?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
-async function synchronize(id,action,panelTool){
+async function synchronize(id,action,panelTool,promote=false){
  if(!session)return;
  const response=await call('tools/call',{name:'office_workspace_tabs',arguments:{session,document:id,action,panelTool}});
  if(response?.isError)throw Error(response.content?.[0]?.text||'文件页签更新失败。');
@@ -217,6 +217,12 @@ async function synchronize(id,action,panelTool){
  if(!Array.isArray(entries))return;
  files.clear();
  for(const entry of entries)if(/^[a-f0-9]{64}$/.test(entry.id)&&typeof entry.name==='string')files.set(entry.id,entry.name);
+ // Some desktop builds mount a new sheet in an inactive artifact while leaving
+ // the empty tab selected. Use the same native, stable document route as the card.
+ if(promote && response._meta?.activate && (!requestedSession || session===requestedSession)){
+   try{await openHostFile(id)}
+   catch{ /* Older hosts keep the embedded editor. */ }
+ }
  return entries;
 }
 async function closeTab(id){
@@ -232,6 +238,7 @@ async function closeTab(id){
 }
 async function switchChat(target){
  if(!target||target===session)return;
+ cancelPendingSheet?.();
  if(session){
    await savePane(active);
    // Non-active tabs have already flushed before losing focus. A background tool
@@ -254,9 +261,45 @@ async function display(result){
  origin=address.origin;const id=address.pathname.split('/').pop(),name=d.fileName||d.name;
  // The native dock may reuse its panel. Keep file navigation in the existing More menu.
 
- files.set(id,name);await select(id,true);
+ const tool=result._meta?.panelTool;
+ const opening=session && tool==='spreadsheet_create' && d.status==='opening';
+ files.set(id,name);
+ cancelPendingSheet?.();
+ if(opening){
+   await synchronize(id,'open',tool,true);
+   // WorkBuddy can replay the creation result in an occluded widget while the
+   // native tab is already loading the same file. A rAF fires in both widgets.
+   // Only the visible pane may negotiate a handoff from the current writer.
+   const owner=session;
+   const listeners=new AbortController();
+   const precise='isVisible' in IntersectionObserverEntry.prototype;
+   let visible=false;
+   const show=()=>{
+     if(document.hidden || !visible)return;
+     cancel();
+     enqueue(async()=>{
+       if(session===owner && (!requestedSession || requestedSession===owner) && files.has(id) && !panes.has(id))
+         await select(id,true);
+     });
+   };
+   const observer=new IntersectionObserver(entries=>{
+     const entry=entries.at(-1);
+     visible=entry.isIntersecting && (!precise || entry.isVisible);
+     show();
+   },precise?{trackVisibility:true,delay:150}:{});
+   function cancel(){
+     listeners.abort();observer.disconnect();cancelPendingSheet=undefined;
+   }
+   cancelPendingSheet=cancel;
+   document.addEventListener('visibilitychange',show,{signal:listeners.signal});
+   document.addEventListener('pointerdown',()=>{visible=true;show()},{signal:listeners.signal});
+   observer.observe(document.documentElement);
+   return;
+ }
+ await select(id,true);
  if(d.focus)call('ui/request-display-mode',{mode:'fullscreen'}).catch(error=>state.textContent=error.message);
- await synchronize(id,'open',result._meta?.panelTool);render();
+ await synchronize(id,'open',tool);
+ render();
 }
 addEventListener('message',e=>{
  const m=e.data;if(!m)return;

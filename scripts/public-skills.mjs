@@ -6,15 +6,19 @@
  *   shimo-docx   SKILL.md, references/, scripts/, assets/, the published Word templates and the examples that are not
  *                another template's own
  *
+ *   shimo-xlsx   SKILL.md, blank workbook, Anthropic references and optional verification scripts
+ *
  * Only the build's temporary copy is trimmed; the repository's skill directories stay as they are.
  * No dependencies: CI runs this before anything is installed.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { skillLabel } from '../packages/dsh-adapter/src/skills/catalog.mjs';
 
 export const PUBLIC_SKILLS = Object.freeze({
-  'shimo-pptx': Object.freeze({ styles: Object.freeze(['default', 'slide-000', 'slide-002', 'slide-008']), drop: Object.freeze([]) }),
+  'shimo-pptx': Object.freeze({ styles: Object.freeze(['default', 'slide-000', 'slide-002', 'slide-008']), drop: Object.freeze(['agents/openai.yaml']) }),
   'shimo-docx': Object.freeze({ templates: Object.freeze(['blank', 'formal-letter', 'gongwen', 'meeting-minutes', 'product-requirements', 'project-plan', 'project-proposal', 'weekly-report']), drop: Object.freeze(['examples/redhead-notice.json']) }),
+  'shimo-xlsx': Object.freeze({ templates: Object.freeze(['blank']), drop: Object.freeze([]) }),
 });
 export const PUBLIC_SKILL_NAMES = Object.freeze(Object.keys(PUBLIC_SKILLS));
 /** Files directly under skills/ that are not a skill (the skills' own change log) and stay out of the public package. */
@@ -88,18 +92,18 @@ async function removeEmptyDirs(dir) {
 
 /** Display text of the skills component for the public build (locale/skills/<lang>.json). */
 export const PUBLIC_SKILLS_LOCALE = Object.freeze({
-  zh: { meta: { title: 'OfficeSDK · 默认风格 skill', description: '内置 Word 和 PPT 默认风格。Word 可起草会议纪要、工作周报、产品需求文档、项目计划、项目建议书和正式信函。PPT 可制作团队工作汇报、员工培训和经验分享。两者都可从空白页开始。风格随插件安装，你自己的同名 skill 优先。' } },
-  en: { meta: { title: 'OfficeSDK · Default style skills', description: 'Start Word documents and PowerPoint presentations with built-in styles. In Word, draft meeting minutes, weekly reports, product requirements, project plans, proposals, and formal letters. In PowerPoint, create team updates, training decks, and knowledge-sharing presentations. Both can start from a blank page or slide. The styles ship with the plugin, and your own skills of the same name take precedence.' } },
+  zh: { meta: { title: 'OfficeSDK · 默认风格 skill', description: '内置 Word、Excel 和 PPT 技能。Excel 可创建台账和预算，按单元格更新原表并核对公式。Word 可起草会议纪要、工作周报、产品需求文档、项目计划、项目建议书和正式信函，并按需排版中文公文。PPT 可制作团队工作汇报、员工培训和经验分享。三种格式均可从空白文件开始。技能随插件安装，你自己的同名 skill 优先。' } },
+  en: { meta: { title: 'OfficeSDK · Default style skills', description: 'Create and edit Word, Excel and PowerPoint files. In Excel, build trackers and budgets, update individual cells, and check formulas. In Word, draft meeting minutes, weekly reports, product requirements, project plans, proposals, and formal letters. Format Chinese official documents on request. In PowerPoint, create team updates, training decks, and knowledge-sharing presentations. All three can start from a blank file. The skills ship with the plugin, and your own skills of the same name take precedence.' } },
 });
 
 /**
  * capabilities.json of the public build, from the internal one (scripts/capabilities.mjs) and the public catalog's
  * `entries` (`{ [name]: catalog entry }`): skills, style packs and templates as the package ships them; spreadsheets
- * can start from the built-in blank workbook independently of the optional spreadsheet skill.
+ * can start from the built-in blank workbook independently of the spreadsheet skill.
  */
 export function publicCapabilities(capabilities, entries) {
   const next = JSON.parse(JSON.stringify(capabilities));
-  next.skills = Object.entries(entries).map(([name, entry]) => ({ name, version: entry.version })).sort((a, b) => a.name.localeCompare(b.name));
+  next.skills = Object.entries(entries).map(([name, entry]) => ({ name: skillLabel(name), version: entry.version })).sort((a, b) => a.name.localeCompare(b.name));
   for (const product of next.products ?? []) {
     if (product.id === 'presentation') {
       product.stylePacks = [...entries['shimo-pptx']?.stylePacks ?? []];

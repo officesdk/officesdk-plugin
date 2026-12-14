@@ -52,7 +52,7 @@
     "test": "vX.Y.Z-test.N"
   },
   "requires": {
-    "dsh": ">=0.2.1-rc.3 <0.3.0-0",
+    "dsh": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0",
     "node": ">=22.19.0"
   },
   "officeKit": {
@@ -313,21 +313,28 @@
         }
       ],
       "aiTools": [
+        "spreadsheet_create",
         "spreadsheet_read",
         "spreadsheet_edit",
         "spreadsheet_save",
         "selection_rewrite"
       ],
-      "templates": []
+      "templates": [
+        "blank"
+      ]
     }
   ],
   "skills": [
     {
-      "name": "shimo-docx",
-      "version": "0.0.10"
+      "name": "officesdk-docx",
+      "version": "0.0.11"
     },
     {
-      "name": "shimo-pptx",
+      "name": "officesdk-pptx",
+      "version": "1.0.0"
+    },
+    {
+      "name": "officesdk-xlsx",
       "version": "1.0.0"
     }
   ],

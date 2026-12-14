@@ -1,3 +1,6 @@
+import {verifyGeneratedSheet} from './workbook-cache.mjs';
+import {runPython} from './python.mjs';
+import {columnLetters} from '../vendor/packages/core/src/index.mjs';
 import {workbookFontPoints} from './workbook-font.mjs';
 import {createBlankOfficeFile,revealOriginal,copyFeedbackEmail} from './native-file-actions.mjs';
 import { randomUUID as makeRuntimeId } from 'node:crypto';
@@ -189,6 +192,20 @@ async function save(m,target,finish=false,automatic=false){
  if(finished)await editor(m,'documentUi',{endGeneration:true});
  await editor(m,'flush');
  if(target){const file=confined(target,{create:true,ext:extOf(m.d.file)});const r=await docs.export(m.view.id,m.peer,{target:{path:file}});return {savedAs:r.file}}
+ if(finished && native && m.d.generation.suite==='spreadsheet'){
+   await verifyGeneratedSheet({
+     letters:columnLetters,
+     inspect:()=>editor(m,'inspect',{immediate:true}),
+     flush:()=>editor(m,'flush'),
+     recalculate:()=>editor(m,'flush',{retryFormulaCache:true}),
+     snapshot:()=>docs.export(m.view.id,m.peer,{target:'download'}),
+     missing:async(file,checks)=>{
+       const {stdout}=await runPython([path.join(project,'bin/card-preview.py'),file,'--missing-cache',JSON.stringify(checks)],
+         {timeout:5000,maxBuffer:16384});
+       return JSON.parse(stdout);
+     }
+   });
+ }
  await docs.checkDisk(m.view.id,m.peer);const r=await docs.save(m.view.id,m.peer);if(finished)stage(m,'写入完成 · 已保存');
  m.d.lastSaveKind=automatic?'auto':'manual';emit(m,'saved',{automatic,finished,generationEnded:finished,points:finished?await workbookFontPoints(m.d.file):undefined});if(finished)m.d.generation=null;return r;
 }
@@ -240,9 +257,14 @@ async function tool(name,a){
      return {target:{name:'office_editor_view',arguments:{document:doc.id}}};
    }
    const tabs=workspaceTabs.get(a.session) ?? new Set();
+   let activate=false;
    if(a.action==='open'){
      const doc=lookup(a.document);
      tabs.add(doc.id);
+     // Claim this once for the initiating panel, never for chat history or a resumed tab.
+     if(doc.activateNewSheet && (doc.generation || saved[doc.id].pendingCreate)){
+       activate=true;delete doc.activateNewSheet;
+     }
      if(filePanelTools.has(a.panelTool)){
        const routes=saved[doc.id].panelRoutes??={};
        if(routes[sessionKey]!==a.panelTool){routes[sessionKey]=a.panelTool;saveLedger()}
@@ -257,7 +279,7 @@ async function tool(name,a){
      tabs.delete(d.id);
    }
    if(tabs.size)workspaceTabs.set(a.session,tabs);else workspaceTabs.delete(a.session);
-   return {tabs:[...tabs].map(id=>{
+   return {...(activate && {activate:true}),tabs:[...tabs].map(id=>{
      const doc=lookup(id), live=mounts.get(doc.mount);
      return {id,name:path.basename(doc.file),dirty:Boolean(live&&currentState(live).unsaved)};
    })};
@@ -378,6 +400,7 @@ async function tool(name,a){
       const spec={suite,args};
       const previous=saved[d.id].pendingCreate;
       if(previous && JSON.stringify(previous)!==JSON.stringify(spec)) throw Error('该文件已有待打开的创建请求。请选择新文件名。');
+      if(suite==='spreadsheet' && !previous)d.activateNewSheet=true;
       saved[d.id].pendingCreate=spec;
       saveLedger();
       return {...exposed(d),status:'opening',...(template && {template}),...confirmed};
@@ -391,7 +414,7 @@ async function tool(name,a){
   if(name==='office_selection')return {path:a.path,selection:await editor(m,'readSelection'),request:d.lastSelection??null};
   if(name==='office_save_as')return save(m,a.target);
   if(op==='read'){
-    const raw=await editor(m,'inspect',a.editTarget?{editTarget:a.editTarget}:{}),field={docx:'document',xlsx:'workbook',pptx:'deck'}[ext];
+    const raw=await editor(m,'inspect',a.editTarget?{editTarget:a.editTarget}:(native && ext==='xlsx' && d.generation?{immediate:true}:{})),field={docx:'document',xlsx:'workbook',pptx:'deck'}[ext];
     const summary=({docx:summarizeDocument,xlsx:summarizeWorkbook,pptx:summarizeDeck})[ext](raw);
     if(ext==='pptx' && d.generation)d.generation.slideOrder=summary.slides.map(slide=>slide.id);
     if(a.editTarget&&ext==='docx'){const i=a.editTarget.paragraph;summary.paragraphs=summary.paragraphs.filter(p=>p.index===i);summary.readToken=a.editTarget.readToken}

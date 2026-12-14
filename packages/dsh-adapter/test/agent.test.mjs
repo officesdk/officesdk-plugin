@@ -363,7 +363,7 @@ test('tools: model-facing tools call the service with the agent Session; save as
   };
   const approval = { request: async request => { asked.push(request); return 'allowed-once'; } };
   applyTools({ tools: { register: tool => tools.set(tool.name, tool) }, shimoPreview: service, get: name => name === 'approval' ? approval : undefined });
-  assert.deepEqual([...tools.keys()], ['presentation_plan', 'presentation_create', 'presentation_suggest_styles', 'presentation_read', 'presentation_edit', 'presentation_undo', 'presentation_save', 'document_create', 'document_read', 'document_edit', 'document_finish_project_table', 'document_finish_meeting_table', 'document_finish_proposal_table', 'document_save', 'spreadsheet_create', 'spreadsheet_read', 'spreadsheet_edit', 'spreadsheet_save', 'selection_rewrite']);
+  assert.deepEqual([...tools.keys()], ['presentation_plan', 'presentation_create', 'presentation_suggest_styles', 'presentation_read', 'presentation_edit', 'presentation_undo', 'presentation_save', 'document_create', 'document_read', 'document_edit', 'document_finish_project_table', 'document_finish_meeting_table', 'document_finish_proposal_table', 'document_save', 'spreadsheet_create', 'spreadsheet_read', 'spreadsheet_edit', 'spreadsheet_save', 'selection_rewrite', 'office_sources', 'office_team', 'office_workflow']);
   const exec = { agent: { session: { id: 's9' } }, name: 'presentation_save', callId: 'c1', signal: new AbortController().signal };
   assert.deepEqual(await tools.get('presentation_read').execute({ path: 'a.pptx' }, exec), { deck: {} });
   await assert.rejects(tools.get('presentation_edit').execute({ path: 'a.pptx', summary: 'x', operations: [] }, exec), /invalid-edit: Operation 1: bad/);
@@ -544,4 +544,32 @@ test('an opening interrupted by a session switch resumes in the original session
   assert.equal(controller.initialGeneration, 'template');
   assert.deepEqual(visits, ['prd', 'prd']);
   assert.equal(listeners.size, 0);
+});
+
+test('receipt transport failure retries the same result without replaying the edit',async()=>{
+  const scheduler=fakeTimers(),received=[];
+  let edits=0;
+  const client=new AgentBridge({scheduler,mounted:{getSnapshot:()=>'s'}});
+  client.run=async()=>++edits;
+  client.call=async(session,method,payload)=>{
+    assert.equal(method,'agentReply');
+    received.push(payload);
+    if(received.length===1)throw Error('connection lost');
+    return {accepted:false};
+  };
+  const done=client.serve('s',{kind:'edit',requestId:'r'});
+  await tick();scheduler.fire(250);await done;
+  assert.equal(edits,1);assert.equal(received.length,2);
+  assert.deepEqual(received[1],{requestId:'r',ok:true,result:1});
+});
+
+test('tool diagnostics check each registered Office action and release their probe on reload',()=>{
+  const tools=new Map(),service={},effects=[];
+  applyTools({tools:{get:name=>tools.get(name),register:t=>tools.set(t.name,t)},
+    effect:install=>effects.push(install()),shimoPreview:service,get:()=>undefined});
+  assert.deepEqual(service.officeToolHealth(),[]);
+  tools.delete('document_save');
+  assert.deepEqual(service.officeToolHealth(),['document_save']);
+  for(const fn of effects)fn?.();
+  assert.equal(service.officeToolHealth,undefined);
 });

@@ -171,6 +171,57 @@ export async function prepareMarket(staging,target,settings,version) {
   await fs.rename(staging,path.join(marketDir,relativePlugin));
   await fs.rename(marketDir,staging);
 }
+// WorkBuddy keys the cache by version. A local rebuild can have the same
+// version but different skills and editor code. Leave host markers, settings
+// and all files not shipped in the installed package untouched.
+export async function refreshWorkBuddyCache(profile,target,version) {
+  const registry=JSON.parse(await fs.readFile(path.join(profile,'plugins/installed_plugins.json'),'utf8'));
+  const record=registry.plugins?.[plugin]?.find(row=>row.scope==='user' && row.version===version);
+  const cache=path.join(profile,'plugins/cache',market,market,version);
+  const source=path.join(target,relativePlugin);
+  const expected=path.join(await fs.realpath(profile),'plugins/cache',market,market,version);
+  if(!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) || record?.installPath!==cache ||
+     await fs.realpath(cache)!==expected)throw Error('Unexpected WorkBuddy OfficeSDK cache path.');
+  const changes=[];
+  async function check(dir) {
+    const dst=path.join(cache,dir);
+    const info=await fs.lstat(dst).catch(error=>{if(error.code!=='ENOENT')throw error;});
+    if(info && !info.isDirectory())throw Error('Unexpected WorkBuddy cache directory: '+dir);
+    for(const item of await fs.readdir(path.join(source,dir),{withFileTypes:true})){
+      const rel=path.join(dir,item.name);
+      if(item.isDirectory()){await check(rel);continue;}
+      if(!item.isFile())throw Error('Unexpected OfficeSDK package entry: '+rel);
+      const file=path.join(cache,rel),src=path.join(source,rel);
+      const prior=await fs.lstat(file).catch(error=>{if(error.code!=='ENOENT')throw error;});
+      if(prior && !prior.isFile())throw Error('Unexpected WorkBuddy cache file: '+rel);
+      const data=await fs.readFile(src),old=prior && await fs.readFile(file);
+      if(!old?.equals(data))changes.push({file,data,old,mode:(await fs.stat(src)).mode,previous:prior?.mode});
+    }
+  }
+  for(const item of await fs.readdir(source,{withFileTypes:true})) {
+    if(item.isDirectory() && ['src','skills','web','vendor','bin','hooks'].includes(item.name))await check(item.name);
+  }
+  async function replace(file,bytes,mode) {
+    if(!bytes)return fs.unlink(file);
+    await fs.mkdir(path.dirname(file),{recursive:true});
+    const tmp=file+'.tmp-'+randomBytes(8).toString('hex');
+    try {
+      await fs.writeFile(tmp,bytes,{flag:'wx',mode:mode & 0o777});
+      await fs.rename(tmp,file);
+    } finally { await fs.rm(tmp,{force:true}); }
+  }
+  const done=[];
+  const rollback=async()=>{for(const c of done.reverse())await replace(c.file,c.old,c.previous);};
+  try {
+    for(const c of changes){
+      await replace(c.file,c.data,c.mode);
+      done.push(c);
+      if(!(await fs.readFile(c.file)).equals(c.data))throw Error('WorkBuddy OfficeSDK file did not update.');
+    }
+  } catch(error){await rollback();throw error;}
+  return {count:done.length,rollback};
+}
+
 export async function marketManager(target) {
   const home=os.homedir();
   const profile=process.env.WORKBUDDY_CONFIG_DIR || path.join(home,'.workbuddy');
@@ -189,7 +240,7 @@ export async function marketManager(target) {
   const old=before.find(r=>r.id===plugin);
   const legacy=before.find(r=>r.id==='officesdk@officesdk-workbuddy-local'&&r.enabled);
   if(before.some(r=>r.enabled&&r.id.startsWith('officesdk@')&&![plugin,'officesdk@officesdk-workbuddy-local'].includes(r.id)))throw Error('Another installed marketplace manages OfficeSDK in this WorkBuddy profile');
-  let added=false,installed=false,disabled=false,enabled=false;
+  let added=false,installed=false,disabled=false,enabled=false,refresh;
   return {
     async activate(version) {
       await manage('validate',path.join(target,relativePlugin));
@@ -212,10 +263,24 @@ export async function marketManager(target) {
       }
       if(!isActive(rows))throw Error('WorkBuddy loaded the OfficeSDK local source but did not confirm version '+version+' as enabled for this user.');
       if(!await registeredEntry(profile,target,version))throw Error('WorkBuddy registration does not match the OfficeSDK tool entry. Check the plugin source, runtime and enabled version.');
+      if(old?.version===version){
+        refresh=await refreshWorkBuddyCache(profile,target,version);
+        if(refresh.count){
+          const {port}=JSON.parse(await fs.readFile(path.join(path.dirname(target),'settings.json'),'utf8'));
+          if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid WorkBuddy editor port');
+          try {await closePreviousService(port);}
+          catch(error){
+            if(!/请先关闭 OfficeSDK 编辑页面|Save and close the open WorkBuddy editor/.test(error.message))throw error;
+            await fs.writeFile(path.join(stateDirectory(),'.restart-when-idle'),version,{mode:0o600});
+            console.warn('OfficeSDK files updated. Save and close open OfficeSDK tabs before restarting WorkBuddy. 编辑页仍在使用，保存并关闭后重启 WorkBuddy 加载新版本。');
+          }
+        }
+      }
       await run(process.execPath,[path.join(target,relativePlugin,'src/ensure-service.mjs')],{timeout:15000});
       if(legacy){await manage('disable',legacy.id,'--scope','user');disabled=true;}
     },
     async rollback() {
+      await refresh?.rollback();
       if(disabled)await manage('enable',legacy.id,'--scope','user');
       if(installed)await manage('uninstall',plugin,'--scope','user');
       else if(old) {

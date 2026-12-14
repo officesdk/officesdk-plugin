@@ -1,7 +1,20 @@
 {
   "v": 1,
-  "latestReleased": "1.0.9",
+  "latestReleased": "1.0.10",
   "entries": [
+    {
+      "version": "1.0.10",
+      "highlights": [
+        "Word 新增中文公文排版，支持预印套打和电子红头。新生成的电子红头可直接点击修改机关名称。",
+        "新增 Excel 技能，可创建台账和预算表、按单元格修改原表，并核对公式与合计。",
+        "修复升级到 DeepSeek Harness（DSH）0.3.0-rc.1 后插件无法加载的问题，继续支持 DSH 0.2.2-rc.5。"
+      ],
+      "highlightsEn": [
+        "Word now supports Chinese official documents with preprinted or digital letterheads. On new digital letterheads, click the agency name to edit it.",
+        "The new Excel skill creates trackers and budgets, updates individual cells, and checks formulas and totals.",
+        "Fixed a loading issue after upgrading to DeepSeek Harness (DSH) 0.3.0-rc.1. DSH 0.2.2-rc.5 remains supported."
+      ]
+    },
     {
       "version": "1.0.9",
       "highlights": [

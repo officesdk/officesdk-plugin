@@ -30,9 +30,9 @@ async function packed(version, { kit = DEFAULT_KIT, legacy = false } = {}) {
   await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@officesdk/officesdk-plugin-dsh', version, ...!legacy && { officeSdkReleaseNotes: preview }, license: 'UNLICENSED', files: FILES, engines: { node: '>=22', dsh: '>=0.2.1-rc.3' }, publishConfig: { access: 'public' }, repository: { type: 'git', url: 'git+https://github.com/officesdk/officesdk-demo.git' } }));
   // The public build's two skills, in the package (spec 261113-bundle-public-skills).
   const skillMd = '---\nname: x\n---\n';
-  for (const name of ['shimo-pptx', 'shimo-docx']) { await mkdir(join(root, 'skills', name), { recursive: true }); await writeFile(join(root, 'skills', name, 'SKILL.md'), skillMd); }
+  for (const name of ['shimo-pptx', 'shimo-docx', 'shimo-xlsx']) { await mkdir(join(root, 'skills', name), { recursive: true }); await writeFile(join(root, 'skills', name, 'SKILL.md'), skillMd); }
   const entry = [{ version: '0.0.1', files: { 'SKILL.md': { sha512: sri512(Buffer.from(skillMd)) } } }];
-  await writeFile(join(root, 'skills-catalog.json'), JSON.stringify({ v: 1, layer: 'full', remoteCatalog: false, skills: { 'shimo-pptx': entry, 'shimo-docx': entry } }));
+  await writeFile(join(root, 'skills-catalog.json'), JSON.stringify({ v: 1, layer: 'full', remoteCatalog: false, skills: { 'shimo-pptx': entry, 'shimo-docx': entry, 'shimo-xlsx': entry } }));
   await writeFile(join(root, 'kit-manifest.json'), kitManifestText(kit));
   await writeFile(join(root, 'download-sources.json'), JSON.stringify(sourcesFor('public')));
   await writeFile(join(root, 'THIRD-PARTY-NOTICES.md'), '## Bundled open-source packages\n\nNone.\n');
@@ -163,9 +163,9 @@ test('publish --rollback lets an older release (its own kit-manifest.json) throu
   const preview = { version: '0.1.2', highlights: ['修订'], highlightsEn: ['Revision'] };
   await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@officesdk/officesdk-plugin-dsh', version: '0.1.2', officeSdkReleaseNotes: preview, license: 'UNLICENSED', files: FILES, engines: { node: '>=22', dsh: '>=0.2.1-rc.3' }, publishConfig: { access: 'public' }, repository: { type: 'git', url: 'git+https://github.com/officesdk/officesdk-demo.git' } }));
   // An older release: its two public skills in the package, and an office-kit other than the repository's.
-  for (const name of ['shimo-pptx', 'shimo-docx']) { await mkdir(join(root, 'skills', name), { recursive: true }); await writeFile(join(root, 'skills', name, 'SKILL.md'), ''); }
+  for (const name of ['shimo-pptx', 'shimo-docx', 'shimo-xlsx']) { await mkdir(join(root, 'skills', name), { recursive: true }); await writeFile(join(root, 'skills', name, 'SKILL.md'), ''); }
   const entry = [{ version: '0.0.1', files: { 'SKILL.md': { sha512: sri512(Buffer.from('')) } } }];
-  await writeFile(join(root, 'skills-catalog.json'), JSON.stringify({ v: 1, layer: 'full', remoteCatalog: false, skills: { 'shimo-pptx': entry, 'shimo-docx': entry } }));
+  await writeFile(join(root, 'skills-catalog.json'), JSON.stringify({ v: 1, layer: 'full', remoteCatalog: false, skills: { 'shimo-pptx': entry, 'shimo-docx': entry, 'shimo-xlsx': entry } }));
   await writeFile(join(root, 'kit-manifest.json'), JSON.stringify({ officeKit: DEFAULT_KIT, sources: [{ id: 'release', kind: 'url', base: 'https://bucket.example/offline-kit/releases/0.1.3/' }] }));
   await writeFile(join(root, 'download-sources.json'), JSON.stringify(sourcesFor('public')));
   await writeFile(join(root, 'THIRD-PARTY-NOTICES.md'), '## Bundled open-source packages\n\nNone.\n');

@@ -117,6 +117,12 @@ export async function createWordWithReceipt(args, execute, delivery, liveEditor)
     }
   }
   const { content: ignored, blankDocument, ...nativeArgs } = args;
+  // The official layout already contains the full text. Staged paragraph
+  // insertion would either duplicate it or leave delivery pending.
+  if (nativeArgs.gongwen !== undefined) {
+    if (content || blankDocument) throw new Error('Supply the official text only in gongwen.markdown and pass an empty content string.');
+    return execute(nativeArgs);
+  }
   if (content === undefined) return execute(nativeArgs);
   const lines = content === '' ? [] : content.split('\n');
   const editorReady = liveEditor && lines.every(line => line.length <= 5000) && await liveEditor.ready();

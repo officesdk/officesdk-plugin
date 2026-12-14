@@ -17,7 +17,7 @@ async function run() {
     'dry-run': { type: 'boolean' }, 'asset-dir': {type:'string'}, project:{type:'string'}, 'user-data-dir':{type:'string'}, 'extensions-dir':{type:'string'}
   }});
   if (values.version) return console.log(version);
-  if (values.help) return console.log('officesdk-plugin [--host <name>] [--dry-run | --guide | --check (workbuddy)]\n' + hosts.join(', '));
+  if (values.help) return console.log('officesdk-plugin [--host <name>] [--dry-run | --guide | --check (dsh, workbuddy)]\n' + hosts.join(', '));
   const host = chooseHost(values.host, process.env, values.host || process.env.OFFICESDK_HOST ? [] : parentExecutables());
   if ([values.guide,values.check,values['dry-run']].filter(Boolean).length > 1)
     throw Error('Choose one of --guide, --check or --dry-run.');
@@ -33,7 +33,14 @@ async function run() {
     return console.log(verify);
   }
   if (values.check) {
-    if (host !== 'workbuddy') throw Error('--check currently checks WorkBuddy registration only. Use --guide for other clients.');
+    if(host==='dsh'){
+      const {checkDsh,advice}=await import('./dsh-check.mjs');
+      const result=checkDsh();
+      console.log(JSON.stringify({...result,next:advice(result.status,english)}));
+      if(result.status!=='configured')process.exitCode=1;
+      return;
+    }
+    if (host !== 'workbuddy') throw Error('--check supports DSH and WorkBuddy. Use --guide for other clients.');
     const { workBuddyRegistered } = await import('./workbuddy.mjs');
     const registered = await workBuddyRegistered(version);
     console.log(JSON.stringify({host,version,registered,editorVerified:false,

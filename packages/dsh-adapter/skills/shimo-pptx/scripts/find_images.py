@@ -28,7 +28,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-UA = 'shimo-pptx-image-search/0.0.2 (DSH plugin skill)'
+UA = 'officesdk-pptx-image-search/0.0.2 (DSH plugin skill)'
 TIMEOUT = 25
 MAX_BYTES = 10 * 1024 * 1024
 DOWNLOAD_MAX = 40 * 1024 * 1024  # an original larger than this is not worth decoding

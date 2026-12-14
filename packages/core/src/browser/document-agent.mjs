@@ -65,7 +65,7 @@ function applyFormat(paragraph, format = {}) {
  * reads the paragraph count before and after and inserts (or removes) that many keys where it acted, so numbers from
  * the read keep naming the same paragraphs. `tableOrder` does the same for tables.
  */
-export async function runDocxSteps(Word, steps, doc, { signal, writerImages, onStep = () => {}, onDone = () => {}, onSelect = async () => {}, onWrite = () => {}, onFinish = () => {}, chunk = text => [text], tracks = 3, wait = () => Promise.resolve(), pause = 0, writingPause = 0, track = {}, projectCreation = false, templateCreation = false, meetingCreation = false, proposalCreation = false } = {}) {
+export async function runDocxSteps(Word, steps, doc, { signal, writerImages, onStep = () => {}, onDone = () => {}, onSelect = async () => {}, onWrite = () => {}, onFinish = () => {}, chunk = text => [text], tracks = 3, wait = () => Promise.resolve(), pause = 0, writingPause = 0, track = {}, continueSelection = false, projectCreation = false, templateCreation = false, meetingCreation = false, proposalCreation = false } = {}) {
   const order = doc.paragraphs.map((_, number) => `#${number}`);
   const tableOrder = doc.tables.map((_, number) => `#${number}`);
   const texts = new Map(doc.paragraphs.map((paragraph, number) => [`#${number}`, paragraph.text]));
@@ -121,7 +121,7 @@ export async function runDocxSteps(Word, steps, doc, { signal, writerImages, onS
   let marked;
   const isMarked = async () => {
     if (marked === undefined) {
-      try { await Word.run(async ctx => { const styles = ctx.document.getStyles(); styles.load('items/nameLocal'); await ctx.sync(); marked = Array.from(styles.items, item => String(item.nameLocal)).includes(DOCX_LIVE_MARK); }); }
+      try { await Word.run(async ctx => { const styles = ctx.document.getStyles(); styles.load('items/nameLocal'); await ctx.sync(); marked = Array.from(styles.items, item => String(item.nameLocal)).some(name => name === DOCX_LIVE_MARK || name === 'Shimo Live'); }); }
       catch { marked = false; }
     }
     return marked;
@@ -282,7 +282,10 @@ export async function runDocxSteps(Word, steps, doc, { signal, writerImages, onS
           track.partial = number;
           if (step.ref) refs[step.ref] = 'paragraph';
         });
-        await style(at, step.style ?? 'body');
+        // Writer already copied the source paragraph's run and paragraph properties.
+        // A continuation of a selection must not pick up a directly formatted masthead
+        // just because it is the first Normal paragraph in the file.
+        if (!continueSelection || step.style || !step.where.after) await style(at, step.style ?? 'body');
         if (step.list) await list(at, step.list); else await unlist(at);
         if (step.format) await Word.run(async ctx => { applyFormat((await load(ctx))[at], step.format); await ctx.sync(); });
         texts.set(order[at], parts[0]);
@@ -482,6 +485,7 @@ export function createKitDocumentAgent({ editor, document, writerImages, animate
     beginTemplateCreation(mode='template') { templateMode = mode; },
     beginMeetingCreation() { meetingMode = true; },
     beginProposalCreation() { proposalMode = true; },
+    setCreationConfirmation: creation.setConfirmation,
     beginCreation(area) {
       return creation.start(()=>{
         const page = writerPaper(document);
@@ -638,6 +642,7 @@ export function createKitDocumentAgent({ editor, document, writerImages, animate
           return parts.filter((part,i)=>i===parts.length-1 || Array.from(part).length>=count);
         };
         const outcome = await runDocxSteps(word, steps, doc, {
+          continueSelection: Boolean(selectionWork),
           signal, writerImages, wait, pause:moving ? pauseMs : 0, writingPause:moving && creation.active ? pauseMs / 2 : 0, track, chunk, projectCreation: creation.active && !!tableStage?.active, templateCreation: creation.active ? templateMode : false, meetingCreation: creation.active && meetingMode, proposalCreation: creation.active && proposalMode,
           onSelect: async (number, target, step, currentTexts) => {
             if (selectionWork) return;

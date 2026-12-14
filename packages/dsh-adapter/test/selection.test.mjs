@@ -7,7 +7,7 @@ import { Context } from '@deepseek-ai/cordis';
 import ShimoPreview from '../src/host/index.mjs';
 import { SelectionStore } from '../src/host/selection.mjs';
 import { AgentBridge, ControllerRegistry } from '../src/client/agent.mjs';
-import { composerState, createComposerRegistry, handleSelectionRequest, pushComposerState } from '../src/client/selection-bridge.mjs';
+import { cursorConfirmation, composerState, createComposerRegistry, handleSelectionRequest, pushComposerState } from '../src/client/selection-bridge.mjs';
 import { SELECTION_REWRITE_DESCRIPTION } from '../src/tools/selection.mjs';
 import { apply as applyTools } from '../src/tools/index.mjs';
 import { fakeConverter } from '../../core/test/helpers.mjs';
@@ -489,4 +489,17 @@ test('a quoted parallel message preserves the selected lines and sheet address i
   const sheet = {kind:'xlsx', instruction:'Update these cells', anchor:{sheet:'Q4',row:1,column:1,rowCount:2,columnCount:2}, original:'1\t2\n3\t4'};
   assert.equal(parallelEditMessage({name:'Plan.xlsx', request:sheet, lang:'en'}),
     'Update these cells\n\n> Editing target: Plan.xlsx\n> Q4!B2:C3\n> 1\t2\n> 3\t4');
+});
+
+test('only the current session routes questions and Office approvals to the waiting editor cursor', () => {
+  const pending={kind:'question',sessionId:'s',questions:[{id:'sel-00000001',question:'private'}]};
+  assert.deepEqual(cursorConfirmation(pending,'s'),{turn:false,selectionIds:['sel-00000001']});
+  assert.equal(cursorConfirmation(pending,'other'),null);
+  assert.equal(cursorConfirmation(null,'s'),null);
+  const turn={turn:true,selectionIds:[]};
+  assert.deepEqual(cursorConfirmation({...pending,questions:[{id:'choice'}]},'s'),turn);
+  assert.deepEqual(cursorConfirmation({kind:'approval',sessionId:'s',toolName:'document_edit'},'s'),turn);
+  assert.deepEqual(cursorConfirmation(undefined,'s',{danger:true}),turn);
+  assert.equal(cursorConfirmation({kind:'approval',sessionId:'s',toolName:'unrelated'},'s'),null);
+  assert.equal(cursorConfirmation({...pending,kind:'plan-review'},'s'),null);
 });

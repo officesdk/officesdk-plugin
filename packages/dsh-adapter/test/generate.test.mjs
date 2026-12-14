@@ -421,7 +421,7 @@ test('client: a save ends an idle "generating · Stop" at once; a running batch 
 
 test('tools: the workspace\'s remembered PPT style reaches the model as runtime context, only where DSH has systemPrompt', async () => {
   const entries = [], injected = [];
-  const service = { styleContext: cwd => (cwd === '/ws/sub' ? 'Workspace default PPT style (shimo-pptx): second.' : cwd === '/boom' ? (() => { throw new Error('x'); })() : '') };
+  const service = { styleContext: cwd => (cwd === '/ws/sub' ? 'Workspace default PPT style (officesdk-pptx): second.' : cwd === '/boom' ? (() => { throw new Error('x'); })() : '') };
   const ctx = { tools: { register: () => {} }, shimoPreview: service, get: () => undefined,
     inject: (names, apply) => { injected.push(names); apply({ systemPrompt: { context: entry => entries.push(entry) } }); } };
   applyTools(ctx);
@@ -429,7 +429,7 @@ test('tools: the workspace\'s remembered PPT style reaches the model as runtime 
   const entry = entries.find(item => item.name === STYLE_CONTEXT.name);
   assert.deepEqual([entry.name, entry.order, entry.interpolate], [STYLE_CONTEXT.name, 300, false]);
   const text = cwd => entry.text({ agent: { session: { header: { cwd } } } });
-  assert.equal(text('/ws/sub'), 'Workspace default PPT style (shimo-pptx): second.');
+  assert.equal(text('/ws/sub'), 'Workspace default PPT style (officesdk-pptx): second.');
   assert.equal(text('/elsewhere'), '', 'empty is left out by DSH');
   assert.equal(text('/boom'), '', 'never throws into the agent loop');
   assert.equal(entry.text({}), '', 'no agent');
@@ -465,7 +465,7 @@ test('tools + Host: the context names the remembered style through a real Host, 
   await service.styleMemory.set(workspace, 'second');
   await mkdir(join(workspace, 'sub'));
   assert.equal(entries[0].text({ agent: { session: { header: { cwd: join(workspace, 'sub') } } } }),
-    'Workspace default PPT style (shimo-pptx): second (黑底画报 / Dark editorial). Use this pack only when the user requests the workspace default. Otherwise use content design.');
+    'Workspace default PPT style (officesdk-pptx): second (黑底画报 / Dark editorial). Use this pack only when the user requests the workspace default. Otherwise use content design.');
 });
 
 test('reporting create validates chart inputs before creating, and returns eight live pages with target slots', async t => {

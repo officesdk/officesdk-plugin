@@ -307,7 +307,7 @@ shutil.copy('images/skyline.jpg', 'images/renamed.jpg'); Image.new('RGB', (300, 
     assert.equal(built.status, 0, built.stderr);
     const report = JSON.parse(built.stdout);
     assert.deepEqual(report.image_credits.map(c => c.slide), ['第2页(image-statement)', '第3页(numbered)']);
-    assert.match(report.warnings.join('\n'), /第4页\(statement\)：未提供 image，图位暂时改为色面。请按 shimo-pptx 补图：先用 scripts\/find_images\.py 上网找，找不到合适的用 scripts\/theme_art\.py/);
+    assert.match(report.warnings.join('\n'), /第4页\(statement\)：未提供 image，图位暂时改为色面。请按 officesdk-pptx 补图：先用 scripts\/find_images\.py 上网找，找不到合适的用 scripts\/theme_art\.py/);
     const notes = spawnSync(PYTHON, ['-I', '-c', `from pptx import Presentation; import json
 p = Presentation('cq.pptx')
 print(json.dumps([s.notes_slide.notes_text_frame.text if s.has_notes_slide else '' for s in p.slides], ensure_ascii=False))`], { cwd: dir, encoding: 'utf8' });

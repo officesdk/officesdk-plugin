@@ -79,7 +79,7 @@ test('a .cmd launcher runs through cmd.exe only when cmd.exe cannot change what 
 test('on Windows the update goes through cmd.exe with its arguments verbatim and no console window', async () => {
   const p = profile();
   const calls = [];
-  const updater = npmUpdater(p, { cli: findCli({ ...WIN, exists: path => path === LAUNCHER }), run: async (file, args, options) => { calls.push([file, args, options]); return ''; } });
+  const updater = npmUpdater(p, { cli: findCli({ ...WIN, exists: path => path === LAUNCHER }), run: async (file, args, options) => { calls.push([file, args, options]); p.install('0.0.22'); return ''; } });
   await updater.update('0.0.22');
   const [[file, args, options]] = calls;
   assert.match(file, /cmd(\.exe)?$/i);
@@ -91,7 +91,7 @@ test('an update waits for every Kit view to be saved; on Windows Kit stops for i
   const kit = () => { const events = []; return { events, suspend: async () => { events.push('suspend'); }, resume: () => { events.push('resume'); } }; };
   const updater = (result, events) => ({ command: () => {}, update: async () => { events?.push('update'); if (result instanceof Error) throw result; return result; } });
   // Unsaved edits or an AI writing, in any window: refused before anything stops.
-  for (const view of [{ unsaved: true }, { aiActive: 1 }]) {
+  for (const view of [{ unsaved: true }, { aiActive: 1 }, {writing:Promise.resolve()}, {unknown:true}, {fault:true}, {holds:new Set(['image'])}]) {
     const k = kit();
     await assert.rejects(updateWithKit({ updater: updater({}, k.events), views: [{}, view], kit: k, platform: 'win32' }), error => error.code === 'unsaved-changes' && /1 open document has unsaved changes/.test(error.message));
     assert.deepEqual(k.events, []);
@@ -127,4 +127,14 @@ test('the update installs the version the panel showed; profile changes run one 
   const task = (name, ms) => () => new Promise(done => { order.push(`${name} start`); setTimeout(() => { order.push(`${name} end`); done(); }, ms); });
   await Promise.all([withProfileLock(task('a', 30)), withProfileLock(task('b', 1)), withProfileLock(() => { throw new Error('c fails'); }).catch(() => order.push('c failed')), withProfileLock(task('d', 1))]);
   assert.deepEqual(order, ['a start', 'a end', 'b start', 'b end', 'c failed', 'd start', 'd end']);
+});
+
+test('an update records only version metadata and never reports success from CLI exit alone',async()=>{
+  const p=profile(),file=join(p.packageRoot,'package.json');
+  const requires='>=0.2.1-rc.3 <0.3.0-0';
+  writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file)),engines:{dsh:requires}}));
+  const updater=npmUpdater(p,{cli:'/dsh',run:async()=>''});
+  await assert.rejects(updater.update('0.0.22'),{code:'unavailable'});
+  const hint=JSON.parse(readFileSync(join(p.dataRoot,'npm','desktop-upgrade.json'),'utf8'));
+  assert.deepEqual(hint,{previous:'0.0.21',requires,target:'0.0.22'});
 });

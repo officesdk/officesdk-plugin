@@ -2,10 +2,11 @@ import path from 'node:path';
 import { tmpdir,homedir } from 'node:os';
 import { viewOperation } from './view-transport.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { copyFile, link, lstat, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { access, constants, copyFile, link, lstat, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { KitDocuments, KitProcess } from '@kit';
 import { liveTools } from './live-tools.mjs';
 import { template } from './templates.mjs';
+import { creationPath } from './workspace.mjs';
 
 const office = /\.(docx|xlsx|pptx)$/i;
 const MAX = 64 * 1024 * 1024;
@@ -23,7 +24,7 @@ export async function makeEngine(plugin, workspace) {
       },
     });
   const roots = async () => Promise.all((await workspace()).map((p) => realpath(p)));
-  async function checked(input, { existing = true, image = false } = {}) {
+  async function checked(input, { existing = true, image = false, planOnly = false } = {}) {
     const dirs = await roots();
     if (!dirs.length)
       throw Error('当前宿主未提供工作区。请从 Codex 的文件入口打开原件，或配置本地测试工作区。');
@@ -34,10 +35,15 @@ export async function makeEngine(plugin, workspace) {
       !(image ? /\.(png|jpe?g)$/i : office).test(input)
     )
       throw Error('文件扩展名无效');
-    const requested = path.resolve(dirs[0], input);
+    const requested = existing ? path.resolve(dirs[0], input) : await creationPath(dirs,input,{planOnly});
+    if (planOnly) return requested;
     const dir = await realpath(path.dirname(requested));
     const file = path.join(dir, path.basename(requested));
-    if (!dirs.some((root) => file.startsWith(root + path.sep))) throw Error('文件在当前工作区以外');
+    if (!dirs.some((root) => file.startsWith(root + path.sep))) throw Error('文件在当前工作区以外。新建请用相对文件名，打开已有文件请先在 Codex 选择所在项目或原件。');
+    if (!existing) {
+      try { await access(dir, constants.W_OK); }
+      catch { throw Error('当前目录不可写，请在 Codex 中选择可写的项目文件夹后重试。'); }
+    }
     if (existing && (!(await lstat(file)).isFile() || (await realpath(file)) !== file))
       throw Error('请选择普通文件');
     return file;
@@ -58,18 +64,21 @@ export async function makeEngine(plugin, workspace) {
     return { planId: id, count, ...(style ? {designMode:'template',style} : {designMode:'content'}), confirmationRequired: true };
   }
   async function prepare(args) {
-    const file = await checked(args.path, { existing: !args.create });
+    let file = await checked(args.path, { existing: !args.create, planOnly: !!args.create });
+    const requested = file;
     let generation = {};
     if (args.create) {
       const choice = plans.get(args.planId);
       if (/\.pptx$/i.test(file) && (!args.confirmed || choice?.file !== file))
         throw Error('请先确认此文件的演示方案');
+      file = await checked(requested, {existing:false});
+      if (file !== requested) throw Error('工作区已变化，请重新确认文件位置。');
       const { bytes, ...settings } = await template(plugin, scratch, file, args, choice);
       await publish(file, bytes);
       generation = settings;
       if (choice) plans.delete(args.planId);
     }
-    return open(file, true, false, generation);
+    return open(file, true, false, generation, undefined, !!args.create);
   }
   async function attach({ name, blob, writable, resourceUri }) {
     if (!office.test(name) || name !== path.basename(name) || /[\\/\x00-\x1f]/.test(name))
@@ -82,7 +91,7 @@ export async function makeEngine(plugin, workspace) {
     await writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
     return open(file, writable, true, {},resourceUri);
   }
-  async function open(file, writable, hostFile, generation, resourceUri) {
+  async function open(file, writable, hostFile, generation, resourceUri, created=false) {
     const key = cap(),
       dir = await mkdtemp(path.join(scratch, 'view-'));
     const kit = new KitProcess({
@@ -123,7 +132,7 @@ export async function makeEngine(plugin, workspace) {
         generation,
         dir,
         suite: view.suite,
-        ready: false,
+        ready: false, created, saved: false,
       };
       sessions.set(id, session);
       live.bind(id, id);
@@ -170,7 +179,15 @@ export async function makeEngine(plugin, workspace) {
       if (s.key !== key) throw Error('视图授权不匹配');
       if (action === 'next') return live.next(id, signal);
       if (action === 'reply') return live.reply(id, args);
-      return viewOperation(s, action, args, { checked, publish, plugin });
+      const value = await viewOperation(s, action, args, { checked, publish, plugin });
+      if (action === 'save' && value?.saved === s.file) s.saved = true;
+      return value;
+    },
+    async deliveryPath(input) {
+      const file = await checked(input);
+      if ([...sessions.values()].some(s => s.file === file && s.created && (!s.saved || s.docs.views.get(s.id)?.unsaved)))
+        throw Error('草稿尚未保存，请在原编辑器中完成写入并保存后再交付。');
+      return file;
     },
     checked,
     plan,

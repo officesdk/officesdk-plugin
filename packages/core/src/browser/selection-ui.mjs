@@ -208,10 +208,23 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
   const sameRange = (a,b) => !!a && a.kind === b?.kind && sameChangeAnchor(a.anchor,b.anchor) &&
     (a.kind === 'xlsx' || a.original === b.original);
   const mute = (ref,hideNative=!!ref) => { muted=ref; ui.muteNativeSelection?.(hideNative); };
-  function beginWork(ref) {
+  // Transient chat state must never enter the saved draft or the revision history.
+  let confirmation, deferredIdle = false;
+  function syncConfirmation() {
+    // A normal chat question belongs to the current turn. Concurrent selections have their own IDs.
+    const target = confirmation?.turn && [...working.values()].findLast(job => !job.independent);
+    for (const job of working.values()) {
+      const pending = !job.writing && (target === job || !!confirmation?.selectionIds?.includes(job.id));
+      if (pending === !!job.confirming) continue;
+      job.confirming = pending;
+      job.handle.setConfirmation?.(pending);
+    }
+  }
+  function beginWork(ref, independent = false) {
     if (mode!=='always' || !ref.anchor || !agent.beginSelectionWork) return;
-    const job = { ref, handle:agent.beginSelectionWork(ref) };
+    const job = { ref, independent, id:ref.id, handle:agent.beginSelectionWork(ref) };
     working.set(ref.number,job);
+    syncConfirmation();
     return job;
   }
   function endWork(job) {
@@ -250,8 +263,7 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
   function resumePending() {
     for (const ref of state.pending) {
       if ((!running && !ref.independent) || !ref.requestId || working.has(ref.number)) continue;
-      const job=beginWork(ref);
-      if (job) { job.id=ref.id; job.independent=!!ref.independent; mute(ref); }
+      if (beginWork(ref, !!ref.independent)) mute(ref);
     }
   }
   const close = () => { activeRef = undefined; promptDraft = ''; ui.closePanel(); ui.hint(); void agent.focusEditor?.(true); };
@@ -299,8 +311,7 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
   function dispatch(instruction,ref,onResult) {
     const requestId = 'q'+Date.now().toString(36)+'-'+ref.number;
     const independent = !!(running || submissions.size || state.pending.length || working.size);
-    const job = beginWork(ref);
-    if (job) job.independent=independent;
+    const job = beginWork(ref, independent);
     submissions.set(requestId,{ref,job,onResult});
     const {number,kind,anchor,original,cells} = ref;
     if (!onResult) { ui.busy(true); ui.hint(ui.texts.sending); }
@@ -374,7 +385,11 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
       running = data?.reason==='running';
       if(running && data.chatEdit){chatTurn=true;void previewChat(data.chatEdit);}
       resumePending();
-      if (!running && (wasRunning || chatTurn)) {
+      if (running) deferredIdle = false;
+      if (!running && (wasRunning || chatTurn || deferredIdle)) {
+        // Some hosts briefly release the composer while the question panel owns the input.
+        deferredIdle = [...working.values()].some(job => job.confirming && !job.independent);
+        if (deferredIdle) return {ok:true};
         ++chatCycle;chatTurn=false;clearChatPreview();
         for (const job of working.values()) {
           if (job.writing || job.independent) continue;
@@ -429,6 +444,7 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
           if (chatPreview && job !== chatPreview) clearChatPreview();
           if (!job) return;
           job.writing = true;
+          syncConfirmation();
           return { ...job.handle, dispose: () => endWork(job) };
         },
         get changes() { return state.changes; },
@@ -436,6 +452,13 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
       };
     },
     hydrate(data) {
+      if (data && Object.hasOwn(data, 'confirmation')) {
+        confirmation = data.confirmation;
+        syncConfirmation();
+        agent.setCreationConfirmation?.(!!confirmation?.turn);
+        if (deferredIdle && !running) this.composer({canSend:true});
+        if (!data.state && !data.permission) return {ok:true};
+      }
       if (data?.state) {
         state={...structuredClone(data.state),draft:'',references:[]};
         const count=state.changes?.length ?? 0;
@@ -469,7 +492,7 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
         // A draft has not been sent to an agent. Release the pending highlight.
         if(reply.drafted && !reply.ids?.length)endWork(job);
         const id = reply.ids?.find(item => item.number === ref.number)?.id;
-        if (job) { job.id=id; job.independent=!!reply.independent; }
+        if (job) { job.id=id; job.independent=!!reply.independent; syncConfirmation(); }
         if (id && !job?.ended && !job?.writing && !state.candidates.some(c => c.id === id)) state.pending.push({...ref,id,requestId:reply.requestId,...(reply.independent && {independent:true})});
         else if (id && job?.ended && !job.writing) notify('selection-update',{selection:id,state:'cancelled'});
         if (activeRef === ref) close();
@@ -477,7 +500,20 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
       }
       onResult?.(reply);return {ok:true};
     },
-    async changeDetail({ id,action,instruction },signal) {
+    async changeDetail({ id,action,instruction,items },signal) {
+      // Only acknowledge the exact revisions visible at the time of the click.
+      // A new suggestion or a follow-up on one of these anchors stays reviewable.
+      if (action==='acceptBatch') {
+        if (deciding || agent.applying || signal?.aborted || !Array.isArray(items) || !items.length)
+          throw new Error(ui.texts.reasons.busy);
+        const visible = new Map(items.map(r=>[r.id,r.latestId ?? r.id]));
+        const keep = state.changes.filter(r=>visible.get(r.id)!==(r.latestId ?? r.id));
+        if (visible.size!==items.length || state.changes.length-keep.length!==visible.size)
+          throw new Error(ui.texts.reasons.busy);
+        state.changes=keep;
+        save();
+        return {accepted:visible.size};
+      }
       const index=state.changes.findIndex(item=>item.id===id);
       if (index<0 || deciding || agent.applying) throw new Error(ui.texts.reasons.busy);
       const record=state.changes[index];
@@ -531,7 +567,7 @@ export function createSelectionFeature({ ui, agent, notify, window, document, re
           job=beginWork({...actual,number:state.next++});
         }
         if (job?.writing) throw new Error(ui.texts.reasons.busy);
-        if (job) job.writing=true;
+        if (job) { job.writing=true; syncConfirmation(); }
         let outcome;
         try { outcome=await agent.rewriteSelection(args,signal,job?.handle,ref,state.changes); }
         finally {

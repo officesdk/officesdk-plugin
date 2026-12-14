@@ -309,3 +309,115 @@ test('project plan creation opens a real templated file and starts its table fra
   const result=await creating; assert.equal(result.created,true);assert.equal(result.template,'project-plan');assert.equal(result.generating,true);
   const contents=await readFile(join(workspace,'project.docx'));assert.ok(contents.length>1000);
 });
+
+test('hosts without live official writing keep the one-file creation contract', async t => {
+  const { service, workspace, created, client } = await load(t);
+  service.prepareLiveGongwen = undefined;
+  const tools = new Map();
+  applyTools({ tools: { register: tool => tools.set(tool.name, tool) }, shimoPreview: service }, {});
+  const input = { path: 'notice.docx', template: 'gongwen', gongwen: {
+    markdown: '一、核对安排\n\n请于周五前核对。', format: 'formal', letterhead: 'digital',
+    title: '关于核对资料的通知', org: '示例文件', docNo: '示办〔2026〕7号', date: '2026年12月14日',
+  } };
+  const createdFile = tools.get('document_create').execute(input, {agent:{session:{id:'s1'}},callId:'a'});
+  const opened = await client(() => readResult);
+  const result = await createdFile;
+  assert.equal(result.initialContentReady, true);
+  assert.equal(result.generating, false);
+  assert.equal(opened.path, 'notice.docx');
+  assert.equal(result.draft, undefined);
+  assert.equal(created.length, 1);
+  const data = await readFile(join(workspace, 'notice.docx'));
+  for (const term of ['关于核对资料的通知','示办〔2026〕7号','请于周五前核对。']) assert.ok(data.includes(term));
+  await assert.rejects(service.aiCreateDocument('s1', input), /exist/i);
+  assert.deepEqual(await readFile(join(workspace, 'notice.docx')), data);
+});
+
+const liveNotice = {
+  format: 'formal', letterhead: 'digital', org: '示例机关', title: '关于核对资料的通知',
+  markdown: '一、说明\n\n请核对 A & B、<正文>、&amp; 与 "引文"。',
+};
+
+function noticeRead(texts, token, unsaved = false) {
+  return { ok: true, result: { ...readResult.result, unsaved,
+    document: { paragraphs: texts.map((text, index) => ({index, text})), readToken: token } } };
+}
+
+test('DSH first opens a formatted empty letterhead, then writes through the live editor, saves and reads back', async t => {
+  const { service, client, workspace, created } = await load(t);
+  const lines = [liveNotice.org, liveNotice.title, ...liveNotice.markdown.split('\n\n')];
+  const draft = lines.map(() => '\u2800');
+  let saves = 0;
+  service.aiSave = async (sid, path) => { assert.equal(path,'draft.docx'); saves++; return {saved:true}; };
+  const pending = service.aiCreateDocument('s1', {path:'draft.docx', template:'gongwen', gongwen: liveNotice});
+  const opened = await client(async () => {
+    const archive = listZip(await readFile(join(workspace,'draft.docx')));
+    const xml = readZipEntry(archive,archive.entries.find(e => e.name === 'word/document.xml'),5000000).toString();
+    assert.doesNotMatch(xml,/示例机关|核对|一、说明/);
+    assert.match(xml,/FZXiaoBiaoSong-B05S/);
+    assert.equal(xml.split('\u2800').length-1,4);
+    return noticeRead(draft, 'start');
+  });
+  assert.equal(opened.creationArea, 'page');
+  assert.equal(opened.initialContentReady, undefined);
+  const edit = await client(() => ({ok:true,result:{applied:4,readToken:'written'}}));
+  assert.equal(edit.kind,'edit');
+  assert.equal(edit.auto,true);
+  assert.equal(edit.readToken,'start');
+  assert.deepEqual(edit.ops,lines.map((text,paragraph)=>({op:'setText',paragraph,text})));
+  assert.equal(saves,0);
+  await client(() => noticeRead(lines,'written',true));
+  await client(() => noticeRead(lines,'written'));
+  const result = await pending;
+  assert.equal(saves,1);
+  assert.equal(result.initialContentReady,true);
+  assert.equal(result.generating,false);
+  assert.equal(result.unsaved,false);
+  assert.equal(result.draft,true);
+  assert.equal(created.length,1);
+  assert.equal(service.generations.size,0);
+});
+
+test('Stop and stale layout during official writing never trigger a save or a second creation', async t => {
+  for (const mode of ['stop','changed','stale']) {
+    const {service,client,created}=await load(t);
+    let saves=0;
+    service.aiSave=async () => {saves++;return {saved:true};};
+    const pending = service.aiCreateDocument('s1',{path:'notice.docx',gongwen:liveNotice});
+    const done = assert.rejects(pending,{code:mode==='stop'?'cancelled':'source-changed'});
+    await client(()=>noticeRead(mode==='changed'?['user edit']:Array(4).fill('\u2800'),'seed'));
+    if(mode!=='changed') {
+      await client(()=>{if(mode==='stop') service.generations.values().next().value.stopped=true;return {ok:true,result:{applied:4,readToken:'after'}}});
+      if(mode==='stale')await client(()=>noticeRead(['user edit'],'different',true));
+    }
+    await done;
+    assert.equal(created.length,1);
+    assert.equal(saves,0);
+    assert.equal(service.generations.size,0);
+  }
+});
+
+test('an unnumbered digital notice is identified as a draft in the tool response', async t => {
+  const { service, client } = await load(t);
+  service.prepareLiveGongwen = undefined;
+  const create = service.aiCreateDocument('s1', {path:'draft.docx', template:'gongwen', gongwen:{
+    format:'formal', letterhead:'digital', org:'测试用机关', title:'关于元旦放假的通知', markdown:'请提前安排。'
+  }});
+  await client(() => readResult);
+  const response = await create;
+  assert.equal(response.initialContentReady, true);
+  assert.equal(response.draft, true);
+  assert.deepEqual(response.missingFields, ['docNo']);
+  assert.match(response.draftNotice, /待补文号/);
+});
+
+test('a malformed or misrouted official document cannot create a file', async t => {
+  const { service, created } = await load(t);
+  const base = { format: 'formal', markdown: '请留存资料。' };
+  for (const extra of [{letterhead:'digital'},{date:'2026年2月29日'},{docNo:'发[2026]01号'},{attachmentFile:'/external.md'},
+      {letterheadReserveMm:150},{upward:true},{attachments:['# 甲'],attachmentNote:'乙'},{format:'ordinary',letterhead:'digital'}]) {
+    await assert.rejects(service.aiCreateDocument('s1', {path:'bad.docx',gongwen:{...base,...extra}}), e=>e.code==='invalid-edit');
+  }
+  await assert.rejects(service.aiCreateDocument('s1',{path:'bad.docx',template:'meeting-minutes',gongwen:base}), e=>e.code==='invalid-edit');
+  assert.equal(created.length,0);
+});

@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
+// Only suggest a retry that the server can authorize for the original view.
+export function resumeBlocker(view, owner, caller) {
+  if (owner && caller && owner !== caller) return '请在打开此原件的对话中继续。';
+  if (!owner || !caller) return '无法核对对话标识。请点击原对话中的 OfficeSDK 卡片，打开编辑器后继续读取原件。';
+  if (view.hostFile) return '请在原文件页签打开编辑器后继续。';
+  if (view.ready || view.resumed) return '请使用原编辑器继续，或点击原来的 OfficeSDK 卡片。';
+}
+
 // One active editor receives each operation. Polls are bounded so closing a widget
 // releases outstanding requests even when the host omits the teardown notification.
 export function liveTools({ onConnect, onDisconnect }) {
@@ -45,9 +53,11 @@ export function liveTools({ onConnect, onDisconnect }) {
     },
     async execute(id, op, args, signal) {
       const v = views.get(id);
-      for (let i = 0; v && !v.lastPoll && i < 150; ++i) await delay(200, undefined, { signal });
+      for (let i = 0; v && views.get(id) === v && !v.lastPoll && i < 60; ++i) await delay(200, undefined, { signal });
       signal?.throwIfAborted();
-      if (!v || Date.now() - v.lastPoll > 20000) throw Error('编辑器尚未就绪，请打开原文件卡后重试');
+      if (!v || views.get(id) !== v) throw Error('视图已关闭');
+      if (!v.lastPoll) throw Object.assign(Error('编辑器尚未挂载。请打开原 OfficeSDK 卡片后继续，不要重建或交付空稿。'), {code:'EDITOR_NOT_MOUNTED'});
+      if (Date.now() - v.lastPoll > 20000) throw Error('编辑器连接已暂停，请打开原文件卡后重试');
       if (v.job) throw Error('上一个编辑操作正在进行');
       const request = randomUUID();
       return new Promise((resolve, reject) => {

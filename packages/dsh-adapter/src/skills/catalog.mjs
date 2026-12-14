@@ -8,6 +8,8 @@ import { join } from 'node:path';
  * package (the versions it ships, `layer: light|full`); a skill mirror may keep a remote one. One generator for both, so a
  * packaged entry and the remote entry of the same version are equal file for file.
  */
+// Keep on-disk cache keys stable for users upgrading from earlier versions.
+export const skillLabel = id => id.replace(/^shimo-(docx|xlsx|pptx)$/, 'officesdk-$1');
 export const CATALOG_FORMAT = 1;
 export const SKILLS_PATH = 'packages/dsh-adapter/skills';
 // The universal package (light skills downloaded on first use) starts at 0.0.0-alpha.1; compareBase compares X.Y.Z only.
@@ -47,7 +49,7 @@ export function skillEntry(name, files, { commit = null, channel = 'test', pack 
   const skillMd = files['SKILL.md'];
   if (!skillMd) throw new Error(`${name}: no SKILL.md`);
   const fields = skillFields(skillMd.toString('utf8'));
-  if (fields.name !== name) throw new Error(`${name}: SKILL.md names ${fields.name}`);
+  if (fields.name !== name && fields.name !== skillLabel(name)) throw new Error(`${name}: SKILL.md names ${fields.name}`);
   if (!/^\d+\.\d+\.\d+$/.test(fields.version ?? '')) throw new Error(`${name}: SKILL.md metadata.version must be X.Y.Z`);
   const names = Object.keys(files).sort();
   const dirs = prefix => [...new Set(names.filter(file => file.startsWith(prefix)).map(file => file.slice(prefix.length).split('/')[0]).filter(part => !part.includes('.')))];

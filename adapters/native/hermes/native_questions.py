@@ -1,7 +1,25 @@
 """Bind a confirmed slide plan to the actual Hermes clarify result in this chat."""
 import copy
 import json
+import re
 import threading
+from pathlib import Path
+
+
+def presentation_destination(workspace, value):
+    """Validate before asking, then bind both calls to one canonical path."""
+    if not isinstance(value, str) or not value.strip() or not workspace:
+        raise ValueError("Provide a .pptx filename in the selected workspace.")
+    root = Path(workspace).resolve(strict=True)
+    requested = Path(value)
+    if requested.suffix.lower() != ".pptx":
+        raise ValueError("Use a .pptx filename in the selected workspace.")
+    target = root / requested
+    parent = target.parent.resolve(strict=True)
+    if (parent != root and root not in parent.parents) or not parent.is_dir() or target.is_symlink():
+        raise ValueError("请选择工作区内的新文件。请先改用相对文件名，再确认页数。")
+    return str(parent / target.name)
+
 
 _lock = threading.RLock()
 _pending = {}
@@ -24,16 +42,24 @@ def selected(entry, result):
     if not isinstance(result, dict) or result.get("outcome") != "submitted":
         return None
     rows = result.get("responses", [])
-    if len(rows) != len(entry["questions"]):
+    if not isinstance(rows, list) or not rows or len(rows) != len(entry["questions"]):
         return None
     for row, question in zip(rows, entry["questions"]):
-        if row.get("status") != "answered" or row.get("question") != question["question"] or row.get("choices_offered") != question["choices"]:
+        if not isinstance(row, dict) or row.get("status") != "answered" or row.get("question") != question["question"] or row.get("choices_offered") != question["choices"]:
             return None
-    count = entry["pages"].get(str(rows[0]["user_response"]))
-    if count and not entry["styles"]:
+    answer = str(rows[0].get("user_response", "")).strip()
+    count = entry["pages"].get(answer)
+    if count is None:
+        custom = re.fullmatch(r"([1-9][0-9]?|100)(?:\s*(?:页|slides?))?", answer, re.I)
+        if not custom:
+            return None
+        count = int(custom.group(1))
+    if not entry["styles"]:
         return {"slideCount": str(count)}
-    style = entry["styles"].get(str(rows[1]["user_response"]))
-    if count and style:
+    if len(rows) != 2:
+        return None
+    style = entry["styles"].get(str(rows[1].get("user_response", "")))
+    if style:
         return {"slideCount": str(count), "style": style}
 
 def prepare(session, args, agent):
@@ -51,6 +77,11 @@ def prepare(session, args, agent):
         choices = selected(item, clarify_tool(questions, callback))
         if not choices:
             raise ValueError("The user did not confirm the plan.")
+        with _lock:
+            # The callback may return after this chat has moved to a different plan.
+            if _pending.get(session) is not item:
+                raise ValueError("This presentation plan is no longer active.")
+            item["choices"] = dict(choices)
         return choices, None
     return None, {"status":"awaiting_user","nextTool":"clarify","arguments":{"questions":questions},"next":"Call the Hermes clarify tool now, with exactly these questions and choices. After the plan is confirmed, create the original at the planned path."}
 

@@ -6,7 +6,7 @@
  *   node tooling/suite/e2e-kit-presentation.mjs [--resources packages/dsh-adapter/resources] [--deck test/fixtures/sample.pptx] [--shots <dir>] [--headed]
  */
 import { createServer } from 'node:http';
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { statSync, copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -26,7 +26,7 @@ copyFileSync(path.resolve(values.deck), path.join(workspace, 'deck.pptx'));
 const kit = new KitProcess({ binary: path.join(resources, 'kit', 'offline-kit-runtime'), work: path.join(base, 'kit') });
 kit.on('log', text => { if (/error|panic/i.test(text)) console.log('[kit]', text.trim().slice(0, 300)); });
 const docs = new KitDocuments({ kit, exportRoot: path.join(base, 'exports'),
-  authorize: async () => {}, stat: async (scope, file) => ({ absolutePath: path.resolve(workspace, file) }),
+  authorize: async () => {}, stat: async (scope, file) => { const absolutePath = path.resolve(workspace, file); const info = statSync(absolutePath); return { absolutePath, version: `${info.mtimeMs}:${info.size}:${info.ino}` }; },
   writeAccess: async (scope, real) => real.startsWith(workspace + path.sep) ? 'allowed' : 'outside' });
 const scope = { sessionId: 's', workspaceRoot: workspace };
 const peer = { id: 'tab', principal: 'owner', signal: new AbortController().signal };
@@ -50,7 +50,8 @@ window.agent = (op, args) => new Promise(resolve => { const requestId = 'r' + (+
 </script>`;
 let origin;
 const handler = createKitHttpHandler({ documents: docs, admit: () => ({ peer }), allowedOrigin: value => value === origin,
-  staticRoots: { page: path.join(resources, 'kit-page'), editor: path.join(resources, 'editor'), resources: path.join(resources, 'office-kit') },
+  zoom: (view,value)=>{ view.zoom=value; },
+  staticRoots: { page: path.join(resources, 'kit-page'), editor: path.join(resources, 'editor'), resources: path.join(resources, 'office-kit'), fonts: path.join(resources,'host-fonts') },
   meta: view => ({ v: 1, id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', name: path.basename(view.path), diskChanged: view.diskChanged }) });
 const server = createServer(async (req, res) => {
   if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PARENT); return; }
@@ -60,7 +61,14 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 origin = `http://127.0.0.1:${server.address().port}`;
 
 const results = [];
-const within = (promise, ms, what) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms))]);
+const within = async (promise, ms, what) => {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms);
+    })]);
+  } finally { clearTimeout(timer); }
+};
 const check = (name, ok, detail) => { results.push({ name, ok }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail !== undefined ? ` ${JSON.stringify(detail).slice(0, 300)}` : ''}`); };
 const savedText = () => { const file = path.join(base, 'saved.pptx'); copyFileSync(path.join(workspace, 'deck.pptx'), file); return execFileSync('sh', ['-c', `unzip -p "${file}" 'ppt/slides/*.xml'`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); };
 const browser = await chromium.launch({ headless: !values.headed });
@@ -76,7 +84,7 @@ try {
   const open = async () => {
     const view = await docs.open(scope, 'deck.pptx', peer);
     liveView = view.id;
-    await page.evaluate(({ id, entry }) => window.openView(id, entry), { id: view.id, entry: `/shimo/kit/static/page/index.html?view=${view.id}` });
+    await page.evaluate(({ id, entry }) => window.openView(id, entry), { id: view.id, entry: `/shimo/kit/static/page/index.html?lang=zh&view=${view.id}` });
     await page.waitForFunction(() => window.ready || window.failed, null, { timeout: 120_000 });
     return { view, failed: await page.evaluate(() => window.failed) };
   };
@@ -124,7 +132,7 @@ try {
     throw new Error(`typing "${text}" never reached the editor`);
   };
 
-  await typeAt('Roadmap', 'KIT-HAND');
+  await typeAt('OfficeSDK', 'KIT-HAND');
   await page.waitForFunction(() => window.events.some(event => event.name === 'dirty'), null, { timeout: 15_000 }).catch(() => {});
   const flushed = await within(page.evaluate(() => window.agent('flush')), 20_000, 'flush').catch(error => ({ ok: false, message: error.message }));
   check('a hand edit reaches Kit as numbered changes and the page reports it', flushed.ok && flushed.result.editRevision > 0 && docs.views.get(first.view.id).unsaved, flushed.ok ? flushed.result : flushed);
@@ -146,23 +154,38 @@ try {
   check('reopening shows the saved edit', !second.failed && (content.includes('KIT-HAND') || savedText().includes('KIT-HAND')));
 
   if (values.shots) await page.screenshot({ path: path.join(values.shots, 'reopened.png') });
-  // AI editing on the Kit page (spec §12.5): the typing is drawn on the overlay, the document takes final values.
+  // The agent selects objects and writes text in chunks on the slide itself.
   const kitText = async viewId => (await (await kit.ready()).request('content', { documentId: docs.views.get(viewId).documentId })).content;
   const deck = (await within(page.evaluate(() => window.agent('inspect')), 30_000, 'inspect')).result;
   const slideId = deck.slides[0].id;
   const title = deck.slides[0].shapes.find(shape => shape.text?.includes('KIT-HAND'));
   check('the AI reads the deck through the page', Boolean(title), { slides: deck.slides.length, title: title?.text });
   const seqBefore = docs.views.get(second.view.id).nextSeq;
-  const ops = [{ op: 'setText', slideId, shapeId: title.id, text: 'AI 改写的标题' }, { op: 'addTextBox', slideId, text: 'AI 新增的说明', left: 60, top: 470, width: 420, height: 36 }];
+  const replacement = 'AI 改写的标题记录了培训活动的签到、分工和应急流程';
+  const ops = [{ op: 'setText', slideId, shapeId: title.id, text: replacement }, { op: 'addTextBox', slideId, text: 'AI 新增的说明', left: 60, top: 470, width: 420, height: 36 }];
+  await frame.locator('body').evaluate(()=>{
+    const state=window.qaVisual={cursor:false,box:false,stages:[],done:false};
+    const shown=el=>el.getClientRects().length && getComputedStyle(el).display!=='none';
+    function observe(){
+      state.cursor ||= [...document.querySelectorAll('[data-shimo-agent="cursor"] svg')].some(shown);
+      state.box ||= [...document.querySelectorAll('[data-shimo-agent="frame"]')].some(shown);
+      const surface=[...document.querySelectorAll('svg.ppt-slide-surface')].sort((a,b)=>b.getBoundingClientRect().width-a.getBoundingClientRect().width)[0];
+      const text=[...surface.querySelectorAll('text')].map(n=>n.textContent).join('').replace(/\s/g,'');
+      if(state.stages.at(-1)!==text)state.stages.push(text);
+      if (!state.done) requestAnimationFrame(observe);
+    }observe();
+  });
   const applying = page.evaluate(ops => window.agent('apply', { ops, editId: 'ai1' }), ops);
-  let captionSeen = false;
-  for (let i = 0; i < 40 && !captionSeen; i++) { captionSeen = await frame.locator('[data-shimo-agent="caption"]').isVisible().catch(() => false); if (!captionSeen) await page.waitForTimeout(50); }
+  await frame.locator('[data-shimo-agent="frame"]:visible').first().waitFor({timeout:4000}).catch(()=>{});
   if (values.shots) await page.screenshot({ path: path.join(values.shots, 'ai-typing.png') });
   const applied = await within(applying, 60_000, 'apply');
   const afterAi = await kitText(second.view.id);
   const aiChanges = docs.views.get(second.view.id).nextSeq - seqBefore;
-  check('an AI edit animates on the overlay and Kit receives only final values', applied.ok && captionSeen && afterAi.includes('AI 改写的标题') && afterAi.includes('AI 新增的说明') && !afterAi.includes('▍') && aiChanges <= 10 && docs.views.get(second.view.id).aiActive === 0,
-    { ok: applied.ok, captionSeen, changes: aiChanges, editRevision: applied.result?.editRevision, error: applied.message });
+  const observed=await frame.locator('body').evaluate(()=>{window.qaVisual.done=true;return window.qaVisual});
+  console.log('rendered visual stages',JSON.stringify(observed).slice(0,750));
+  const growing=observed.stages.some(text=>text.includes('AI')&&!text.includes(replacement.replace(/\s/g,'')));
+  check('a visible selection and cursor precede growing slide text and the final Kit content is correct', applied.ok && observed.box && observed.cursor && growing && afterAi.includes(replacement) && afterAi.includes('AI 新增的说明') && !afterAi.includes('▍') && aiChanges <= 10 && docs.views.get(second.view.id).aiActive === 0,
+    { ok: applied.ok, growing, changes: aiChanges, editRevision: applied.result?.editRevision, error: applied.message });
   const undone = await within(page.evaluate(() => window.agent('undo', { editId: 'ai1' })), 30_000, 'undo');
   const afterUndo = await kitText(second.view.id);
   check('AI undo returns the deck to before the edit, in Kit too', undone.ok && !afterUndo.includes('AI 改写的标题') && !afterUndo.includes('AI 新增的说明') && afterUndo.includes('KIT-HAND'), undone.ok ? undone.result : undone.message);
@@ -219,7 +242,8 @@ try {
   await frame.getByText('插入', { exact: true }).first().click();
   await page.waitForTimeout(300);
   const chooser = page.waitForEvent('filechooser', { timeout: 10_000 }).catch(() => null);
-  await page.mouse.click(190, 75);
+  await frame.getByRole('button', { name: '图片', exact: true }).first().click();
+  await frame.getByText('从本地上传', { exact: true }).first().click();
   const fileChooser = await chooser;
   if (fileChooser) await fileChooser.setFiles(picture);
   await page.waitForTimeout(1500);
@@ -240,7 +264,7 @@ try {
     copyFileSync(path.resolve(values.large), path.join(workspace, 'large.pptx'));
     const opened = Date.now();
     const view = await docs.open(scope, 'large.pptx', peer);
-    await page.evaluate(({ id, entry }) => window.openView(id, entry), { id: view.id, entry: `/shimo/kit/static/page/index.html?view=${view.id}` });
+    await page.evaluate(({ id, entry }) => window.openView(id, entry), { id: view.id, entry: `/shimo/kit/static/page/index.html?lang=zh&view=${view.id}` });
     await page.waitForFunction(() => window.ready || window.failed, null, { timeout: 180_000 });
     const mounted = Date.now() - opened;
     await (await kit.ready()).request('change', { documentId: view.documentId ?? docs.views.get(view.id).documentId, body: '{}' }).catch(() => {});

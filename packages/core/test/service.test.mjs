@@ -104,7 +104,14 @@ test('cancellation at every open step leaves no task directory', async t => {
 });
 
 test('timeouts, source changes and invalid converter output are rejected', async t => {
-  const slow = fakeConverter({ import: (task, sgn) => new Promise((_, reject) => sgn.addEventListener('abort', () => reject(sgn.reason))) });
+  // Model a converter with an active operation. Node 22 can otherwise exit
+  // before the service's unref'ed deadline fires, cancelling this whole suite.
+  const slow = fakeConverter({ import: (task, sgn) => new Promise((_, reject) => {
+    const job = setTimeout(() => reject(Error('The converter was not cancelled.')), 2000);
+    const cancel = () => { clearTimeout(job); reject(sgn.reason); };
+    if (sgn.aborted) cancel();
+    else sgn.addEventListener('abort', cancel, { once: true });
+  }) });
   const f = await fixture(t, { converter: slow, limits: { timeoutMs: { import: { docx: 20 } } } });
   await assert.rejects(f.service.open(scope, 'a.docx', 1, signal(), peerOf()), code('timeout'));
   const g = await fixture(t);

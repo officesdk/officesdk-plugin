@@ -8,7 +8,7 @@ export async function buildAntigravity({repo,scratch,layer,output,version,build,
   const source=path.join(repo,'adapters/native/antigravity');
   const dest=path.join(scratch,'antigravity');
   await fs.mkdir(dest);
-  for(const item of ['plugin.json','mcp_config.json','skills','templates','LICENSE','assets','THIRD-PARTY-NOTICES.md']) {
+  for(const item of ['plugin.json','mcp_config.json','skills','styles','templates','LICENSE','assets','THIRD-PARTY-NOTICES.md']) {
     await fs.cp(path.join(source,item),path.join(dest,item),{recursive:true});
   }
   await fs.cp(path.join(layer,'skills/shimo-pptx'),path.join(dest,'styles/shimo-pptx'),{recursive:true});

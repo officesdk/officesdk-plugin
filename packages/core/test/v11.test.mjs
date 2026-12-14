@@ -32,6 +32,8 @@ test('text is written in at most four growing parts, short text at once', () => 
 });
 
 test('status texts come from what a step does, in the handoff\'s words', () => {
+  assert.equal(agentLabel('zh', 'confirmation'), 'Agent · 待用户确认');
+  assert.equal(agentLabel('en', 'confirmation'), 'Agent · Awaiting confirmation');
   assert.equal(agentLabel('zh', 'selecting'), 'Agent · 框选中');
   assert.equal(agentLabel('en', 'fill'), 'Agent · Filling data');
   assert.equal(STATUS_TEXTS.zh.content, '生成内容');

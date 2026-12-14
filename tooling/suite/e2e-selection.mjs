@@ -74,7 +74,7 @@ async function environment(browser, suite) {
   const open = async name => {
     copyFileSync(path.join(fixtures, name), path.join(workspace, name));
     const view = await docs.open(scope, name, peer, { mode: 'edit' });
-    await page.evaluate(({ id, entry }) => window.openView(id, entry), { id: view.id, entry: `/shimo/kit/static/page/index.html?view=${view.id}` });
+    await page.evaluate(({ id, entry }) => window.openView(id, entry), { id: view.id, entry: `/shimo/kit/static/page/index.html?view=${view.id}&lang=zh` });
     await page.waitForFunction(() => window.ready || window.failed, null, { timeout: 120_000 });
     await page.waitForTimeout(2500);
     return { view, failed: await page.evaluate(() => window.failed) };
@@ -113,6 +113,31 @@ async function sendRequest(env, instruction, id) {
   return {...request,...ref};
 }
 
+async function checkConfirmation(env, suite, id) {
+  const label = text => env.frame().waitForFunction(expected => Array.from(document.querySelectorAll('[data-shimo-agent="cursor"]'))
+    .some(cursor => cursor.style.display !== 'none' && cursor.querySelector('span')?.textContent === expected),
+    'Agent · '+text, {timeout:3500}).then(()=>true,()=>false);
+  const before = await env.page.evaluate(()=>window.review);
+  await env.agent('documentUi',{confirmation:{selectionIds:[id],turn:false}});
+  check(suite,'the matching live cursor waits for a chat answer',await label('待用户确认'));
+  await env.shot('chat-confirmation');
+  await env.agent('documentUi',{confirmation:null});
+  check(suite,'the original cursor resumes editing without creating a review',await label('修改中') &&
+    JSON.stringify(await env.page.evaluate(()=>window.review)) === JSON.stringify(before));
+}
+
+async function acceptVisibleBatch(env,suite,read){
+  const items=await env.page.evaluate(()=>window.review?.changes.map(({id,latestId})=>({id,latestId})));
+  check(suite,'two independent edits await batch review',items?.length===2,items);
+  if(items?.length!==2)return;
+  const before=await read();
+  const stale=await env.agent('changeDetail',{action:'acceptBatch',items:[{...items[0],latestId:'outdated'},items[1]]});
+  check(suite,'a stale batch leaves both changes reviewable',!stale.ok&&await env.page.evaluate(()=>window.review.changes.length===2));
+  const kept=await env.agent('changeDetail',{action:'acceptBatch',items});
+  check(suite,'the exact batch is accepted once and preserves content',kept.result?.accepted===2 &&
+    await env.page.evaluate(()=>window.review.changes.length===0) && JSON.stringify(await read())===JSON.stringify(before),kept);
+}
+
 async function documentSuite(browser) {
   const suite = 'document';
   const env = await environment(browser, suite);
@@ -142,6 +167,7 @@ async function documentSuite(browser) {
     await env.click('chip');
     await env.waitShown('panel');
     const request = await sendRequest(env, '改得更正式', 'sel-0000a001');
+    await checkConfirmation(env,suite,'sel-0000a001');
     const firstPart = Array.from(original[0]).slice(0, 4).join('');
     check(suite, 'the request carries the selection by paragraph and code point', request.kind === 'docx' && request.original === firstPart && request.anchor.paragraphs.join() === '0,0' && request.anchor.start === 0 && request.anchor.end === 4 && request.instruction === '改得更正式', request);
     check(suite, 'the selection is marked as waiting for the AI', await env.waitShown('pending'));
@@ -181,6 +207,9 @@ async function documentSuite(browser) {
     check(suite,'the recorded change can be undone', (await env.agent('changeDetail',{id:'sel-0000a003',action:'remove'})).result?.removed);
     const back = await read();
     check(suite, 'Undo puts the paragraphs back', back.join('\n') === original.join('\n'), back.slice(0, 6));
+    await env.agent('rewrite',{id:'sel-0000a004',kind:'docx',anchor:request.anchor,original:request.original,text:'审阅稿件'});
+    await env.agent('rewrite',{id:'sel-0000a005',kind:'docx',anchor:multi.anchor,original:multi.original,text:'甲\n乙'});
+    await acceptVisibleBatch(env,suite,read);
     check(suite, 'no page errors', env.errors.length === 0, env.errors);
   } finally { await env.dispose(); }
 }
@@ -210,6 +239,7 @@ async function sheetSuite(browser) {
     check(suite, 'the button opens the request box', await env.waitShown('panel'));
     await env.shot('1b-panel');
     const request = await sendRequest(env, '翻成英文', 'sel-0000b001');
+    await checkConfirmation(env,suite,'sel-0000b001');
     check(suite, 'the request carries the 2×3 block with its cells and the formula', request.kind === 'xlsx' && request.anchor.rowCount === 2 && request.anchor.columnCount === 3 && request.cells.length === 2 && request.cells[0].length === 3 && /2\+3/.test(request.cells[0][0].formula ?? ''), { anchor: request.anchor, first: request.cells[0][0] });
     await env.shot('2-pending');
     const values = [['Alpha', 'Beta', 7], ['Gamma', '=1+2', 'Delta']];
@@ -231,6 +261,11 @@ async function sheetSuite(browser) {
     const before = request.cells.map(row => row.map(cell => cell.formula ? `=${cell.formula}` : cell.text));
     check(suite, 'Undo puts the cells back', JSON.stringify(back) === JSON.stringify(before), { back, before });
     await env.shot('4-reverted');
+    for(const [offset,id] of [[0,'sel-0000b002'],[1,'sel-0000b003']]){
+      await env.agent('rewrite',{id,kind:'xlsx',anchor:{...request.anchor,row:request.anchor.row+offset,rowCount:1},
+        cells:[request.cells[offset]],values:[values[offset]]});
+    }
+    await acceptVisibleBatch(env,suite,cells);
     check(suite, 'no page errors', env.errors.length === 0, env.errors);
   } finally { await env.dispose(); }
 }

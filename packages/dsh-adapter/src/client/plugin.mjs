@@ -1,3 +1,4 @@
+import {placement,moveDocument} from './document-actions.mjs';
 import {hostInteractions} from '../../../workspace/host-interactions.mjs';
 import manifest from '../../package.json' with { type: 'json' };
 import { registerPackageDescription } from './package-description.mjs';
@@ -15,7 +16,7 @@ import { registerStyleRecommendations } from './style-picker.mjs';
 import { registerStyleFlows } from './style-flows.mjs';
 import { registerDocumentContext } from './document-context.mjs';
 import { fill } from './whats-new.mjs';
-import { createComposerRegistry, handleSelectionRequest, pushComposerState, registerSelectionComposer } from './selection-bridge.mjs';
+import { cursorConfirmation, createComposerRegistry, handleSelectionRequest, pushComposerState, registerSelectionComposer } from './selection-bridge.mjs';
 import { anyUnsaved, cancelKey, copyName, createToolbarPrefs, createUpdateWatch, editButtons, menuKey, modeButtons, nameProblem, placeMenu, rovingKey, toolbarBusy, updateEntry, updatePanelView, watchTabEdits } from './toolbar.mjs';
 import { mountStyles } from './styles.mjs';
 
@@ -190,6 +191,13 @@ export function install(ctx, React, environment = {}) {
     },[tab.id,resourceAddress,focused]);
     const pendingInteraction=useSessionStatus?.(statuses=>statuses?.get?.(controllers.get(tab.id)?.source.sessionId)?.pendingInteraction);
     const running = useSessionStatus?.(statuses => statuses?.get?.(controllers.get(tab.id)?.source.sessionId)?.running);
+    useLayoutEffect(() => {
+      const controller = controllers.get(tab.id);
+      if (!controller || !view.ready || view.mode !== 'edit') return;
+      // A parked editor can miss the answer. Refresh even an empty status when it reattaches.
+      const confirmation = cursorConfirmation(pendingInteraction, controller.source.sessionId, view.proposal);
+      void controller.agent('documentUi', { confirmation }).catch(() => {});
+    }, [tab.id, resourceAddress, view.ready, view.mode, view.proposal, pendingInteraction]);
     const previousTurn = useRef();
     useEffect(() => {
       const controller = controllers.get(tab.id);
@@ -411,7 +419,12 @@ export function install(ctx, React, environment = {}) {
       saveLook === 'dirty' || saveLook === 'failed' ? h('span', { className: 'sbp-dot', 'data-error': saveLook === 'failed' || undefined, 'aria-hidden': true }) : null);
     const report = operation => operation.catch(error => controller.set({ notice: error.message }));
     const native = action => report(controller.call('fileMenuAction', { id: controller.lease.id, action }));
+    const placementAction=placement(sidebarOf(),sessionId,tab.id);
+    const en=t?.('lang')==='en';
+    if (placementAction) menuKeys.splice(menuKeys.indexOf('feedback'), 0, 'float');
     const menuActions = {
+      float:{label:placementAction?.kind==='dock'?(en?'Dock document':'放回侧栏'):(en?'Float document':'在浮窗中显示'),
+        run:()=>moveDocument(sidebarOf(),sessionId,tab.id,placementAction,root.current)},
       ...Object.fromEntries([['docx','createWord'],['xlsx','createExcel'],['pptx','createPpt']].map(([format,label])=>[format,{
         label:t?.(label),disabled:!kit || !state.ready,run:()=>report((async()=>{
           const sidebar=sidebarOf();
@@ -436,6 +449,7 @@ export function install(ctx, React, environment = {}) {
 
         kit && editing && !state.authorized ? h('button', {type:'button',className:state.access==='denied'?'sbp-btn':'sbp-btn sbp-primary',disabled:busy||state.access==='denied',
           title:t?.(state.access==='denied'?'readOnlyTitle':'authorizeTitle'),onClick:authorize},t?.('authorize')) : null,
+        state.connectionLost ? status('sbp-warn',t?.('lang')==='en'?'Connection lost. Retrying…':'连接中断，正在重连…') : null,
         kit && editing && state.autosaveFailed ? status('sbp-error', t?.('autosaveFailed'), state.autosaveFailed) : null,
         kit && editing && state.dirty && state.unstaged ? status('sbp-error', t?.('unstagedBadge'), state.unstaged) : null,
         !kit && editing && state.dirty ? status(state.unstaged ? 'sbp-error' : 'sbp-warn', t?.(state.unstaged ? 'unstagedBadge' : state.saveNeedsApproval ? 'unsavedApprovalBadge' : 'unsavedBadge'), state.unstaged) : null,
@@ -468,12 +482,13 @@ export function install(ctx, React, environment = {}) {
           onClick: async () => { if (updateBlocked) return;try{await Promise.all([...controllers.values()].map(c=>c.saveOnLeave()))}catch(e){controller.set({notice:e.message});return;} if (open !== 'update' && entry === 'available') void updates.check(true); setOpen(open === 'update' ? null : 'update'); } },
           entry === 'updating' ? h('span', { className: 'sbp-spin', 'aria-hidden': true }) : glyph(fileActionPaths.update),
           entry === 'available' || entry === 'ready' ? h('span', { className: 'sbp-badge', 'aria-hidden': true }, '!') : null) : null,
-        h('span',{role:'status','data-office-save-state':state.dirty?'dirty':state.lastSaveKind??'manual'}, t?.(state.dirty||state.unstaged?'unsavedBadge':state.lastSaveKind==='auto'?'autoSavedBadge':'savedBadge')),
+        !state.connectionLost && !state.fallback && !state.autosaveFailed && !state.diskChanged && state.saveState!=='failed' && state.ready && editing && h('span',{role:'status','data-office-save-state':state.dirty?'dirty':state.lastSaveKind??'manual'}, t?.(state.dirty||state.unstaged?'unsavedBadge':state.lastSaveKind==='auto'?'autoSavedBadge':'savedBadge')),
         h('a', { ref: controller.setWebsiteLink, className: 'sbp-website', href: officeWebsite, target: '_blank', rel: 'noopener noreferrer', ...stopProps('website'),
           title: t?.('website'), 'aria-label': t?.('website') }, h('img', { src: officeIcon, alt: '', width: 16, height: 16 }), h('span', null, 'OfficeSDK')),
       ),
       open === 'more' ? h(ToolbarMenu, { english:t?.('lang')==='en', label:t?.('fileMore'), anchor:triggers.more, root, close,
-        entries:menuKeys.map(key=>({ ...menuActions[key],icon:key })) }) : null,
+        entries:menuKeys.map(key=>({ ...menuActions[key],icon:key,
+          symbol:key==='float'?'M14 5H4v15h15V10M12 12l8-8M14 4h6v6':undefined })) }) : null,
       ['saveAs','copyQuick'].includes(open) ? h(SaveAsPanel, {t,controller,anchor:open==='copyQuick'?triggers.copy:triggers.more,root,close,done:afterSaveAs}) : null,
       open === 'update' && showUpdate ? h(UpdatePanel, { update, entry, t, anchor: triggers.update, root, close, install: installUpdate }) : null,
       // Hand editing before authorization (not an editor's own load-time change): say once that nothing is saved yet.
@@ -520,12 +535,15 @@ export function install(ctx, React, environment = {}) {
         Object.assign(element.style, { maxWidth: '', maxHeight: '' });
         const viewport = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
         const size = element.getBoundingClientRect();
+        const triggerBox = anchor.current.getBoundingClientRect();
         const align = role === 'menu' || className.includes('sbp-update') ? 'start' : 'end';
-        const place = placeMenu({ align, trigger: anchor.current.getBoundingClientRect(), width: size.width, height: size.height, viewport });
+        const width = size.width;
+        const layout = { align, trigger: triggerBox, width, height: size.height, viewport };
+        const place = placeMenu(layout);
         apply(place);
         const landed = element.getBoundingClientRect();
         if (Math.abs(landed.left - place.left) > 0.5 || Math.abs(landed.top - place.top) > 0.5)
-          apply(placeMenu({ align, trigger: anchor.current.getBoundingClientRect(), width: size.width, height: size.height, viewport, target: place, measured: landed }));
+          apply({ ...placeMenu({ ...layout, target: place, measured: landed }), maxWidth: place.maxWidth });
       };
       measure();
       if (kind === 'user') (initial?.(element) ?? element.querySelector('button:not(:disabled),[tabindex]'))?.focus();
@@ -620,7 +638,7 @@ export function install(ctx, React, environment = {}) {
     return h(Popover, { kind: 'user', anchor, root, className: 'sbp-menu office-file-menu', role: 'menu', label, onClose: close, onKey, trap: false, initial: element => element.querySelector('[role=menuitem]') },
       entries.flatMap((entry, index) => [['copy','feedback'].includes(entry.icon) ? h('div',{key:'separator-'+entry.icon,role:'separator'}) : null, h('button', { key: entry.label, type: 'button', role: 'menuitem', 'aria-disabled': entry.disabled || undefined, tabIndex: -1, className: 'sbp-item',
         'data-office-version':entry.icon==='version'?'':undefined,
-        ref: element => { items.current[index] = element; }, onClick: () => choose(entry) }, h('span',{'data-file-menu-icon':entry.icon,'aria-hidden':true}), h('span',{className:'office-menu-label'},entry.label))]));
+        ref: element => { items.current[index] = element; }, onClick: () => choose(entry) }, h('span',{'data-file-menu-icon':entry.icon,'aria-hidden':true},entry.symbol?glyph(entry.symbol):null), h('span',{className:'office-menu-label'},entry.label))]));
 
   }
 
@@ -758,7 +776,10 @@ export function install(ctx, React, environment = {}) {
   });
   // Chat rows for the presentation tools. Opening a file uses the AI tab's own address, and only for the Session the
   // right Sidebar (and the bridge) follows.
-  registerDeckChat(ctx, React, sidebarOf);
+  registerDeckChat(ctx, React, sidebarOf, id => {
+    const view = controllers.get(id)?.state;
+    return view?.mode === 'edit' && view.authorized === true && !view.error;
+  });
   registerToolViews(ctx, React, { store: toolViews, deck: deckOpener(sidebarOf, hostPlatform) });
   const stores = registerStyleRecommendations(ctx, ctx.connection?.rpc);
   registerDocumentContext(ctx, React, { sidebarOf, controllers, composers, document: doc, createPortal: environment.createPortal, subscribeTabs:subscribeToTabEdits });

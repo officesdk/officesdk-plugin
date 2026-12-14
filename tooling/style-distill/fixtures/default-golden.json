@@ -65,7 +65,7 @@
     "image_credits": [],
     "warnings": [
      "未提供 Logo 文件：封面、内容页与结束页均不放 Logo（不用文字仿 Logo）。原因：示例公司没有 Logo 文件",
-     "第3页(statement)：未提供 image，图位暂时改为色面。请按 shimo-pptx 补图：先用 scripts/find_images.py 上网找，找不到合适的用 scripts/theme_art.py 按主题生成配图，写进 image 后加 --overwrite 重跑。"
+     "第3页(statement)：未提供 image，图位暂时改为色面。请按 officesdk-pptx 补图：先用 scripts/find_images.py 上网找，找不到合适的用 scripts/theme_art.py 按主题生成配图，写进 image 后加 --overwrite 重跑。"
     ]
    },
    "parts": {
@@ -3711,12 +3711,12 @@
      "第3页(overview)：文字「这是一段很长很长的导语文…」估计超出文本框高度，请精简。",
      "第4页(statement)：items 有 3 项，本页型最多 2 项，已截掉：丙。请精简或拆页。",
      "第5页(statement)：标题「只有主图的陈述页标题…」过长，已缩到下限仍可能溢出，请精简。",
-     "第6页(statement)：未提供 image，图位暂时改为色面。请按 shimo-pptx 补图：先用 scripts/find_images.py 上网找，找不到合适的用 scripts/theme_art.py 按主题生成配图，写进 image 后加 --overwrite 重跑。",
+     "第6页(statement)：未提供 image，图位暂时改为色面。请按 officesdk-pptx 补图：先用 scripts/find_images.py 上网找，找不到合适的用 scripts/theme_art.py 按主题生成配图，写进 image 后加 --overwrite 重跑。",
      "第8页(columns)：标题「这是一个非常非常非常…」过长，已缩到下限仍可能溢出，请精简。",
      "第8页(columns)：columns 有 5 项，本页型最多 4 项，已截掉：五。请精简或拆页。",
      "第9页(composition)：图表有 4 个系列/类别，超过 3 个时用主色浅色和深灰区分，建议精简或改图。",
      "第9页(composition)：panel.metrics 有 4 项，本页型最多 3 项，已截掉：D。请精简或拆页。",
-     "第12页(image-statement)：未提供 image，图位暂时改为色面。请按 shimo-pptx 补图：先用 scripts/find_images.py 上网找，找不到合适的用 scripts/theme_art.py 按主题生成配图，写进 image 后加 --overwrite 重跑。",
+     "第12页(image-statement)：未提供 image，图位暂时改为色面。请按 officesdk-pptx 补图：先用 scripts/find_images.py 上网找，找不到合适的用 scripts/theme_art.py 按主题生成配图，写进 image 后加 --overwrite 重跑。",
      "第14页(numbered)：items 有 6 项，本页型最多 5 项，已截掉：六。请精简或拆页。",
      "第16页(metrics)：panel 有 4 项，本页型最多 3 项，已截掉：d。请精简或拆页。",
      "第18页(chart)：图表有 4 个系列/类别，超过 3 个时用主色浅色和深灰区分，建议精简或改图。",

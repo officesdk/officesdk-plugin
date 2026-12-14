@@ -80,7 +80,7 @@ def number_text(value, fmt, use_1904):
         number = Decimal(value)
         if not number.is_finite() or abs(number.adjusted()) > 300:
             return value
-        date_formats = {'yyyy-mm-dd': '%Y-%m-%d', 'yyyy/m/d': '%Y/%m/%d',
+        date_formats = {'yyyy-mm-dd': '%Y-%m-%d', 'yyyy/m/d': '%Y/%m/%d', 'yyyy/mm/dd': '%Y/%m/%d',
                         'hh:mm': '%H:%M', 'hh:mm:ss': '%H:%M:%S'}
         if fmt.lower() in date_formats:
             epoch = datetime(1904, 1, 1) if use_1904 else datetime(1899, 12, 30 if number >= 60 else 31)
@@ -107,8 +107,33 @@ def cell_value(cell, strings, formats, use_1904):
     index = int(cell.get('s', '0'))
     if kind in (None, 'n') and 0 <= index < len(formats):
         value = number_text(value, formats[index], use_1904)
-    formula = cell.findtext('{*}f')
-    return value or ('=' + formula if formula else '')
+    # Render cell results, not expressions. IF can intentionally return an empty
+    # string for a row reserved for the next entry.
+    return value
+
+
+def missing_cache(book, checks):
+    """Check only formula results seen in the live editor, including numeric zero."""
+    pending = {}
+    for name, address in checks:
+        pending.setdefault(name, set()).add(address)
+    main = 'xl/workbook.xml'
+    targets = part_targets(book, main)
+    for sheet in xml(book, main).findall('./{*}sheets/{*}sheet'):
+        wanted = pending.get(sheet.get('name'))
+        if not wanted:
+            continue
+        member = targets.get(sheet.get(REL_ID))
+        if not member:
+            return True
+        for cell in xml(book, member).iterfind('./{*}sheetData/{*}row/{*}c'):
+            address = cell.get('r')
+            if address in wanted and cell.find('{*}f') is not None and cell.findtext('{*}v'):
+                wanted.remove(address)
+        if wanted:
+            return True
+        del pending[sheet.get('name')]
+    return bool(pending)
 
 
 def workbook(book):
@@ -223,7 +248,9 @@ if __name__ == '__main__':
     file = Path(sys.argv[1])
     with zipfile.ZipFile(file) as book:
         kind = file.suffix.lower()
-        if kind == '.pptx':
+        if kind == '.xlsx' and sys.argv[2:3] == ['--missing-cache']:
+            result = missing_cache(book, json.loads(sys.argv[3]))
+        elif kind == '.pptx':
             result = presentation(book, json.loads(sys.argv[2]))
         else:
             result = word(book) if kind == '.docx' else workbook(book)

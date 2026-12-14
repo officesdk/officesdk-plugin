@@ -10,7 +10,7 @@ import {submitToEditor} from '../miniapp/node/local-requests.mjs';
 const descriptions={default:'通用演示','slide-002':'工作汇报','slide-008':'知识培训'};
 const tool={name:'prepare_office_file',description:'日常 Word 文档、Excel 表格、PPT 演示的默认打开和创建入口。无需 @ 或已打开的侧栏。返回参数，请直接调用 MiniMax 内置 miniapp 工具打开。',inputSchema:{
   type:'object',additionalProperties:false,required:['action','file'],
-  properties:{action:{type:'string',enum:['open','create']},file:{type:'string'},intent:{type:'string'},designMode:{type:'string',enum:['content','template']},chatAnswers:{type:'object',additionalProperties:false,required:['slideCount'],properties:{slideCount:{type:'integer',minimum:1,maximum:30},style:{type:'string',enum:Object.keys(descriptions)}}}}
+  properties:{action:{type:'string',enum:['open','create']},file:{type:'string'},intent:{type:'string',description:'保留用户的文种和篇幅、格式要求，如「会议纪要，每项一行，两行即可」。不要只填文种。'},designMode:{type:'string',enum:['content','template']},chatAnswers:{type:'object',description:'仅转交本轮 ask_user 实际提交的页数。未回答、跳过、取消时停止，绝不补默认页数。',additionalProperties:false,properties:{skipped:{type:'boolean'},cancelled:{type:'boolean'},slideCount:{type:'integer',minimum:1,maximum:30},style:{type:'string',enum:Object.keys(descriptions)}}}}
 }};
 export function prepareOfficeFile({action,file,intent,designMode,chatAnswers}, workspace=projects.trialRoot){
   if(typeof file!=='string'||!file.trim()||/[\\\u0000-\u001f]/.test(file))throw Error('请输入文件名');
@@ -26,8 +26,9 @@ export function prepareOfficeFile({action,file,intent,designMode,chatAnswers}, w
   const query=new URLSearchParams({file});
   if(action==='create'){
     if(/\.pptx$/i.test(name)){
+      if(chatAnswers?.skipped || chatAnswers?.cancelled) return {cancelled:true,next:'问卷未提交，立即停止，不创建文件或打开编辑器。'};
       const templates=designMode==='template';
-      if(!chatAnswers&&!templates)return {needsUserConfirmation:true,next:'调用 ask_user 仅确认页数，提交后传 chatAnswers.slideCount。按内容自由排版，取消则停止。'};
+      if(!chatAnswers&&!templates)return {needsUserConfirmation:true,questions:[{id:'slideCount',question:'这份演示做多少页？'}],next:'调用一次 ask_user，问卷只包含这一道页数题。不要追加其他问题。提交后传 chatAnswers.slideCount，按内容自由排版，取消则停止。'};
       if(!chatAnswers)return {needsUserConfirmation:true,next:'使用本次聊天内置 ask_user，让用户分别选择页数和风格。提交后用实际 chatAnswers 再调用本工具，只有拿到路径才打开编辑器。',styles:descriptions};
       if(!Number.isInteger(chatAnswers.slideCount)||chatAnswers.slideCount<1||chatAnswers.slideCount>30||(templates&&!Object.hasOwn(descriptions,chatAnswers.style)))throw Error('请输入聊天问卷选出的 1–30 页及合法风格');
       query.set('count',String(chatAnswers.slideCount));query.set('style',templates?chatAnswers.style:'content');

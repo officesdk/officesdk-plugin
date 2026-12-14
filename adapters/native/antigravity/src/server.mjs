@@ -48,7 +48,7 @@ async function workspace(){
 function get(id){const s=sessions.get(id);if(!s)throw Error('编辑会话已结束，请重新打开原件');return s}
 function descriptor(s){
   return result({session:s.session,name:s.name,...(!s.hostFile&&{path:s.input}),...(s.create&&!s.created&&s.name.toLowerCase().endsWith('.pptx')&&{confirmation:s.designMode==='template'?'等待在侧栏确认页数与风格':'等待在侧栏确认页数'})},
-    {office:{url:origin+s.prefix+'/shell',hostFile:s.hostFile,uri:s.uri,intent:s.intent,count:s.count,style:s.style,designMode:s.designMode,plan:s.create&&s.name.toLowerCase().endsWith('.pptx')&&!s.created}});
+    {office:{issuedAt:Date.now(),url:origin+s.prefix+'/shell',hostFile:s.hostFile,uri:s.uri,intent:s.intent,count:s.count,style:s.style,designMode:s.designMode,plan:s.create&&s.name.toLowerCase().endsWith('.pptx')&&!s.created}});
 }
 async function session(spec){
   const scope=await workspace();
@@ -167,9 +167,17 @@ async function serve(req,res){
       res.setHeader=(k,v)=>set(k,k.toLowerCase()==='content-security-policy'?v.replace("frame-ancestors 'self'",'frame-ancestors '+s.ancestors):v);
       await s.handler(req,res);return;
     }
+    if(route==='/cancel-plan'&&req.method==='POST'){
+      await serial(s,async()=>{
+        if(sessions.get(s.session)!==s || !s.create || s.created || s.id || !s.name.toLowerCase().endsWith('.pptx'))return;
+        await remove(s);
+      });
+      json(res,200,{});return;
+    }
     if(route==='/mount'&&req.method==='POST'){
       const a=await body(req,14*1024*1024);
       const out=await serial(s,async()=>{
+        if(sessions.get(s.session)!==s)throw Error('演示计划已取消，请重新发起');
         if(s.stream)throw Error('此原件已在另一个 OfficeSDK 视图打开');
         if(s.id){await release(s);s.id=undefined;s.docs=undefined}
         s.ancestors=ancestors(a.ancestors);
@@ -232,7 +240,7 @@ async function serve(req,res){
     json(res,404,{});
   }catch(e){if(!res.headersSent)json(res,400,{error:e.message});else res.end()}
 }
-async function remove(s){routes.delete(s.prefix);sessions.delete(s.session);claimed.delete(s.key);await release(s)}
+async function remove(s){routes.delete(s.prefix);sessions.delete(s.session);if(claimed.get(s.key)===s.session)claimed.delete(s.key);await release(s)}
 const expiry=setInterval(()=>{for(const s of sessions.values())if(!s.stream&&!s.jobs.size&&Date.now()-s.last>5*60000)serial(s,()=>remove(s)).catch(()=>{})},60000).unref();
 await mcp.connect(new StdioServerTransport());
 let stopping;

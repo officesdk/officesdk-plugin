@@ -1,6 +1,6 @@
 {
   "name": "officesdk",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "Word, Excel and PowerPoint documents opened, edited and saved in DeepSeek Harness, with live AI editing",
   "private": true,
   "license": "MIT",
@@ -44,7 +44,7 @@
   ],
   "engines": {
     "node": ">=22.19.0",
-    "dsh": ">=0.2.1-rc.3 <0.3.0-0"
+    "dsh": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "dsh": {
     "bundle": {
@@ -64,12 +64,12 @@
     "test": "node --test test/*.test.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.5",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.1-rc.3 <0.3.0-0",
-    "@deepseek-ai/schemastery": "~3.18.5",
-    "@deepseek-ai/dsh-atomic-write": ">=0.2.1-rc.3 <0.3.0-0",
-    "@deepseek-ai/dsh-sandbox": ">=0.2.1-rc.3 <0.3.0-0",
-    "@deepseek-ai/dsh-home-paths": ">=0.2.1-rc.3 <0.3.0-0",
-    "@deepseek-ai/dsh-tools": ">=0.2.1-rc.3 <0.3.0-0"
+    "@deepseek-ai/cordis": ">=4.0.5 <4.3.0-0",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/schemastery": ">=3.18.5 <3.21.0-0",
+    "@deepseek-ai/dsh-atomic-write": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-sandbox": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-home-paths": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
   }
 }

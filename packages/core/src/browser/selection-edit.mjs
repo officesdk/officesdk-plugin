@@ -141,7 +141,11 @@ export function startWriterWork({overlay, locale}, find, persistent = false, awa
     // A primed track breathes until its writer arrives. Give even a cached reply one visible placeholder frame.
     await overlay.phase?.(key, 'placeholder', awaitingResult ? 32 : 1000);
   })();
-  return { key, ready, point:locate=>overlay.point(key,locate), dispose: () => overlay.drop(key) };
+  return {
+    key, ready, point:locate=>overlay.point(key,locate),
+    setConfirmation: pending => overlay.status(key, agentLabel(locale, pending ? 'confirmation' : 'edit')),
+    dispose: () => overlay.drop(key),
+  };
 }
 
 function writingPrefixes(text) {
@@ -442,8 +446,11 @@ export function docSelectionMethods(env) {
  */
 export function clearFormulas(sheetApi, anchor, values) {
   const { range, worksheet } = readSheetCells(sheetApi, anchor);
-  const data = plain(range.getData()) ?? [];
-  const cleared = [];
+  return clearBlockFormulas(worksheet, range, anchor, values);
+}
+
+export function clearBlockFormulas(worksheet, range, anchor, values, cleared = []) {
+  const data = range.getData() ?? [];
   for (const [r, row] of values.entries()) for (const [c, value] of row.entries()) {
     const cell = data[r]?.[c];
     if (!cell?.formula || (typeof value === 'string' && value.startsWith('='))) continue;
@@ -456,6 +463,10 @@ export function clearFormulas(sheetApi, anchor, values) {
 /** A write that failed after clearFormulas: the formulas go back into the cells still empty. */
 export function restoreFormulas(sheetApi, anchor, cleared) {
   const { worksheet } = readSheetCells(sheetApi, anchor);
+  restoreBlockFormulas(worksheet, cleared);
+}
+
+export function restoreBlockFormulas(worksheet, cleared) {
   for (const { row, column, formula } of cleared) {
     const now = cellOf(plain(worksheet.getRange({ type: 'cells', row, column, rowCount: 1, columnCount: 1 }).getData())?.[0]?.[0]);
     if (!now.formula && (now.raw === null || now.raw === '')) worksheet.getCell(row, column).setCellFormula(`=${formula}`);

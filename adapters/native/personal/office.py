@@ -29,6 +29,18 @@ def visible(value):
     return value
 
 
+def lock_session(handle):
+    # Serialize requests per session. Closing the handle releases the OS lock
+    # even if a host disconnects or a tool raises an exception.
+    if os.name == "nt":
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+
+
 def execute(host, action, request):
     base = ROOT.parent.parent / "profiles" / host
     bridge.DATA = base / "services" / ROOT.name
@@ -64,11 +76,12 @@ def execute(host, action, request):
         choices = request.get("confirmedChoices")
         if not choices:
             return {"status": "awaiting_user", "questions": questions}
-        if str(choices.get("slideCount")) not in pages or (styles and choices.get("style") not in styles.values()):
+        if (not isinstance(choices, dict) or not re.fullmatch(r"[1-9][0-9]?|100", str(choices.get("slideCount")))
+                or (styles and choices.get("style") not in styles.values())):
             raise ValueError("Use the plan confirmed by the user.")
         choices = {"slideCount": str(choices["slideCount"]), **({"style": choices["style"]} if styles else {})}
     with (base / "sessions" / session).open("r+") as f:
-        bridge.lock_file(f)
+        lock_session(f)
         record = json.load(f)
         body = {"session": session, "cwd": record["workspace"]}
         if name != "presentation_plan":

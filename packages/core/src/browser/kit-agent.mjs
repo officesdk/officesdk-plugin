@@ -25,33 +25,54 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
   const overlay = createOverlay(document, { animate, pause: wait });
   const undoStack = [];
   let applying = false;
-  let progress;
+  let progress, pendingFirstSlide, delivery;
+  function cancelDelivery() {
+    delivery?.abort();
+    delivery = undefined;
+  }
+  // A delayed viewport update can follow the final save. The IDE may reconcile
+  // it at card delivery, unless the user has already taken the deck back.
+  function armDelivery() {
+    cancelDelivery();
+    delivery = new AbortController();
+    for (const type of ['pointerdown', 'keydown', 'wheel']) {
+      document.addEventListener(type, event => {
+        if (event.isTrusted) cancelDelivery();
+      }, {capture:true, passive:true, signal:delivery.signal});
+    }
+  }
+  async function selectFirstSlide(jsApi, signal) {
+    await jsApi.PowerPoint.run(async ctx => {
+      const slides = ctx.presentation.slides;
+      slides.load('items/id');
+      await ctx.sync();
+      if (slides.items.length && !signal?.aborted) {
+        ctx.presentation.setSelectedSlides([slides.items[0].id]);
+        await ctx.sync();
+      }
+    });
+  }
   function clearProgress() {
     progress?.dispose();
     progress = undefined;
   }
   async function cancelGeneration() {
+    pendingFirstSlide = false;
+    cancelDelivery();
     clearProgress();
     overlay.busy(false);
     await switchDeckView(api(), document, NORMAL);
   }
-  async function finishGeneration() {
-    if (!progress) return;
-    // The native fallback dispatches ribbon clicks, which the edit guard otherwise intercepts.
+  async function finishGeneration({handOff = false} = {}) {
+    if (!progress && !(handOff && pendingFirstSlide)) return;
+    // The last edit may finish before the host saves. Reconcile the final viewport only once at handoff.
     overlay.busy(false);
     const jsApi = api();
-    await switchDeckView(jsApi, document, NORMAL);
-    await jsApi.PowerPoint.run(async ctx => {
-      const slides = ctx.presentation.slides;
-      slides.load('items/id');
-      await ctx.sync();
-      if (slides.items.length) {
-        ctx.presentation.setSelectedSlides([slides.items[0].id]);
-        await ctx.sync();
-      }
-    });
+    if (progress) await switchDeckView(jsApi, document, NORMAL);
+    await selectFirstSlide(jsApi);
     showRibbonTab(document, 'Home');
     clearProgress();
+    pendingFirstSlide = !handOff;
   }
   async function preparePages(count, roles, signal) {
     if (!Number.isInteger(count) || count < 1 || count > PPTX_LIMITS.maxPlannedSlides) throw agentError('invalid-edit', 'Invalid slide count.');
@@ -140,18 +161,35 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
   }});
   return {
     ...selection,
+    setCreationConfirmation: pending => progress?.setConfirmation(pending),
     beginExistingTemplate,
     /** True while an AI edit or undo is writing: its changes are not the user's. */
     get applying() { return applying; },
-    endGeneration: finishGeneration,
+    endGeneration: () => finishGeneration({handOff:true}),
+    async deliverNewDeck() {
+      if (!delivery || applying) return false;
+      const ticket = delivery;
+      const jsApi = api();
+      const deck = await inspectDeck(jsApi);
+      if (ticket.aborted || !deck.slides.length) return false;
+      if (progress) await switchDeckView(jsApi, document, NORMAL);
+      if (ticket.aborted) return false;
+      if (progress || deck.selectedSlideIds[0] !== deck.slides[0].id) await selectFirstSlide(jsApi, ticket.signal);
+      if (ticket.aborted) return false;
+      clearProgress();
+      pendingFirstSlide = false;
+      showRibbonTab(document, 'Home');
+      cancelDelivery();
+      return true;
+    },
     /** The user edited by hand: AI undo would also take that back, so it ends here. */
-    handOff() { undoStack.length = 0; },
+    handOff() { pendingFirstSlide = false; undoStack.length = 0; },
     get undoable() { return undoStack.at(-1)?.editId ?? null; },
     inspect: () => inspectDeck(api()),
     locate(target) {
       return target?.kind==='document-context' ? unionRects((target.geometry ?? []).map(g=>screenRect(document,g,target.slide)).filter(Boolean)) : selection.locate(target);
     },
-    async apply({ ops, editId, prepareSlideCount, slideLayouts, completedSlideIds, slideProgress }, signal) {
+    async apply({ ops, editId, prepareSlideCount, slideLayouts, completedSlideIds, slideProgress, newDeckDelivery }, signal) {
       if (applying) throw agentError('busy', 'Another edit is still running.');
       applying = true;
       try {
@@ -206,6 +244,7 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
           focus = touched.some(id => after.selectedSlideIds?.includes(id)) ? undefined : [...touched].sort((left, right) => position(left) - position(right))[0];
         }
         if (focus) await jsApi.PowerPoint.run(async ctx => { ctx.presentation.setSelectedSlides([focus]); await ctx.sync(); }).catch(() => {});
+        if (newDeckDelivery && touched.length) armDelivery();
         return { applied: steps.length, slideIds: touched, ...(Object.keys(refs).length && { refs }), undoable: undoStack.at(-1)?.editId ?? null };
       } finally {
         applying = false;
@@ -225,6 +264,6 @@ export function createKitPresentationAgent({ editor, document, animate = () => t
         return { undone: editId, undoable: undoStack.at(-1)?.editId ?? null };
       } finally { applying = false; overlay.busy(false); }
     },
-    dispose() { progress?.dispose(); selection.dispose(); overlay.dispose(); },
+    dispose() { cancelDelivery(); progress?.dispose(); selection.dispose(); overlay.dispose(); },
   };
 }

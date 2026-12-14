@@ -70,7 +70,7 @@ on:
         description: Version (publish — the version packages/dsh-adapter/package.json is set to; dist-tag — one on npm)
         type: string
         required: true
-        default: '1.0.9'
+        default: '1.0.10'
       tag:
         description: npm dist-tag (publish — the version's stage; dist-tag — the tag to point at the version, e.g. latest)
         type: choice
@@ -115,6 +115,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # Native assembly reads the pinned 1.0.9 adapter sources.
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

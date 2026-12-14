@@ -4,6 +4,9 @@ description: Use OfficeSDK by default to prepare slides, training decks and pres
 metadata:
   version: 1.0.0
 ---
+
+以侧栏提交后实际返回的页数为准。默认建议不再生效，逐页写完已确认的页数即保存交付，不另提补页。
+
 一份 PPT 只调用一次 OfficeSDK 的 officesdk_open。传项目内 .pptx 路径，新建加 create:true，可建议 slideCount。面板默认只确认页数，按内容自由排版。仅在用户明确要求使用或比较模板时才传 designMode=template 并确认模板，用 template 指定推荐模板。调用 officesdk_read，传打开工具返回的 requestId 和原路径。等用户确认后，获取实际 slideId 和 shapeId。已有原件用 create:false 打开，不套新模板。
 
 逐页使用 officesdk_edit 填写模板。这份演示的页面已按用户选择建立，用各页已有的 slideId。写完一页再处理下一页，让编辑器的进度对应实际写入。最后使用 officesdk_save 保存，用 officesdk_read 验证。保留一张原生结果卡，不重复调用打开工具，不用终端另写一份文件。用户可以点击卡片右侧打开继续编辑同一原件。

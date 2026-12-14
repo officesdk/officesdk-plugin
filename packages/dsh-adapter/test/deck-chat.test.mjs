@@ -121,6 +121,7 @@ test('completion folds only intermediate replies and leaves the native deliverab
   info.data.delete('deliverables');
   assert.equal(tail().children.length,1);
   const [identity,focus,folder]=tail().children[0].children;
+  assert.equal(tail().children[0].children.length,3);
   assert.equal(identity.children[1].children[0].children[0],path);
   assert.equal(identity.children[1].children[1].children[0],'在右侧工作区预览');
   assert.ok(!focus, 'focus is hidden when the host does not offer window focus');
@@ -152,11 +153,15 @@ test('completion folds only intermediate replies and leaves the native deliverab
 test('Windows and macOS delivery cards use the same labelled focus action and closed/open folder',()=>{
   const slots=new Map();
   const ctx={inject:(_,install)=>install({slots:{inject:(_,f)=>f(),register:(def,render)=>slots.set(def.name,render)},uiConversation:{events:{register(){}}}})};
-  registerDeckChat(ctx,{useState:initial=>[initial,()=>{}],createElement:(type,props,...children)=>({type,props,children})},
+  registerDeckChat(ctx,{useRef:()=>({current:null}),useLayoutEffect:()=>{},useState:initial=>[initial,()=>{}],createElement:(type,props,...children)=>({type,props,children})},
     ()=>({focus(){},toggleFullscreen(){},openResource(){}}));
   for(const [lang,caption] of [['zh','专注模式'],['en','Focus mode']]){
     let action;
-    const {children:[focus,folder]}=slots.get('deliverables.file.actions')({available:true,t:()=>lang,onAction:value=>{action=value}});
+    const render=slots.get('deliverables.file.actions');
+    const {children}=render({available:true,actionUrl:'file?sessionId=test',t:()=>lang,onAction:value=>{action=value}});
+    const [focus,folder]=children;
+    assert.deepEqual(children.filter(c=>c?.type==='button').map(c=>c.props.className),['office-card-focus','office-card-folder']);
+    assert.equal(render({available:false,actionUrl:'file?sessionId=test',t:()=>lang}).children[1].props.disabled,true);
     assert.equal(focus.props['aria-label'],caption);
     assert.equal(focus.children[1].children[0],caption);
     assert.equal(focus.children[1].props['aria-hidden'],true);

@@ -3,12 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
+import { skillLabel } from './catalog.mjs';
 import { SkillStore } from './store.mjs';
 import { readDownloadSources, selectProfile } from '../host/fetch/download-sources.mjs';
 
 /**
  * Skills that ship inside the plugin package (shimo-pptx: new decks, live in the right-side editor or offline by
- * script, from style packs; shimo-docx: new Word documents, live or offline)
+ * script, from style packs; shimo-docx: Word documents; shimo-xlsx: Excel workbooks)
  * (`skills/<name>/SKILL.md`), registered with DSH's skill
  * registry the way DSH's own `@deepseek-ai/dsh-skill-office` registers its bundled skills. Nothing is written to
  * `~/.dsh/skills`: the skills come and go with the plugin, and a same-named skill the user keeps in a project or user
@@ -17,7 +18,7 @@ import { readDownloadSources, selectProfile } from '../host/fetch/download-sourc
 export const name = 'officesdk-skills';
 export const inject = ['skills'];
 
-export const SKILL_NAMES = ['shimo-pptx', 'shimo-docx'];
+export const SKILL_NAMES = ['shimo-pptx', 'shimo-docx', 'shimo-xlsx'];
 /** `BUNDLED_SKILL_RANK` of `@deepseek-ai/dsh-skill` 0.2.x: packaged providers sort after every project and user root. */
 export const BUNDLED_RANK = 600;
 export const PROVIDER = 'officesdk';
@@ -69,7 +70,7 @@ export function bundledSkills(root = defaultRoot, warn = () => {}) {
     const locator = join(directory, 'SKILL.md');
     try {
       const { fields } = parseSkill(readFileSync(locator, 'utf8'));
-      if (fields.name !== skillName || !SKILL_NAME.test(fields.name)) throw new Error(`name must be "${skillName}"`);
+      if ((fields.name !== skillName && fields.name !== skillLabel(skillName)) || !SKILL_NAME.test(fields.name)) throw new Error(`name must be "${skillName}"`);
       if (typeof fields.description !== 'string' || !fields.description) throw new Error('description is required');
       candidates.push({
         name: skillName,
@@ -115,7 +116,7 @@ export function createStoreProvider(store, { invalidate = () => {}, log = () => 
   const candidate = name => {
     const effective = store.effective(name);
     const { fields } = parseSkill(store.skillText(name, effective));
-    if (fields.name !== name || typeof fields.description !== 'string' || !fields.description) throw new Error(`${name}: SKILL.md has no name or description`);
+    if ((fields.name !== name && fields.name !== skillLabel(name)) || typeof fields.description !== 'string' || !fields.description) throw new Error(`${name}: SKILL.md has no name or description`);
     const locator = effective.dir ? join(effective.dir, 'SKILL.md') : join(store.packageDir(name), 'SKILL.md');
     return { name, description: fields.description, ...fields.whenToUse && { whenToUse: fields.whenToUse }, invocation: { modelInvocable: true, userInvocable: true },
       provider: PROVIDER, source: 'bundled', rank: BUNDLED_RANK, path: locator, version: effective.version,
@@ -156,10 +157,26 @@ export function createStoreProvider(store, { invalidate = () => {}, log = () => 
         if (options.signal?.aborted) throw error;
         // Answer with the light layer now; the download goes on (or is retried) in the background.
         background(found.name);
-        const reason = error?.code === 'still-downloading' ? undefined : error?.message?.slice(0, 160);
+        const reason = error?.code === 'still-downloading' ? undefined : '请在插件设置中检查下载源 / check download sources in settings';
         const { content } = parseSkill(await readFile(locator, { encoding: 'utf8', signal: options.signal }));
-        return { ...summary, content: unavailableNote(found.name, reason) + content };
+        return { ...summary, content: unavailableNote(skillLabel(found.name), reason) + content };
       }
+    },
+  };
+}
+
+// Only expose the product label in the DSH skill list, load events and tool results.
+// The resource locator and store stay pinned to the existing catalog for upgrades.
+function displayProvider(provider) {
+  return {
+    ...provider,
+    async list() {
+      return (await provider.list()).map(c => ({ ...c, name: skillLabel(c.name) }));
+    },
+    async get(candidate, options) {
+      const key = candidate.name.replace(/^officesdk-(docx|xlsx|pptx)$/, 'shimo-$1');
+      const skill = await provider.get({ ...candidate, name: key }, options);
+      return { ...skill, name: skillLabel(key) };
     },
   };
 }
@@ -173,7 +190,7 @@ export function apply(ctx, _config, environment = {}) {
     if (!candidates.length) return;
     const provider = createProvider(candidates);
     // The registry ties the registration to this plugin's scope: disabling the component or removing the plugin drops it.
-    ctx.skills.registerProvider(() => provider);
+    ctx.skills.registerProvider(() => displayProvider(provider));
     return;
   }
   const store = environment.store ?? skillStoreFor({ packageRoot, dataRoot: environment.dataRoot ?? skillsDataRoot(), log: text => logger?.warn?.(text) });
@@ -190,7 +207,7 @@ export function apply(ctx, _config, environment = {}) {
     store.startLease?.();
     void store.prune?.().catch(() => {});
     control.signal.addEventListener('abort', () => { clearTimeout(first); clearInterval(every); for (const file of watched) unwatchFile(file, onChange); void store.dispose?.(); }, { once: true });
-    return provider;
+    return displayProvider(provider);
   });
 }
 

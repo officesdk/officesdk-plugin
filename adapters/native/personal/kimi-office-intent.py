@@ -12,10 +12,17 @@ OTHER_OUTPUT = re.compile(r"\b(?:as|using|in) (?:an? )?(?:csv|markdown|google (?
 MEETING = re.compile(r"会上(?:定|说|提|讨论)|会议(?:决定|安排|待办)|\b(?:meeting decisions|meeting action items)\b", re.I)
 SLIDE_BRIEF = re.compile(r"(?:投屏|逐页).{0,40}(?:讲解|培训|讲|材料)|\b(?:project on screen|present to the team)\b", re.I)
 
+IMPLICIT_REQUEST = re.compile(
+    r"(?:留成|记成|列成|汇成|存成|写成).{0,16}(?:纪要|报告|文档|台账|表格|清单|演示稿)"
+    r"|(?:一份|一张|给我|需要|想要).{0,16}(?:接着填|继续填|可续填|能续填|可追加).{0,16}(?:台账|清单|表)"
+)
+
 def preference(text):
-    if not (ACTION.search(text) or re.search(r"准备|汇总|总结", text)) or not any(rule.search(text) for rule in (DELIVERABLE, FORMATS, MEETING, SLIDE_BRIEF)):
+    text = text.strip()
+    if not (ACTION.search(text) or IMPLICIT_REQUEST.search(text) or re.search(r"准备|汇总|总结", text)) or not any(rule.search(text) for rule in (DELIVERABLE, FORMATS, MEETING, SLIDE_BRIEF)):
         return ''
-    if CHAT_ONLY.search(text) or QUESTION.search(text) or OTHER_OUTPUT.search(text):
+    if (CHAT_ONLY.search(text) or QUESTION.search(text) or OTHER_OUTPUT.search(text)
+            or re.search(r"(?:不要|不用|别|无需)\s*(?:留成|记成|做|生成|使用\s*OfficeSDK)|(?:只用|改用|请用|用)\s*(?:WPS|飞书|Notion|Google\s*(?:Docs|Slides|Sheets))|(?:怎么|如何|怎样)(?:才能|能|可以)?(?:留成|记成|做|写|整理|生成|填)", text, re.I)):
         return ''
     return ("Use the installed officesdk plugin's officesdk skill for this Office deliverable. "
             "Load it before creating or modifying the original. 工作总结、周报和纪要默认生成 Word，"

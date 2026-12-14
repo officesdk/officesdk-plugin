@@ -1498,14 +1498,26 @@ var tool = (name, description, properties, required) => ({ name, description, in
 var tools = [
   tool("office_open", "Open an existing Office original in the desktop editor, or create a new Word, Excel or PowerPoint. Use for ordinary office writing requests. For ordinary office work, use OfficeSDK even when the user gives no app name, file name or extension. Draft meeting minutes or a report as Word, track incoming and outgoing stock or manage a budget in Excel, and prepare slides or a training deck in PowerPoint. Reuse the active original for revisions. Honor an explicit choice of a different format, app or chat-only answer. Answer questions about how Office works in chat. For a new PPT the host confirms only the slide count and uses a free layout. Set designMode=template only for explicit template requests or comparisons.", { create: { type: "boolean" }, intent: string, template: { type: "string", enum: word }, slideCount: { type: "integer", minimum: 1, maximum: 400 }, designMode: { type: "string", enum: ["content","template"] }, style: { type: "string", enum: Object.keys(styles) } }, []),
   tool("office_read", "Read current paragraphs and readToken, spreadsheet cells or slide and shape IDs from the visible editor.", { sheet: string, range: string }, []),
-  tool("office_edit", "Apply localized edits to the live editor. Word: setText or insertParagraph, zero-based paragraph, text; addImage with workspace PNG/JPEG path. Excel: setValues with sheet, range, values. PPT: setText with slideId, shapeId and text, or addTextBox with slideId, left, top, width, height, text. For a new deck, submit one slide per call and finish it with completeSlide=true.", { ops: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", properties: { op: string, paragraph: { type: "integer" }, text: string, slideId: string, shapeId: string, sheet: string, range: string, path: string, values: { type: "array", items: { type: "array" } } }, required: ["op"], additionalProperties: true } }, readToken: string, completeSlide: { type: "boolean" } }, ["ops"]),
+  tool("office_edit", "Apply localized edits to the live editor. Word: setText or insertParagraph, zero-based paragraph, text; addImage with workspace PNG/JPEG path. Excel: setValues with sheet, range, values. Use JSON numbers for quantities and text for identifiers. Leave unused balances blank and verify the first calculated row. PPT: setText with slideId, shapeId and text, or addTextBox with slideId, left, top, width, height, text. For a new deck, submit one slide per call and finish it with completeSlide=true.", { ops: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", properties: { op: string, paragraph: { type: "integer" }, text: string, slideId: string, shapeId: string, sheet: string, range: string, path: string, values: { type: "array", items: { type: "array" } } }, required: ["op"], additionalProperties: true } }, readToken: string, completeSlide: { type: "boolean" } }, ["ops"]),
   tool("office_save", "Flush changes and save to the original file. An external edit causes a conflict.", {}, [])
 ];
-function actions({ plugin, resolve: resolve2, open, choose, save, plans, starts }) {
+function actions({ plugin, resolve: resolve2, open, choose, save, plans, starts, pendingCreates = new Map() }) {
   const queue = /* @__PURE__ */ new Map();
+  // Keep just-created placeholders retryable without overwriting an original or applying a second plan.
+  async function fingerprint(file) {
+    const st=await import_promises4.default.lstat(file,{bigint:true});
+    if(!st.isFile())throw Error("原件路径已变更");
+    return [st.dev,st.ino,st.size,st.mtimeNs,st.ctimeNs].join(":");
+  }
   async function execute(name, a, file2) {
     const ext = import_node_path2.default.extname(file2).toLowerCase();
-    if (name === "office_open" && a.create === true) {
+    const retry=pendingCreates.get(file2);
+    if (retry && retry.stamp !== await fingerprint(file2).catch(()=>null)) {
+      await pendingCreates.delete(file2);
+      starts.delete(file2);
+      if(a.create)throw Error("原件已变化，请先重新打开并核对文件。");
+    }
+    if (name === "office_open" && a.create === true && !retry) {
       let source, plan2, mode;
       if (ext === ".docx") {
         const template = a.template ?? wordTemplate(a.intent, file2, word);
@@ -1518,23 +1530,45 @@ function actions({ plugin, resolve: resolve2, open, choose, save, plans, starts 
         source = "styles/shimo-pptx/styles/" + plan2.style + "/" + (["slide-002", "slide-008"].includes(plan2.style) ? "flexible" : "template") + ".pptx";
       }
       await import_promises4.default.copyFile(import_node_path2.default.join(plugin, source), file2, import_node_fs4.constants.COPYFILE_EXCL);
+      await pendingCreates.set(file2,{stamp:await fingerprint(file2),mode});
       if (mode) starts.set(file2, mode);
       if (plan2) await plans.set(file2, { ...plan2, done: [] });
     }
-    const doc = await open(file2,name === "office_open");
+    const pendingCreate=pendingCreates.get(file2);
+    if(pendingCreate?.mode)starts.set(file2,pendingCreate.mode);
+    let doc;
+    try { doc = await open(file2,name === "office_open"); }
+    catch(error) {
+      if(pendingCreate){
+        await pendingCreates.set(file2,{...pendingCreate,failed:true});
+        throw Error(error.message+" 仅保留未完成草稿。请用相同路径重试 office_open，不要另外生成文件。");
+      }
+      throw error;
+    }
+    if(pendingCreate){
+      starts.delete(file2);
+      doc.awaitingContent=Boolean(pendingCreate.failed);
+      await pendingCreates.delete(file2);
+    }
+    if (pendingCreate && ext === ".pptx") doc.newDeck = true;
     if (name === "office_open") {
-      if (a.create === true) {
+      if (a.create === true || pendingCreate) {
         if (!doc.generating && ext !== ".pptx") await doc.command("documentUi", {beginCreation:ext === ".docx" ? "page" : "sheet"});
         doc.generating = true;
       }
       return {file:a.file,suite:doc.view.suite,ready:true};
     }
+    if(pendingCreate)doc.generating=true;
     if (name === "office_read") {
       const data = await doc.command("inspect", { sheet: a.sheet, range: a.range });
       return ext === ".docx" ? summarizeDocument(data) : data;
     }
     if (name === "office_save") {
+      if(doc.awaitingContent)throw Error("新建原件还没有内容，请先写入并核对。");
       await save(doc);
+      // Autosave can finish before the last edit. Only an explicit save of this
+      // new deck can arm the one-time delivery handoff.
+      if (doc.newDeck) doc.deckSaved = true;
       return { file: a.file, saved: true };
     }
     if (!Array.isArray(a.ops) || !a.ops.length || a.ops.length > 100) throw Error("\u6BCF\u6B21\u63D0\u4EA4 1\u2013100 \u4E2A\u64CD\u4F5C");
@@ -1561,7 +1595,11 @@ function actions({ plugin, resolve: resolve2, open, choose, save, plans, starts 
     const ids = [...new Set(ops.map((op) => op.slideId))];
     if (pending && (ids.length !== 1 || !ids[0])) throw Error("\u8BF7\u4F7F\u7528 office_read \u8FD4\u56DE\u7684 slideId\uFF0C\u6BCF\u6B21\u53EA\u5199\u4E00\u9875");
     const completed = pending && a.completeSlide === true ? ids : [];
-    const result = await doc.command("apply", { ops, readToken: a.readToken, editId: (0, import_node_crypto4.randomUUID)(), ...pending && { completedSlideIds: completed } });
+    const result = await doc.command("apply", { ops, readToken: a.readToken, editId: (0, import_node_crypto4.randomUUID)(), ...(doc.newDeck && {newDeckDelivery:true}), ...pending && { completedSlideIds: completed } });
+    if(result.applied>0){
+      doc.awaitingContent=false;
+      if(doc.newDeck)doc.deckSaved=false;
+    }
     if (pending && completed.length && result.applied > 0 && result.slideIds?.includes(ids[0])) {
       await plans.set(file2, { ...plan, done: [.../* @__PURE__ */ new Set([...plan.done, ids[0]])] });
     }
@@ -1691,7 +1729,21 @@ async function activate(ctx) {
       doc = opened.get(file2);
     } else if(select)doc.panel.reveal(undefined,false);
     if (!doc) throw Error("\u5BBF\u4E3B\u672A\u6253\u5F00 OfficeSDK \u7F16\u8F91\u5668");
-    await bounded(doc.ready.promise, 45e3, "\u7B49\u5F85 OfficeSDK \u7F16\u8F91\u5668\u5C31\u7EEA\u8D85\u65F6");
+    try {
+      await bounded(doc.started.promise, 12e3, "宿主未启动 OfficeSDK Web 视图，请检查 Webview / Service Worker 是否可用。");
+      await bounded(doc.ready.promise, 45e3, "OfficeSDK 编辑器加载超时。");
+    } catch (error) {
+      if (!doc.panel || opened.get(file2)!==doc) throw error;
+      const retry="重试加载";
+      const hint=error.message+" 文件尚未就绪，请勿交付。可重试加载或重启客户端后重新打开同一文件。";
+      void vscode.window.showWarningMessage(hint,retry).then(choice=>{
+        if(choice===retry && doc.panel && opened.get(file2)===doc && !doc.dirty && !doc.loaded){
+          reset(doc);
+          render(doc);
+        }
+      });
+      throw Error(hint);
+    }
     return doc;
   }
   async function write(doc) {
@@ -1721,7 +1773,12 @@ async function activate(ctx) {
   }
   const starts = /* @__PURE__ */ new Map();
   const selections = require("./selection.cjs").selectedRegions(vscode,ctx);
-  const perform = actions({ plugin, resolve: resolve2, open, choose, save, plans, starts });
+  const pendingCreates = {
+    get: file => ctx.workspaceState.get("draft-"+key(file)),
+    set: (file,value) => ctx.workspaceState.update("draft-"+key(file),value),
+    delete: file => ctx.workspaceState.update("draft-"+key(file),undefined)
+  };
+  const perform = actions({ plugin, resolve: resolve2, open, choose, save, plans, starts, pendingCreates });
   const cardFiles = new Set(ctx.workspaceState.get("officeDeliveryFiles", []));
   async function call(name,args){
     if(name==="office_selection")return selections.call(args);
@@ -1730,8 +1787,16 @@ async function activate(ctx) {
       const deliveryFiles=[];
       for(const requested of new Set(args.paths)){
         const file=await resolve2(requested);
-        if(!cardFiles.has(file))throw Error("请先使用 office_save 保存此文件");
+        if(pendingCreates.get(file) || opened.get(file)?.awaitingContent || !cardFiles.has(file))throw Error("请先使用 office_save 保存此文件");
         deliveryFiles.push({name:import_node_path3.default.basename(file),path:file});
+      }
+      for (const {path:file} of deliveryFiles) {
+        const doc=opened.get(file);
+        if(!doc?.newDeck || !doc.deckSaved || doc.dirty || doc.view.unsaved)continue;
+        // Consume before awaiting so repeated card requests never steal selection.
+        doc.newDeck=false;
+        try { await doc.command("documentUi",{deliverNewDeck:true}); }
+        catch(error){doc.newDeck=true;throw error}
       }
       return {deliveryFiles};
     }
@@ -1768,6 +1833,9 @@ async function activate(ctx) {
     doc.ready?.reject(Error("\u6587\u4EF6\u89C6\u56FE\u5DF2\u5173\u95ED\u6216\u91CD\u65B0\u8F7D\u5165"));
     for (const job of doc.pending.values()) job.reject(Error("\u6587\u4EF6\u89C6\u56FE\u5DF2\u5173\u95ED\u6216\u91CD\u65B0\u8F7D\u5165"));
     doc.pending.clear();
+    doc.started?.reject(Error("文件视图已关闭或重新载入"));
+    doc.loaded = false;
+    doc.started = deferred();
     doc.ready = deferred();
   }
   async function openView(doc, mode) {
@@ -1780,10 +1848,11 @@ async function activate(ctx) {
     entry.search = new URLSearchParams({ view: id, revision: "1", lang: /^zh(?:-|$)/i.test(vscode.env.language) ? "zh" : "en" });
     const previous=ctx.workspaceState.get("zoom:"+doc.file);
     if(previous)entry.searchParams.set("previousZoom",String(previous));
-    const start = starts.get(doc.file);
+    const start = starts.get(doc.file) || doc.creationMode;
     if (start) {
       entry.searchParams.set("generation", start);
       doc.generating = true;
+      doc.creationMode=start;
       starts.delete(doc.file);
     }
     const plan = plans.get(doc.file);
@@ -1839,6 +1908,7 @@ async function activate(ctx) {
       catch(error){reply.message=error.message;reply.ok=false}
       return doc.panel?.webview.postMessage(reply);
     }
+    if (m.kind === "webviewStarted" && m.view === doc.view.id) { doc.started.resolve(); return; }
     if (m.kind === "action") return ui(doc, m.id);
     if (m.kind === "choice" && Object.hasOwn(titles, m.id) && typeof m.enabled === "boolean")
       return ctx.globalState.update("toolbar", { ...ctx.globalState.get("toolbar", {}), [m.id]: m.enabled });
@@ -1847,11 +1917,15 @@ async function activate(ctx) {
     if (e.id !== doc.view.id || e.v !== 1 || e.revision !== 1) return;
     switch (e.type) {
       case "officesdk:ready":
+        doc.started.resolve();
+        doc.loaded = true;
+        doc.creationMode = undefined;
         doc.ready.resolve();
         status(doc, doc.dirty ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : doc.view.mode === "edit" ? "\u53EF\u7F16\u8F91" : "\u53EA\u8BFB");
         if (doc.dirty) changed.fire({ document: doc });
         break;
       case "officesdk:failed":
+        doc.started.resolve();
         doc.ready.reject(Error(e.message));
         status(doc, e.message);
         break;
@@ -1863,6 +1937,7 @@ async function activate(ctx) {
       case "officesdk:dirty":
         if(!doc.saving)changed.fire({ document: doc });
         doc.dirty = true;
+        if(e.manual || e.userInput)doc.awaitingContent=false;
         status(doc, "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539");
         break;
       case "officesdk:save-request":
@@ -1887,6 +1962,7 @@ async function activate(ctx) {
       const doc = {
         uri,
         file: file2,
+        started: deferred(),
         ready: deferred(),
         pending: /* @__PURE__ */ new Map(),
         dirty: false,

@@ -818,7 +818,7 @@
   },
   {
     "name": "document_finish_meeting_table",
-    "description": "Finish and save the decisions table of a newly created meeting-minutes document in the same editor. First write all non-table paragraphs with document_edit; decisions must match meetingDecisionCount. The table appears as a whole under the agent frame without a page reload.",
+    "description": "Finish and save the decisions table of a newly created meeting-minutes document in the same editor. Write only supplied facts with document_edit. Leave unspecified metadata and pending items blank unless the user requested placeholders. Decisions must match meetingDecisionCount. The table appears as a whole under the agent frame without a page reload.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,

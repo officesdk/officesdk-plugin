@@ -89,7 +89,7 @@ export async function mount(s,{data,plugin,origin,blob,writable=true,count,style
       staticRoots:Object.fromEntries(Object.entries({page:'kit-page',editor:'editor',resources:'suite',fonts:'host-fonts'}).map(([k,dir])=>[k,k==='resources'?editorDir:path.join(plugin,'resources',dir)])),
       meta:view=>({v:1,id:view.id,name:s.name,suite:view.suite,mode:view.writer?'edit':'view',diskChanged:view.diskChanged,user:{uid:'local:antigravity',name:'我'}})});
     Object.assign(s,{file,kit,docs,peer,id:v.id,handler,suite:v.suite,writable,mounted:true});
-    return {previousZoom,version:JSON.parse(await fs.readFile(path.join(plugin,'plugin.json'),'utf8')).version,id:v.id,entry:s.prefix+'/kit/static/page/index.html?'+params,suite:v.suite,writable,dirty:v.unsaved,creationArea};
+    return {previousZoom,...(s.plan&&{slideCount:s.plan.count}),version:JSON.parse(await fs.readFile(path.join(plugin,'plugin.json'),'utf8')).version,id:v.id,entry:s.prefix+'/kit/static/page/index.html?'+params,suite:v.suite,writable,dirty:v.unsaved,creationArea};
   }catch(e){await kit.stop();throw e}
 }
 export async function release(s){
@@ -118,6 +118,12 @@ export async function perform(s,action,args,command){
     if(finished){s.generating=false;s.plan=undefined;}
     s.stream?.write('data: '+JSON.stringify({op:'saved',automatic:args.automatic===true,finished,points:finished?await workbookFontPoints(s.file):undefined})+'\n\n');
     return {saved:true,name:s.name,...(!s.hostFile&&{path:s.file})};
+  }
+  if(s.suite==='document'){
+    if(args.ops.some(op=>op.op==='setCell'||op.op==='insertTable'))
+      throw Error('Word 不支持逐格写入。纪要表格用一次 finishTable 并提供全部 rows，简短纪要用 setText 和 insertParagraph。');
+    if(args.ops.some(op=>op.font?.color!==undefined))
+      throw Error('Word 不支持 font.color。请省略该字段并沿用当前段落样式。');
   }
   if(args.ops.some(o=>o.op==='finishTable')){
     const {rows}=args.ops[0];

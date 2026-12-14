@@ -14,14 +14,14 @@ test('every bundled skill ships and lists with description, whenToUse and resour
   const candidates = bundledSkills(ROOT, text => warnings.push(text));
   assert.deepEqual(warnings, []);
   assert.deepEqual(candidates.map(c => c.name), SKILL_NAMES);
-  assert.deepEqual(SKILL_NAMES, ['shimo-pptx', 'shimo-docx']);
+  assert.deepEqual(SKILL_NAMES, ['shimo-pptx', 'shimo-docx', 'shimo-xlsx']);
   for (const c of candidates) {
     assert.equal(c.rank, BUNDLED_RANK);
     assert.equal(c.provider, PROVIDER);
     assert.equal(c.source, 'bundled');
     assert.deepEqual(c.invocation, { modelInvocable: true, userInvocable: true });
     assert.match(c.description, /OfficeSDK/);
-    assert.match(c.description, c.name === 'shimo-docx' ? /Word/ : /slide|presentation/i);
+    assert.match(c.description, c.name === 'shimo-docx' ? /Word/ : c.name === 'shimo-xlsx' ? /Excel/ : /slide|presentation/i);
     assert.match(c.whenToUse, /加载/);
     assert.equal(c.path, join(ROOT, c.name, 'SKILL.md'));
     assert.equal(c.resourceBase.kind, 'directory');
@@ -41,14 +41,15 @@ test('every bundled skill ships and lists with description, whenToUse and resour
 test('Word uses the live editor for letterhead and explains native object limitations in place', () => {
   const skill = readFileSync(join(ROOT, 'shimo-docx', 'SKILL.md'), 'utf8');
   assert.match(skill, /明确要求红头的公文/);
-  assert.match(skill, /用 `setText` 改这两段/);
+  assert.match(skill, /initialContentReady: true/);
+  assert.match(skill, /references\/gbt9704\/guide.md/);
   assert.match(skill, /addImage 插入正文段落末尾/);
   assert.match(skill, /专用表格工具/);
   assert.doesNotMatch(skill, /gongwen_docx|离线脚本方式/);
 });
 
-test('skill versions follow the plugin rule (shimo-pptx 1.0.0, shimo-docx 0.0.10) and the old names are gone from the shipped skills', () => {
-  const versions = { 'shimo-pptx': '1.0.0', 'shimo-docx': '0.0.10' };
+test('skill versions follow the plugin rule (shimo-pptx 1.0.0, shimo-docx 0.0.11, shimo-xlsx 1.0.0) and the old names are gone from the shipped skills', () => {
+  const versions = { 'shimo-pptx': '1.0.0', 'shimo-docx': '0.0.11', 'shimo-xlsx': '1.0.0' };
   assert.deepEqual(Object.keys(versions).toSorted(), [...SKILL_NAMES].toSorted());
   for (const name of SKILL_NAMES) assert.match(readFileSync(join(ROOT, name, 'SKILL.md'), 'utf8'), new RegExp(`\\n {2}version: ${versions[name].replaceAll('.', '\\.')}\\n`), name);
   // Plan the whole deck before page content is available.
@@ -129,9 +130,11 @@ test('a bad SKILL.md skips only that skill', () => {
   cpSync(ROOT, root, { recursive: true });
   writeFileSync(join(root, 'shimo-docx', 'SKILL.md'), '---\nname: Bad_Name\ndescription: x\n---\nbody');
   const warnings = [];
-  assert.deepEqual(bundledSkills(root, text => warnings.push(text)).map(c => c.name), ['shimo-pptx']);
+  assert.deepEqual(bundledSkills(root, text => warnings.push(text)).map(c => c.name), ['shimo-pptx', 'shimo-xlsx']);
   assert.match(warnings[0], /shimo-docx/);
   writeFileSync(join(root, 'shimo-pptx', 'SKILL.md'), 'no frontmatter');
+  assert.deepEqual(bundledSkills(root, () => {}).map(c => c.name), ['shimo-xlsx']);
+  writeFileSync(join(root, 'shimo-xlsx', 'SKILL.md'), 'no frontmatter');
   assert.deepEqual(bundledSkills(root, () => {}), []);
 });
 
@@ -141,7 +144,13 @@ test('apply registers one provider; nothing when no skill is valid', async () =>
   apply(ctx, {}, { root: ROOT });
   assert.equal(registered.length, 1);
   assert.equal(registered[0].name, PROVIDER);
-  assert.deepEqual((await registered[0].list()).map(c => c.name), SKILL_NAMES);
+  const visible = await registered[0].list();
+  assert.deepEqual(visible.map(c => c.name), ['officesdk-pptx', 'officesdk-docx', 'officesdk-xlsx']);
+  for (const item of visible) {
+    const skill = await registered[0].get(item);
+    assert.equal(skill.name, item.name);
+    assert.doesNotMatch(skill.content, /Claude|Anthropic|shimo-|Gemini|ChatGPT|谁是专家|Codex|Hermes|mizzlelover/i);
+  }
   apply(ctx, {}, { root: mkdtempSync(join(tmpdir(), 'officesdk-skills-empty-')) });
   assert.equal(registered.length, 1);
 });
@@ -171,4 +180,17 @@ test('shimo-pptx prioritizes the requested style and deliverable, with a picker 
   const section = skill.slice(skill.indexOf('## 2. 选样式'), skill.indexOf('## 3. 配图'));
   for (const rule of [/用户点名了/, /meta\.aliases/, /仅|只有用户主动要求比较风格/, /能满足页数的包/, /intent/, /confirmed 后直接调用 `presentation_create`/, /保存成功后/, /时间轴/]) assert.match(section,rule);
   assert.doesNotMatch(section,/先推荐再动手/);
+});
+
+test('live Office skills include attribution, offline checks and the same starter workbook', () => {
+  for (const [name, tool, script] of [['shimo-docx', 'document', 'office/validate.py'], ['shimo-xlsx', 'spreadsheet', 'recalc.py']]) {
+    const root = bundledSkills(ROOT, assert.fail).find(c => c.name === name).resourceBase.path;
+    const body = readFileSync(join(root, 'SKILL.md'), 'utf8');
+    for (const action of ['create', 'read', 'edit', 'save']) assert.ok(body.includes(tool + '_' + action), action);
+    assert.match(body, /checks\/guide.md/);
+    assert.match(readFileSync(join(root, 'checks/guide.md'), 'utf8'), /THIRD-PARTY-NOTICES/);
+    assert.match(readFileSync(join(root, 'checks/LICENSE.txt'), 'utf8'), /Apache License/);
+    assert.ok(readFileSync(join(root, 'checks/scripts', script)).length > 1000);
+  }
+  assert.deepEqual(readFileSync(join(ROOT, 'shimo-xlsx/templates/blank.xlsx')), readFileSync(join(ROOT, '../templates/blank.xlsx')));
 });

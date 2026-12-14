@@ -12,6 +12,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { skillLabel } from '../packages/dsh-adapter/src/skills/catalog.mjs';
 import { capabilityProblems } from './capabilities.mjs';
 import { PACKAGE_NAME, releaseVersion, universalProblems } from './universal-package.mjs';
 
@@ -69,7 +70,7 @@ try {
   }
   if (full && catalog) {
     const listed = (capabilities.skills ?? []).map(item => item.name).sort();
-    if (JSON.stringify(listed) !== JSON.stringify(Object.keys(catalog.skills ?? {}).sort())) throw new Error(`capabilities.json skills (${listed.join(', ')}) differ from skills-catalog.json`);
+    if (JSON.stringify(listed) !== JSON.stringify(Object.keys(catalog.skills ?? {}).map(skillLabel).sort())) throw new Error(`capabilities.json skills (${listed.join(', ')}) differ from skills-catalog.json`);
   }
   const notes = JSON.parse(await fs.readFile(path.join(packageRoot, 'whats-new.json'), 'utf8'));
   if (notes?.v !== 1 || !Array.isArray(notes.entries)) throw new Error('whats-new.json is not { v: 1, entries }');

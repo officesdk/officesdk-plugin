@@ -1,8 +1,39 @@
+import {alignFirstWriterPage} from '../../workspace/completed-view.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attachmentKind, createChangeQueue, fitWholeWriterPage, pageLocale, startKitPage, suiteMountOptions, usesSharedCatalog, ACT_EVENTS } from '../src/browser/kit-page.mjs';
 import { injectWorkerSource, installSheetMediaBridge, sheetMediaReference, startSheetEditor } from '../src/browser/kit-sheet-assets.mjs';
 import { frameCommand } from '../src/browser/frame.mjs';
+
+test('Writer completion resets both scroll tracks without measuring the page or changing zoom', () => {
+  for (const target of ['.writer-document-preview__scroll', '.writer-next-workbench__viewport']) {
+    const scroll = {scrollLeft:42, scrollTop:112, scrollTo({left,top,behavior}) {
+      assert.equal(behavior,'instant');
+      this.scrollLeft=left;
+      this.scrollTop=top;
+    }};
+    const doc = {querySelector:selector=>selector===target ? scroll : null};
+    alignFirstWriterPage(doc);
+    assert.deepEqual([scroll.scrollLeft,scroll.scrollTop],[0,0]);
+  }
+  assert.doesNotThrow(()=>alignFirstWriterPage({querySelector:()=>null}));
+});
+
+test('a delayed Writer zoom may not recenter the page, but user input wins immediately', () => {
+  const scroll = new EventTarget();
+  scroll.scrollTo = ({left, top}) => Object.assign(scroll, {scrollLeft:left, scrollTop:top});
+  const win = Object.assign(new EventTarget(), {setTimeout,clearTimeout});
+  const doc = Object.assign(scroll, {querySelector:()=>scroll, defaultView:win});
+  alignFirstWriterPage(doc);
+  scroll.scrollLeft=62;
+  scroll.dispatchEvent(new Event('scroll'));
+  assert.equal(scroll.scrollLeft,0);
+  win.dispatchEvent(new Event('wheel'));
+  scroll.scrollLeft=48;
+  scroll.scrollTop=127;
+  scroll.dispatchEvent(new Event('scroll'));
+  assert.deepEqual([scroll.scrollLeft,scroll.scrollTop],[48,127]);
+});
 
 const user = { uid: 'local:me', name: 'me' };
 

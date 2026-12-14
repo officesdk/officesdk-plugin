@@ -40,6 +40,16 @@ export function wordTemplate(intent, path, ids) {
   const target = targetPurpose(intent, path);
   // A negated style is a constraint, never a requested layout.
   const positive = target.replace(/(?:不要|不用|无需|不采用|不使用|without|do not use)[^，,。.;；]*/gu, '');
+  // Explicit format requests take priority over a genre such as meeting minutes.
+  const format = /(?:gb\s*\/?\s*t\s*9704(?:\s+2012)?|党政机关公文格式|国标公文|公文版式|公文格式|红头纸套打|电子红头)/iu;
+  if (ids.includes('gongwen') && !/^(?:介绍|讲解|解读|科普|研究|分析|关于)/u.test(positive)
+      && format.test(positive) && !/(?:介绍|讲解|解读|科普|研究|分析|教程|怎么写|是什么|写法)/u.test(positive)
+      && /(?:^|按|按照|采用|依照|使用|遵照|套用|参照|生成|起草|制作)\s*(?:国标\s*)?$/u.test(positive.split(format)[0])) return 'gongwen';
+  // A two-line decision log has no metadata or attendance table to fill.
+  const request = String(intent ?? '') || String(path ?? '').split(/[\\/]/).pop();
+  if (/(?:纪要|会议决定|会议记录|会上定|meeting (?:minutes|decisions))/i.test(request) &&
+      /(?:[两二2]\s*行(?:的)?(?:会议)?纪要|[一二两三四五六七八九十0-9]+\s*(?:行|句)(?:即可|就好|就行|以内)|(?:只要|只写|仅写|仅需|只留|只列)\s*(?:这)?[一二两三四五六七八九十0-9]+\s*(?:行|句|条决定)|(?:每项|每条|一项|一条)(?:决定)?一行|(?:only |just )?(?:two|2)[ -]lines?\b)/i.test(request) &&
+      !/(?:(?:按|沿用|使用|用)(?:会议纪要|纪要|原)?模板|保留表格|需要表格|use (?:a |the )?template)/i.test(request)) return 'blank';
   const entries = Object.entries(wordIntents).filter(([id]) => ids.includes(id));
   // A short purpose such as "会议纪要，列明负责人" names the genre before its
   // requirements; "介绍会议纪要怎么写" names it only in the subject matter.

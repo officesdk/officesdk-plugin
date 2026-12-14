@@ -260,7 +260,7 @@ export async function gateChecks(root, { target = 'ci', allow = [], registryInfo
   try { layer = JSON.parse(await fs.readFile(path.join(root, 'skills-catalog.json'), 'utf8')).layer ?? 'light'; } catch {}
   // A rollback republishes an older release as it was (npm-release.mjs rollback): its own kit-manifest.json stands.
   const own = !rollback && kitManifest !== undefined ? { kitManifest } : {};
-  for (const problem of await universalProblems(root, { version, layer, ...own })) errors.push(`package: ${problem}`);
+  for (const problem of await universalProblems(root, { version, layer, rollback, ...own })) errors.push(`package: ${problem}`);
 
   return { errors: [...new Set(errors)], warnings: [...new Set(warnings)], notes, files, alreadyPublished, firstPublish };
 }

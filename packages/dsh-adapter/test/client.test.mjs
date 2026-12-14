@@ -262,6 +262,33 @@ test('a superseded open still learns its lease and releases it', async () => {
   assert.ok(opens.every(signal => !signal.aborted), 'the open RPC itself is never aborted');
 });
 
+test('a covered DSH window can finish mounting Kit after becoming visible, without reviving a closed or ready tab', async () => {
+  const h = harness({ open: ({ revision }) => ({ id: 'kit', backend: 'kit', revision, format: 'docx', entry: '/shimo/kit/static/page/' }) });
+  const doc = h.controller.events.document = new EventTarget();
+  const visibility = hidden => { doc.hidden = hidden; doc.dispatchEvent(new Event('visibilitychange')); };
+  const deadlines = () => h.timers.filter(timer => timer.ms === 120_000 && !timer.cleared);
+  visibility(true);
+  await h.controller.open(1);
+  assert.equal(deadlines().length, 0);
+  visibility(false);
+  assert.equal(deadlines().length, 1);
+  visibility(true);
+  assert.equal(deadlines().length, 0);
+  h.fromFrame({ type: 'officesdk:ready', id: 'kit', revision: 1 });
+  visibility(false);
+  assert.equal(h.controller.state.ready, true);
+  assert.equal(deadlines().length, 0);
+  await h.controller.open(2);
+  visibility(true);
+  visibility(false);
+  deadlines()[0].fn();
+  assert.equal(h.controller.state.errorCode, 'officesdk/timeout');
+  assert.equal(h.controller.lease, undefined);
+  visibility(true);
+  visibility(false);
+  assert.equal(deadlines().length, 0);
+});
+
 test('a stalled open fails with the tab instead of hanging, and its late lease is released', async () => {
   let grant;
   const h = harness();
@@ -271,6 +298,7 @@ test('a stalled open fails with the tab instead of hanging, and its late lease i
     if (method.endsWith('/open')) await new Promise(resolve => { grant = resolve; });
     return original(path, method, payload, signal);
   };
+  h.controller.events.document = Object.assign(new EventTarget(), { hidden: true });
   const ready = h.controller.ensureMode('edit');
   await tick();
   h.timers.find(timer => timer.ms === 120_000 && !timer.cleared).fn();
@@ -1573,4 +1601,21 @@ test('temporary edit alerts expire, and a newer alert gets its own timer', () =>
   const last=timers.at(-1);
   controller.stop();
   assert.equal(last.cleared,true);
+});
+
+test('a transient loss renews the existing dirty editor without replaying edits or saving',async()=>{
+  let n=0;
+  const h=harness({open:args=>({id:'live',backend:'kit',mode:'edit',format:'docx',revision:args.revision,
+    entry:'/shimo/kit/static/page/index.html?view=live',unsaved:true,capabilities:{edit:true,save:true}}),
+    host:{renew:()=>++n===1?failure('unavailable'):{status:'success',value:{expiresInMs:900000}}}});
+  await h.controller.open(1,{mode:'edit'});
+  const timer=ms=>h.timers.findLast(x=>!x.cleared&&x.ms===ms);
+  await timer(300000).fn();
+  assert.equal(h.controller.state.connectionLost,true);
+  await timer(750).fn();
+  assert.equal(h.controller.state.connectionLost,false);
+  assert.equal(h.controller.state.dirty,true);
+  assert.equal(h.calls.filter(([m])=>m==='open').length,1);
+  assert.equal(h.calls.some(([m])=>m==='save'),false);
+  h.controller.stop();
 });

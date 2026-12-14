@@ -54,13 +54,14 @@ export class SharedKit extends EventEmitter {
     hostKit?.on?.('down', this.#down);
   }
 
+  get verifySaved() { return this.hostKit?.verifySaved?.bind(this.hostKit); }
   get generation() { return this.hostKit?.generation; }
   get client() { return this.hostKit?.client; }
   get pid() { return this.hostKit?.pid; }
 
   async ready() {
     if (this.#closed) throw new Error('The plugin has detached from the host Kit.');
-    if (!this.hostKit) throw selftestError('石墨 Office 尚未注入 Kit 进程。Shimo Office has not provided its Kit process.');
+    if (!this.hostKit) throw selftestError('宿主尚未提供编辑引擎。The host has not provided its Kit process.');
     if (!this.manifest?.officeKit?.version) throw selftestError('The plugin Kit manifest is missing or invalid.');
     const client = await this.hostKit.ready();
     let checked = this.#checked.get(client);

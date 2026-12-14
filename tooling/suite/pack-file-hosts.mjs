@@ -11,16 +11,19 @@ import {buildCodex} from './pack-codex.mjs';
 import {buildWorkBuddy} from './pack-workbuddy.mjs';
 import {buildAntigravity} from './pack-antigravity.mjs';
 import {extractTar} from '../../packages/dsh-adapter/src/host/fetch/tar.mjs';
+import {prepareNativeScope} from './native-scope.mjs';
 
-const repo = fileURLToPath(new URL('../../',import.meta.url));
+const source = fileURLToPath(new URL('../../',import.meta.url));
 const requireTool = createRequire(new URL('../package.json',import.meta.url));
-const {build} = requireTool('esbuild');
+const {build:esbuild} = requireTool('esbuild');
 const read = async file => JSON.parse(await fs.readFile(file,'utf8'));
-const version = (await read(path.join(repo,'packages/installer/package.json'))).version;
+const version = (await read(path.join(source,'packages/installer/package.json'))).version;
 const [sourceTar, output] = process.argv.slice(2);
 if (!sourceTar || !output) throw Error('Supply the DSH release tarball and output directory');
-const scratch = await fs.mkdtemp(path.join(tmpdir(),'officesdk-release-'));
+const scratch = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(),'officesdk-release-')));
 const layer = path.join(scratch,'release');
+const repo = path.join(scratch,'native-source');
+const build = options => esbuild({absWorkingDir:repo,preserveSymlinks:true,...options});
 const shared = path.join(repo,'packages/workspace');
 const routes = {dsh:{kind:'dsh-npm',package:'@officesdk/officesdk-plugin-dsh'}};
 async function browser(entry, globalName) {
@@ -57,6 +60,7 @@ try {
   await extractTar(createReadStream(sourceTar),layer,{gzip:true,strip:'package'});
   const base = await read(path.join(layer,'package.json'));
   if(base.name!=='@officesdk/officesdk-plugin-dsh'||base.version!==version) throw Error('Mismatched OfficeSDK source package');
+  await prepareNativeScope({source,repo,layer,esbuild:build,obfuscator:requireTool('javascript-obfuscator')});
   const dshBytes=await fs.readFile(sourceTar);
   routes.dsh.asset='officesdk-officesdk-plugin-dsh-'+version+'.tgz';
   routes.dsh.size=dshBytes.length;

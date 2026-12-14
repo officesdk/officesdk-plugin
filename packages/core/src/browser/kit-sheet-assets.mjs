@@ -5,6 +5,7 @@
  * requests itself: `fetch` on the page and a message bridge in each image worker read the bytes through this
  * view's `media/` route. Nothing here talks to Kit. Modelled on office-kit's reference Host (demo-shared/sheet-assets.ts).
  */
+import { sheetViewport, viewportDelta } from './sheet-viewport.mjs';
 import { withFormulaCache } from './sheet-formula-cache.mjs';
 
 const SCHEME = 'modoc-assets:';
@@ -22,8 +23,15 @@ function delegate(instance, overrides) {
   } });
 }
 
+// Core's public sheet façade exposes the workbook. The calculation command belongs
+// to the SDK instance created for this editor and must not leak across remounts.
+const recalculations = new WeakMap();
+export async function recalculateSheet(editor) {
+  await recalculations.get(editor)?.();
+}
+
 /** Configure the native Sheet instance in this editor iframe while Core starts it. */
-export async function startSheetEditor(window, editor, language = 'zh-CN', namespaces = []) {
+export async function startSheetEditor(window, editor, language = 'zh-CN', namespaces = [], viewport) {
   const key = '@officeSDK/editor-sdk-sheet';
   const originalEntry = window[key];
   const sdk = await originalEntry;
@@ -33,6 +41,7 @@ export async function startSheetEditor(window, editor, language = 'zh-CN', names
   // view's image policy each time its notes panel mounts.
   const runtime = window.__RUNTIME_ENV__ ??= {};
   runtime.USER_DEFAULT_AVATAR ??= EMPTY_AVATAR;
+  let watcher;
   const entry = {
     ...sdk,
     async createSheetSDK(options) {
@@ -50,11 +59,32 @@ export async function startSheetEditor(window, editor, language = 'zh-CN', names
       const instance = await sdk.createSheetSDK({ ...options, i18n: { ...options.i18n, language } });
       const content = instance.content;
       const formula = instance.formula;
+      if (typeof formula?.recalculate === 'function') recalculations.set(editor, () => formula.recalculate());
       // Normal manual/AI changes and the pre-save recalculation both feed Kit.
       const api = {};
+      let Delta, notify;
+      if (viewport) {
+        watcher = sheetViewport(window, instance, { ...viewport, async forward(sheet, growth) {
+          if (!Delta || !notify || !content?.updateContent) return;
+          const change = new Delta(viewportDelta(sheet, growth));
+          await content.updateContent(change);
+          viewport.publish(change.stringify(), () => notify(change));
+        } });
+        if (typeof instance.destroy === 'function') api.destroy = (...args) => {
+          watcher.dispose();
+          return instance.destroy(...args);
+        };
+      }
       if (content?.addChangeListener) {
         api.content = delegate(content, {
-          addChangeListener: listener => content.addChangeListener(delta => listener(withFormulaCache(delta))),
+          addChangeListener: listener => content.addChangeListener(delta => {
+            if (!Delta && typeof delta?.stringify === 'function') {
+              Delta = delta.constructor;
+              notify = listener;
+              watcher?.schedule();
+            }
+            return listener(withFormulaCache(delta));
+          }),
         });
       }
       if (formula?.getChangedFormulaCache) {
@@ -69,7 +99,14 @@ export async function startSheetEditor(window, editor, language = 'zh-CN', names
     },
   };
   window[key] = entry;
-  try { return await editor.start(); }
+  try {
+    const started = await editor.start();
+    watcher?.start();
+    return started;
+  } catch (error) {
+    watcher?.dispose();
+    throw error;
+  }
   finally { if (window[key] === entry) window[key] = originalEntry; }
 }
 

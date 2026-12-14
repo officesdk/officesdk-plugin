@@ -50,6 +50,8 @@ const files={
 };
 const writer={
   canWrite:()=>true,
+  // Table completion and live edits must use the same workspace/read-only policy as creation.
+  async writeAccess(scope,name) { return this.accessFor(scope,name); },
   async accessFor(scope,name) {
     const target=await canonical(scope,name);
     if(scope.readOnly) return 'denied';

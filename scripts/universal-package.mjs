@@ -55,7 +55,15 @@ export function universalManifest(manifest, version, { repository, registry } = 
 export function thirdPartyNotices({ bundled = [], officeKit } = {}) {
   const lines = ['# Third-party notices', '', 'Components this package ships that are not its own source code. The office-kit files listed below are not covered by this package\'s LICENSE (MIT).', '', '## Bundled open-source packages', ''];
   if (bundled.length) for (const item of bundled) lines.push(`- ${item.name}${item.version ? ` ${item.version}` : ''} — ${item.license ?? 'UNKNOWN'}`);
-  else lines.push('None: lib/ and resources/kit-page/ bundle only this package\'s own code; DeepSeek Harness packages are peer dependencies it provides.');
+  else lines.push('Adaptations bundled with the plugin are listed below. DeepSeek Harness supplies the peer dependencies.');
+  lines.push('', '## Anthropic Skills', '',
+    '- DOCX and XLSX instructions adapted for live OfficeSDK editing. Selected scripts, including a macOS adaptation of recalc.py, are bundled under Apache-2.0.',
+    '- Source: https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills (docx and xlsx).',
+    '- Both checks directories contain LICENSE.txt. Word comments default to a neutral reviewer. Workflow changes are described in checks/guide.md.',
+    '', '## Chinese official document formatting', '',
+    '- Adapted from https://github.com/mizzlelover/gongwen-gbt9704-skill/tree/6a5e47a9077d30aa62d6a1cd511bcac6887a7b75 (2.0.0).',
+    '- Copyright (c) 2026 mizzlelover. MIT license in skills/shimo-docx/references/gbt9704/LICENSE.txt.',
+    '- OfficeSDK uses an in-memory generator, inline attachments and a modified verifier for footer references and hanging indents.');
   lines.push('', '## office-kit', '', `- resources/editor/bundle/offline-editor.js and resources/host-fonts/: the office-kit editor page${officeKit ? ` (office-kit ${officeKit})` : ''} with OfficeSDK’s Sheet adapter, and the Sheet icon fonts; covered by office-kit's terms.`,
     '- The document engine and editor resources download on first use from office-kit\'s release and are not part of this package.', '');
   return lines.join('\n');
@@ -104,7 +112,7 @@ export async function treeProblems(root, dir, files) {
  * checked file by file against that manifest's `editor.files`, on the final package: npm pack honours `files` of the
  * nested package.json files office-kit ships (ppt/, writer/), which must not drop anything.
  */
-export async function universalProblems(root, { kitManifest, version, layer = 'light' } = {}) {
+export async function universalProblems(root, { kitManifest, version, layer = 'light', rollback = false } = {}) {
   const problems = [];
   // Skills (§3.4): the light layer is SKILL.md alone; the public build (`full`) carries its skills complete. Either way
   // the packaged catalog must describe exactly what ships.
@@ -133,7 +141,8 @@ export async function universalProblems(root, { kitManifest, version, layer = 'l
   const bundledPublic = sources?.profile === 'public' && skillIds.length > 0 && skillIds.every(id => id === 'bundled');
   if (!bundledPublic) problems.push('download-sources.json must name the public profile with bundled skills');
   const profile = 'public';
-  const wanted = PUBLIC_SKILL_NAMES;
+  // A rollback may repackage the pre-1.0.10 two-skill catalog. New builds always require Excel.
+  const wanted = rollback && !catalog?.skills?.['shimo-xlsx'] ? ['shimo-pptx', 'shimo-docx'] : PUBLIC_SKILL_NAMES;
   for (const name of wanted) if (!await fs.access(path.join(root, 'skills', name, 'SKILL.md')).then(() => true, () => false)) problems.push(`skills/${name}/SKILL.md is missing`);
   const skillDirs = (await fs.readdir(path.join(root, 'skills'), { withFileTypes: true }).catch(() => [])).filter(entry => entry.isDirectory()).map(entry => entry.name);
   for (const name of skillDirs) if (!wanted.includes(name)) problems.push(`skills/${name} must not ship in the ${profile} build`);

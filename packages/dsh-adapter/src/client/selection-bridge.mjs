@@ -13,6 +13,17 @@ import { documentQuoteSummary } from './document-context.mjs';
  */
 export const SELECTION_COMPOSER_ID = 'officesdk-selection-composer';
 
+// Only transfer routing information. Questions, answers and permission payloads stay in DSH.
+export function cursorConfirmation(pending, sessionId, proposal) {
+  const local = pending && sessionId && pending.sessionId === sessionId;
+  const questions = local && pending.kind === 'question' && Array.isArray(pending.questions) ? pending.questions : [];
+  const selectionIds = questions.map(q => q?.id).filter(id => typeof id === 'string' && id.startsWith('sel-'));
+  const officeApproval = local && pending.kind === 'approval' &&
+    /^(?:selection_rewrite|(?:document|presentation|spreadsheet)_(?:edit|save|create|finish_\w+))$/.test(pending.toolName);
+  const turn = !!(proposal || officeApproval || (questions.length && !selectionIds.length));
+  return turn || selectionIds.length ? { turn, selectionIds } : null;
+}
+
 /** Whether the conversation can take the request as a message now, and why not. */
 export function composerState(entry) {
   const draft = entry?.actions?.setDraft;

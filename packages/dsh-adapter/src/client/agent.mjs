@@ -108,7 +108,17 @@ export class AgentBridge {
       // The chat row may not see this code in the tool's error text (see tool-views failureOf).
       if (command.callId && this.views) this.views.record([callKey(command.callId)], { ...this.views.get(callKey(command.callId)), failure: code });
     } finally { this.scheduler.clearTimeout(beat); this.running.delete(command.requestId); }
-    await this.call(sessionId, 'agentReply', { requestId: command.requestId, ...reply }).catch(() => {});
+    // Retry only the receipt. AgentHub consumes a requestId at most once.
+    const receipt={ requestId: command.requestId, ...reply };
+    for(const delay of [0,250,750]){
+      if(delay){
+        if(abort.signal.aborted || this.mounted?.getSnapshot?.()!==sessionId)return;
+        await new Promise(resolve=>this.scheduler.setTimeout(resolve,delay));
+        if(this.mounted.getSnapshot()!==sessionId)return;
+      }
+      try{await this.call(sessionId,'agentReply',receipt,AbortSignal.timeout(5000));return;}
+      catch(error){if(error?.code?.startsWith?.('officesdk/'))return;}
+    }
   }
 
   address(sessionId, path, command) {

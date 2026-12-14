@@ -395,3 +395,12 @@ test('closing while a real change is still on its way keeps it in Kit: no import
   assert.equal(again.unsaved, true, 'the edit waits in Kit for the next open');
   await docs.close(again.id, owner(), { autosave: false });
 });
+
+test('a side conversation on the same client cannot evict the original writer',async t=>{
+  const {docs,scope}=setup(t);
+  const first=await docs.open(scope,'deck.pptx',owner());
+  const other=await docs.open({...scope,sessionId:'sibling'},'deck.pptx',owner());
+  assert.equal(other.mode,'view');
+  assert.equal(docs.view(first.id,owner()).writer,true);
+  await assert.rejects(docs.save(other.id,owner()),code('read-only'));
+});

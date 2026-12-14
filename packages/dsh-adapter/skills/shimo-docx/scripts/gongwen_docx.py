@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate an editable DOCX in the Chinese official-document style (shimo-docx).
+"""Generate an editable DOCX in the Chinese official-document style (officesdk-docx).
 
 Usage:
   python gongwen_docx.py --input doc.json --check-only
@@ -251,7 +251,7 @@ def prepare(data):
     if len(col.get('copy_to', '')) > 24 or len(col.get('issue_authority', '')) > 14 or len(col.get('issue_date', '')) > 14:
         raise ValueError('版记字段过长（抄送≤24 字，印发机关、日期各≤14 字）')
     if col:
-        warnings.append('版记固定在末页底部，请在 Word/WPS 中检查是否与正文重叠。')
+        warnings.append('版记固定在末页底部，请在 编辑器 中检查是否与正文重叠。')
     return mode, fields, blocks, attachments, missing, warnings
 
 
@@ -521,6 +521,9 @@ def title_para(d, lines, fonts, after):
 
 def build_plain(data, fields, blocks, fonts, out):
     d = Document()
+    d.core_properties.author = ''
+    d.core_properties.comments = ''
+    d.core_properties.last_modified_by = ''
     label = STYLE['draft_label'] if data.get('draft_label') is True else None
     setup(d, fonts, False, label)
     title_para(d, data.get('title_lines') or [fields['title'] or '【待填写标题】'], fonts,
@@ -541,9 +544,11 @@ def build_plain(data, fields, blocks, fonts, out):
 
 def build_redhead(data, fields, blocks, attachments, fonts, out):
     d = Document()
-    d.core_properties.subject = '红头文件草稿，待核定'
+    d.core_properties.author = ''
+    d.core_properties.comments = ''
+    d.core_properties.last_modified_by = ''
     letter = data.get('format_mode', 'ordinary') == 'letter'
-    label = None if data.get('draft_label') is False else STYLE['draft_label']
+    label = STYLE['draft_label'] if data.get('draft_label') is True else None
     s = setup(d, fonts, letter, label, first_page_number=not letter)
     shown = lambda k: fields[k] if fields[k] else f'【待填写{REQUIRED[k]}】'
     if letter:

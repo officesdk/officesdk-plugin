@@ -166,7 +166,7 @@ test('provider: list and get serve one version; get downloads the listed version
   const slow = createStoreProvider(broken.store, { budgetMs: 2000 });
   const [item] = await slow.list();
   const answer = await slow.get(item);
-  assert.match(answer.content, /注意：shimo-xlsx 的样式包、模板和脚本/);
+  assert.match(answer.content, /注意：officesdk-xlsx 的样式包、模板和脚本/);
   assert.match(answer.content, /body 0\.0\.3/);
   assert.equal(answer.resourceBase, undefined);
 });

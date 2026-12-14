@@ -25,3 +25,8 @@ test('explicit cell values and formula invalidations keep their precedence',()=>
   }
   assert.equal(withFormulaCache(null),null);
 });
+test('a calculated blank clears a previous cached number without overriding explicit edits',()=>{
+  const reset={ev:null,ef:null,et:null};
+  const result=attributes(withFormulaCache(delta([reset,{...reset,cellValue:0},{...reset,formula:null},{ev:null,ef:null}])));
+  assert.deepEqual(result.map(a=>a.cellValue),[null,0,undefined,undefined]);
+});

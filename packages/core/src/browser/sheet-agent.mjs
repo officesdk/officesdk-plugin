@@ -1,8 +1,9 @@
 import { XLSX_LIMITS, columnLetters, parseRange, validateXlsxOps, xlsxProgress } from '../agent/xlsx.mjs';
+import { recalculateSheet } from './kit-sheet-assets.mjs';
 import { creationBands, createGenerationSurface } from './creation-surface.mjs';
 import { createDocOverlay } from './doc-overlay.mjs';
 import { agentLabel, xlsxStatus } from './agent-status.mjs';
-import { sheetSelectionMethods } from './selection-edit.mjs';
+import { sheetSelectionMethods, clearBlockFormulas, restoreBlockFormulas } from './selection-edit.mjs';
 
 /**
  * AI editing of a spreadsheet on a Kit page (spec 261105 §6), through `editor.api.sheet`, writable in edit mode in
@@ -22,27 +23,35 @@ export const SHEET_LABELS = {
   en: { editing: 'AI editing', step: (n, total) => `AI is editing step ${n} of ${total}`, marks: { add: 'Agent · Writing', edit: 'Agent · Editing', delete: 'Agent · Deleting' } },
 };
 
-// The Sheet SDK can exclude formula-only cells from getUsedRange after reopening.
-// Probe the visible data band with a bounded read. Only extend to real content,
-// never to a blank formatted grid. A full-width read must not displace known rows.
+// getUsedRange can exclude formula-only cells on either edge. Probe the right
+// and lower edges within a single budget without displacing known rows.
 function workbookBounds(worksheet, maxCells) {
   const used = worksheet.getUsedRange?.();
   const hasUsed = used?.rowCount > 0 && used?.columnCount > 0;
   const row = hasUsed ? used.row : 0, column = hasUsed ? used.column : 0;
   let rows = hasUsed ? used.rowCount : 0, columns = hasUsed ? used.columnCount : 0;
   const width = Math.min(maxCells, worksheet.columnCount - column);
-  if (!(width > columns) || !worksheet.getRange) return used;
+  if (!(width > 0) || columns > width || !worksheet.getRange) return used;
   const height = Math.min(worksheet.rowCount - row, Math.floor(maxCells / width));
   if (!(height > 0)) return used;
-  const start = columns;
-  const data = plain(worksheet.getRange({type:'cells', row, column:column+start,
-    rowCount:height, columnCount:width-start}).getData()) ?? [];
-  for (const [r, line] of data.entries()) for (const [c, cell] of (line ?? []).entries()) {
-    if (!cell?.formula && !cell?.text && cell?.value?.value == null) continue;
-    columns = Math.max(columns, start+c+1);
-    rows = Math.max(rows, r+1);
+  const knownRows = rows, knownColumns = columns;
+  function probe(y, x, rowCount, columnCount) {
+    if (rowCount <= 0 || columnCount <= 0) return;
+    const data = worksheet.getRange({type:'cells', row:row+y, column:column+x, rowCount, columnCount}).getData() ?? [];
+    for (const [r, line] of data.entries()) for (const [c, cell] of (line ?? []).entries()) {
+      const raw = cell?.value?.value;
+      if (!cell?.formula && !cell?.text && (raw == null || raw === '')) continue;
+      columns = Math.max(columns, x+c+1);
+      rows = Math.max(rows, y+r+1);
+    }
   }
-  return columns > start ? worksheet.getRange({type:'cells', row, column, rowCount:rows, columnCount:columns}) : used;
+  // Even a very wide worksheet can have a narrow ledger well below the viewport.
+  const extraRows = knownColumns ? Math.max(0, Math.min(worksheet.rowCount-row-knownRows,
+    Math.floor(maxCells/knownColumns)-knownRows, height)) : 0;
+  probe(knownRows, 0, extraRows, knownColumns);
+  probe(0, knownColumns, height, width-knownColumns);
+  return columns > knownColumns || rows > knownRows
+    ? worksheet.getRange({type:'cells', row, column, rowCount:rows, columnCount:columns}) : used;
 }
 
 /**
@@ -61,7 +70,11 @@ export function inspectWorkbook(sheetApi, { maxCells = XLSX_LIMITS.maxReadCells 
       const read = clipped ? worksheet.getRange({ type: 'cells', ...usedRange, rowCount: rows, columnCount: columns }) : used;
       const data = plain(read.getData()) ?? [];
       cells = { range: { ...usedRange, rowCount: rows, columnCount: columns }, ...(clipped && { used: usedRange }),
-        rows: data.map(row => (row ?? []).map(cell => ({ text: String(cell?.text ?? (cell?.value && typeof cell.value === 'object' ? cell.value.value ?? '' : '')), ...(cell?.formula && { formula: String(cell.formula) }) }))) };
+        rows: data.map(row => (row ?? []).map(cell => ({ text: String(cell?.text ?? (cell?.value && typeof cell.value === 'object' ? cell.value.value ?? '' : '')), ...(cell?.formula && {
+          formula: String(cell.formula),
+          // A calculated IF returning "" is a primitive, unlike an uncalculated formula.
+          ...(!cell.text && cell.value?.value == null && cell.value?.type !== 'error' && { calculationPending: true }),
+        }) }))) };
     }
     return { id: String(worksheet.id), name: String(worksheet.name), active: worksheet.isActive === true, rowCount: Number(worksheet.rowCount), columnCount: Number(worksheet.columnCount), ...(cells && { cells }) };
   });
@@ -69,6 +82,21 @@ export function inspectWorkbook(sheetApi, { maxCells = XLSX_LIMITS.maxReadCells 
 }
 
 const primitive = value => value === null ? null : { type: 'primitive', value };
+const isFormula = value => typeof value === 'string' && value.startsWith('=');
+
+// Sheet setValue can leave a prior formula active, even for null. Replace just
+// those cells as whole records, in the block that is actually being written.
+function writeValues(sheet, range, row, column, values) {
+  const cleared = [];
+  try {
+    clearBlockFormulas(sheet, range, { row, column }, values, cleared);
+    range.setValue(values.map(line => line.map(v => isFormula(v) ? null : primitive(v))));
+  } catch (error) {
+    // Leave any successful writes intact if the SDK rejected part of a block.
+    try { restoreBlockFormulas(sheet, cleared); } catch {}
+    throw error;
+  }
+}
 /** The Sheet's cell-data keys for a formatRange step (fontSize and fontFamily are mapped by the SDK). */
 function dataOf(format) {
   const data = {};
@@ -83,6 +111,74 @@ export function keptStyle(cell) {
   const kept = {};
   for (const key of STYLE_KEYS) if (cell?.[key] !== undefined && cell[key] !== null) kept[key] = cell[key];
   return kept;
+}
+
+// Only interpret adjacent, explicitly labelled stock columns. Do not infer a
+// type for arbitrary numeric-looking text or rewrite an imported formula.
+export function prepareStockEntries(steps, workbook, creating) {
+  const tables = new Map();
+  function header(sheet, row, offset, labels) {
+    const i = labels.findIndex(v => /^(?:入库|入库数量|入库量)$/.test(v));
+    if (i < 1 || !labels.slice(0,i).some(v => /^(?:物料|物料名|物料名称|品名|商品名称)$/.test(v)) ||
+        !/^(?:领用|出库)(?:数量|量)?$/.test(labels[i+1]) || !/^(?:结余|结存|剩余数量)$/.test(labels[i+2])) return;
+    tables.set(sheet, {row, input:offset+i});
+  }
+  for (const {name,cells} of workbook.sheets) {
+    if (cells) cells.rows.slice(0,10).forEach((line,i) =>
+      header(name, cells.range.row+i, cells.range.column, line.map(cell=>cell?.text)));
+  }
+  for (const step of steps) {
+    if (!['setValues','setFormula'].includes(step.op)) {
+      if (/^(?:insert|delete|rename|clear)/.test(step.op)) tables.delete(step.sheet);
+      continue;
+    }
+    const {sheet,range} = step;
+    const rows = step.op === 'setValues' ? step.values : [[step.formula]];
+    for (const [r,line] of rows.entries()) {
+      const y = range.row+r;
+      // A caller explicitly supplied text. Protect identifiers even on later edits
+      // and in a worksheet with no stock header. Numeric zero stays numeric.
+      if (step.op === 'setValues') line.forEach((value, column) => {
+        if (typeof value === 'string' && /^0\d+$/.test(value)) {
+          (step.textCodes ??= []).push({row:y, column:range.column+column});
+        }
+      });
+      if (creating && y < 10) header(sheet, y, range.column, line);
+      const table = tables.get(sheet);
+      if (!table || y <= table.row) continue;
+      const {input} = table;
+      const n = y+1, a = columnLetters(input)+n, b = columnLetters(input+1)+n;
+      if (!creating) {
+        // Imported ledgers opt in only where a row already has this formula.
+        const cells = workbook.sheets.find(s=>s.name===sheet)?.cells;
+        const f = cells?.rows[y-cells.range.row]?.[input+2-cells.range.column]?.formula?.replace(/^=/,'');
+        if (f !== 'IF(COUNT('+a+':'+b+')=0,"",'+a+'-'+b+')' &&
+            f !== 'IF(COUNTA('+a+':'+b+')=0,"",'+a+'-'+b+')') continue;
+      }
+      for (const x of [input,input+1]) {
+        const j = x-range.column, value = line[j];
+        if (typeof value === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) &&
+            value.replace(/\D/g,'').length <= 15) line[j] = Number(value);
+      }
+      if (!creating) continue;
+      const balance = input+2-range.column, formula = line[balance];
+      const previous = columnLetters(input+2)+y;
+      if (formula === '='+a+'-'+b || (y > table.row+1 && formula === '='+previous+'+'+a+'-'+b)) {
+        line[balance] = '=IF(COUNTA('+a+':'+b+')=0,"",'+formula.slice(1)+')';
+        if (step.op === 'setFormula') step.formula = line[balance];
+      }
+    }
+  }
+}
+
+// The exporter otherwise converts an identifier such as 007 to the number 7.
+function preserveCodes(sheet, step) {
+  for (const location of step.textCodes ?? []) {
+    const target = sheet.getRange({type:'cells', ...location, rowCount:1, columnCount:1});
+    const cell = plain(target.getData())?.[0]?.[0];
+    const id = step.values[location.row-step.range.row][location.column-step.range.column];
+    if (!cell?.formula && cell?.value?.value === id) target.setData([[{...keptStyle(cell),format:'@',value:id}]]);
+  }
 }
 
 // Divide one validated values matrix into disjoint blocks. SDK mutations stay ordered while
@@ -113,7 +209,7 @@ async function writeGenerationValues(sheet, step, {signal, select, finish, wait,
         const y = b.row+from;
         const values=step.values.slice(y-row,y-row+end-from).map(line=>line.slice(x-column,x-column+width));
         const range=sheet.getRange({type:'cells',row:y,column:x,rowCount:values.length,columnCount:width});
-        range.setValue(values.map(line=>line.map(v=>typeof v==='string'&&v.startsWith('=')?null:primitive(v))));
+        writeValues(sheet, range, y, x, values);
         track.partial=number;
         values.forEach((line,r)=>line.forEach((v,c)=>{
           if (typeof v==='string' && v.startsWith('=')) sheet.getCell(y+r,x+c).setCellFormula(v);
@@ -163,6 +259,7 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
       const sheet=worksheet(step.sheet);
       await show(sheet);
       await writeGenerationValues(sheet,step,{...creationTracks,signal,wait,track,number});
+      preserveCodes(sheet,step);
       track.done=number+1;
       onFinish(number);
       continue;
@@ -180,7 +277,6 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
         const sheet = worksheet(step.sheet);
         await show(sheet);
         target = rangeIn(sheet, step.range);
-        const plainRow = row => row.map(value => typeof value === 'string' && value.startsWith('=') ? null : primitive(value));
         const formulas = (row, r) => row.forEach((value, c) => {
           if (typeof value === 'string' && value.startsWith('=')) sheet.getCell(step.range.row + r, step.range.column + c).setCellFormula(value);
         });
@@ -196,7 +292,7 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
               if (!local) { try { cell.select(); } catch {} }
               onWrite(number, cell);
               if (typeof value === 'string' && value.startsWith('=')) sheet.getCell(step.range.row + r, step.range.column + c).setCellFormula(value);
-              else cell.setValue([[primitive(value)]]);
+              else writeValues(sheet, cell, step.range.row+r, step.range.column+c, [[value]]);
               // From the first cell on, a stop leaves this step partly written.
               if (++written < cells) { track.partial = number; await wait(cellPause); }
             }
@@ -207,7 +303,7 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
             if (r) stopped();
             const rowRange = rangeIn(sheet, { row: step.range.row + r, column: step.range.column, rowCount: 1, columnCount: row.length });
             onWrite(number, rowRange);
-            rowRange.setValue([plainRow(row)]);
+            writeValues(sheet, rowRange, step.range.row+r, step.range.column, [row]);
             formulas(row, r);
             // From the first row on, a stop leaves this step partly written.
             if (r < step.values.length - 1) track.partial = number;
@@ -215,9 +311,10 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
           }
         } else {
           // Plain values in one call, formulas cell by cell (they start with "=").
-          target.setValue(step.values.map(plainRow));
+          writeValues(sheet, target, step.range.row, step.range.column, step.values);
           step.values.forEach(formulas);
         }
+        preserveCodes(sheet,step);
         track.partial = undefined;
         tone = 'add';
         break;
@@ -253,7 +350,9 @@ export async function runXlsxSteps(sheetApi, steps, { signal, onStep = () => {},
         target = rangeIn(sheet, step.range);
         onStep(number, target, 'delete');
         await wait(pause);
-        target.setValue(Array.from({ length: step.range.rowCount }, () => Array.from({ length: step.range.columnCount }, () => null)));
+        stopped();
+        writeValues(sheet, target, step.range.row, step.range.column,
+          Array.from({ length: step.range.rowCount }, () => Array(step.range.columnCount).fill(null)));
         tone = 'delete';
         break;
       }
@@ -322,7 +421,23 @@ export function createKitSheetAgent({ editor, document, animate = () => true, lo
   const labels = SHEET_LABELS[locale] ?? SHEET_LABELS.zh;
   const overlay = createDocOverlay(document, { animate, wait });
   const creation = createGenerationSurface(overlay,locale);
-  let applying = false;
+  let applying = false, firstInspection = true;
+  async function inspect(options) {
+    let snapshot = inspectWorkbook(api());
+    // Formula results can arrive just after the first ready event. An IF may intentionally
+    // return blank, so never wait indefinitely or delay subsequent reads of those rows.
+    // In a background webview even a 40 ms timer can take many seconds. Hosts
+    // that bound and retry calculation themselves request an immediate snapshot.
+    if (!options?.immediate && firstInspection) {
+      firstInspection = false;
+      for (const ms of [40, 100, 180]) {
+        if (!snapshot.sheets.some(sheet => sheet.cells?.rows.some(row => row.some(cell => cell.calculationPending)))) break;
+        await wait(ms);
+        snapshot = inspectWorkbook(api());
+      }
+    }
+    return snapshot;
+  }
   /** apply's lock, for the selection rewrite's own writes (selection-edit.mjs). */
   const locked = async run => {
     if (applying) throw agentError('busy', 'Another edit is still running.');
@@ -334,6 +449,7 @@ export function createKitSheetAgent({ editor, document, animate = () => true, lo
     get applying() { return applying; },
     handOff() {},
     get creating() { return creation.active; },
+    setCreationConfirmation: creation.setConfirmation,
     beginCreation(area) {
       const sheets = Array.from(api().workbook.getWorksheets());
       const sheet = sheets.find(item => item.isActive) ?? sheets[0];
@@ -359,16 +475,23 @@ export function createKitSheetAgent({ editor, document, animate = () => true, lo
       if (!first.isActive) await book.setActiveWorksheet(first.id);
       first.getRange({type:'cells',row:0,column:0,rowCount:1,columnCount:1}).select();
     },
-    inspect: async () => inspectWorkbook(api()),
+    inspect,
     async apply({ ops }, signal, local = false) {
       if (applying) throw agentError('busy', 'Another edit is still running.');
       applying = true;
       if (!local) overlay.busy(true, creation.active ? undefined : labels.editing);
       const track = { done: 0 };
+      let drainFormulas = false;
       let total = Array.isArray(ops) ? ops.length : 0;
       try {
         const sheetApi = api();
-        const { steps } = validateXlsxOps(ops, inspectWorkbook(sheetApi));
+        const workbook = inspectWorkbook(sheetApi);
+        const { steps } = validateXlsxOps(ops, workbook);
+        if (!local) prepareStockEntries(steps, workbook, creation.active);
+        drainFormulas = steps.some(step => step.op === 'setFormula' ||
+          (step.op === 'setValues' && step.values.some(row => row.some(value => typeof value === 'string' && value.startsWith('='))))) ||
+          (steps.some(step => step.op === 'setValues' || step.op === 'clearRange') && workbook.sheets.some(sheet =>
+            sheet.cells?.rows.some(row => row.some(cell => cell.formula))));
         total = steps.length;
         if (!local && steps.some(step=>['setValues','setFormula','addChart'].includes(step.op))) creation.writing();
         const key = number => `t${number % 3}`;
@@ -394,8 +517,18 @@ export function createKitSheetAgent({ editor, document, animate = () => true, lo
         throw agentError(code, `${reason} ${xlsxProgress(track.done, total)}${Number.isInteger(track.partial) ? ` Step ${track.partial + 1} was partly applied (part of it is written); check it with spreadsheet_read.` : ''}`);
       } finally {
         // Sheet changes reach the listener as the SDK commits them; finish editing and let late ones through as the AI's.
+        // A docked renderer can begin generating a new workbook before its tab becomes
+        // visible. Request calculation while its formula cells are still part of this edit.
+        if (!local && creation.active && drainFormulas) {
+          try { await recalculateSheet(editor); } catch { /* Save checks the actual export. */ }
+        }
         try { await editor.prepare?.(); } catch {}
         await wait(100);
+        // The SDK reports late calculation results through its pre-save changeset.
+        // Drain it again after the existing settle window, before acknowledging the edit.
+        if (drainFormulas) {
+          try { await editor.prepare?.(); } catch { /* The explicit save still checks prepare(). */ }
+        }
         applying = false;
         if (!local) overlay.busy(false);
       }
