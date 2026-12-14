@@ -153,7 +153,10 @@ def finish(response_text="", session_id="", turn_id="", platform="", **kwargs):
     cards = list(dict.fromkeys(v for v in files.values() if v and _verified(session_id,v)))
     if not cards:
         return
-    if len(cards) > 1:
-        cards = [card[:-1] + ' multiple="true"}' for card in cards]
-    body = re.sub(r'::officesdk-file\{id="[a-f0-9]{48}"(?: multiple="true")?\}', "", response_text).strip()
+    # The transcript directive API supplies a session, but no message id.
+    # Keep a delivery distinct even when a later reply edits the same file.
+    delivery = hashlib.sha256(str(turn_id).encode()).hexdigest()[:32]
+    multiple = ' multiple="true"' if len(cards) > 1 else ''
+    cards = [card[:-1] + f' delivery="{delivery}"{multiple}' + "}" for card in cards]
+    body = re.sub(r'::officesdk-file\{id="[a-f0-9]{48}"(?: delivery="[a-f0-9]{32}")?(?: multiple="true")?\}', "", response_text).strip()
     return "\n\n".join([body, *cards] if body else cards)

@@ -7,7 +7,7 @@
       "en": "OfficeSDK"
     }
   },
-  "version": "1.0.7",
+  "version": "1.0.9",
   "channel": "stable",
   "platforms": [
     {
@@ -336,8 +336,7 @@
   ],
   "skillsBaseline": true,
   "highlights": [
-    "升级 Word、Excel 和 PowerPoint 编辑引擎至 OfficeSDK Core 0.3.0-rc.33。",
-    "优化其他已知问题。"
+    "部分已知问题修复"
   ],
   "changelog": "CHANGELOG.md",
   "whatsNew": "whats-new.json"
