@@ -12,7 +12,7 @@
 <a href="https://github.com/officesdk/officesdk-plugin/releases"><img src="https://img.shields.io/github/v/release/officesdk/officesdk-plugin?style=flat&amp;labelColor=30363D&amp;color=4F46E5&amp;logo=github&amp;logoColor=white&amp;label=plugin" alt="Plugin release" /></a>
 <a href="#agent-install"><img src="https://img.shields.io/badge/npm-install-CB3837?logo=npm&amp;logoColor=white" alt="Install with npm" /></a>
 <a href="https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE"><img src="https://img.shields.io/github/license/officesdk/officesdk-plugin?style=flat&amp;labelColor=30363D&amp;color=0F766E&amp;label=plugin+license" alt="Plugin source license" /></a>
-<a href="https://officesdk.com/legal/eula"><img src="https://img.shields.io/badge/Core-EULA-0F766E?style=flat&amp;labelColor=30363D&amp;color=0F766E" alt="Core license" /></a>
+<a href="https://officesdk.com/legal/eula"><img src="https://img.shields.io/badge/OfficeSDK-EULA-0F766E?style=flat&amp;labelColor=30363D&amp;color=0F766E" alt="License" /></a>
 </p>
 
 <p align="center">
@@ -65,20 +65,23 @@ npx --yes @officesdk/officesdk-plugin@1.0.10
 
 ### 2. Finish setup in your client
 
-The installer usually detects the current client. If it asks you to choose one, use the identifier in parentheses below. This example installs OfficeSDK for WorkBuddy from a terminal.
+The installer usually detects your client. To choose one manually, use `--host` followed by the identifier in parentheses in the table below.
+
+For example, to install OfficeSDK for DeepSeek Harness (DSH), open DSH once, save your work, and quit the app completely. Then run this command in PowerShell on Windows or Terminal on macOS.
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.10 --host workbuddy
+npx --yes @officesdk/officesdk-plugin@1.0.10 --host dsh
 ```
 
-If WorkBuddy blocks the install in chat, open PowerShell on Windows or Terminal on Mac and paste the full command from the installer. Once registration succeeds, save your work, quit WorkBuddy, and reopen it. Ask your administrator if your organization blocks installation.
+Reopen DSH and confirm that OfficeSDK is enabled under **Plugins**. In a new chat, ask “Use OfficeSDK to create a new Excel file and put OK in A1.” Open the file and check that you can edit the spreadsheet and that A1 contains OK.
 
-Append `--guide` to see instructions only, or `--check` to check WorkBuddy registration, version and activation without changing them. In a new chat, ask “Use OfficeSDK to create a new Excel file and put OK in A1.” Verify that the grid is editable and A1 contains OK.
+Append `--guide` to view the steps without installing, or `--check` to check the plugin version, activation status, and compatibility with DSH without changing your setup.
 
 | Client (installer identifier) | What to do next |
 | --- | --- |
-| DeepSeek Harness (`dsh`), Codex (`codex`), Antigravity (`antigravity`), MiniMax Code (`minimax`), ZCode (`zcode`) | For a terminal install, launch DeepSeek Harness once and quit it first. In the other clients, check the plugin manager and reopen the app. |
-| WorkBuddy (`workbuddy`) | If chat blocks installation, run the terminal command above, then reopen WorkBuddy. |
+| DeepSeek Harness (`dsh`) | Follow the steps above, reopen DSH, and confirm that OfficeSDK is enabled under **Plugins**. |
+| Codex (`codex`), Antigravity (`antigravity`), MiniMax Code (`minimax`), ZCode (`zcode`) | Follow the prompts to enable OfficeSDK in the plugin manager, then reopen the app. |
+| WorkBuddy (`workbuddy`) | If chat blocks installation, run the installer's suggested command with `--host workbuddy` in a system terminal. Once registration succeeds, save your work, quit WorkBuddy, and reopen it. |
 | Hermes Agent (`hermes`) | Enable OfficeSDK under **Settings → Plugins**, then start a new session. |
 | Cursor (`cursor`), Grok Build (`grok`) | Run the installer from the project where you plan to edit files, then open your file in that project. |
 | Kimi Work (`kimi`) | If Kimi asks you to activate OfficeSDK, update and enable it on your personal plugins page. |
@@ -157,6 +160,6 @@ If a file won’t open, looks wrong, or fails to save, [open a GitHub issue](htt
 
 ## 📄 License
 
-The plugin source code is available under the [MIT License](https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE). Separate terms apply to the document engine and editor resources. See the [component notices](https://github.com/officesdk/officesdk-plugin/blob/main/NOTICE) and the [OfficeSDK Core End User License Agreement](https://officesdk.com/legal/eula).
+The plugin source code is available under the [MIT License](https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE). Separate terms apply to the document engine and editor resources. See the [component notices](https://github.com/officesdk/officesdk-plugin/blob/main/NOTICE) and the [License](https://officesdk.com/legal/eula).
 
 <p align="right"><a href="#readme-top">↑ Back to top</a></p>

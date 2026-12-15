@@ -12,7 +12,7 @@
 <a href="https://github.com/officesdk/officesdk-plugin/releases"><img src="https://img.shields.io/github/v/release/officesdk/officesdk-plugin?style=flat&amp;labelColor=30363D&amp;color=4F46E5&amp;logo=github&amp;logoColor=white&amp;label=plugin" alt="Plugin release" /></a>
 <a href="#agent-install"><img src="https://img.shields.io/badge/npm-install-CB3837?logo=npm&amp;logoColor=white" alt="用 npm 安装" /></a>
 <a href="https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE"><img src="https://img.shields.io/github/license/officesdk/officesdk-plugin?style=flat&amp;labelColor=30363D&amp;color=0F766E&amp;label=plugin+license" alt="Plugin source license" /></a>
-<a href="https://officesdk.com/legal/eula"><img src="https://img.shields.io/badge/Core-EULA-0F766E?style=flat&amp;labelColor=30363D&amp;color=0F766E" alt="Core license" /></a>
+<a href="https://officesdk.com/legal/eula"><img src="https://img.shields.io/badge/OfficeSDK-EULA-0F766E?style=flat&amp;labelColor=30363D&amp;color=0F766E" alt="OfficeSDK 最终用户许可协议" /></a>
 </p>
 
 <p align="center">
@@ -65,20 +65,23 @@ npx --yes @officesdk/officesdk-plugin@1.0.10
 
 ### 2. 完成客户端的启用或导入
 
-安装器通常能识别当前客户端。如果它提示选择客户端，用表中括号里的标识指定目标。下面以在系统终端安装 WorkBuddy 插件为例。
+安装器通常能自动识别当前客户端。需要手动指定时，在 `--host` 后填入下表括号里的标识。
+
+以 DeepSeek Harness（DSH）为例，先打开一次 DSH，保存工作并完全退出。然后在 Windows 的 PowerShell 或 macOS 的「终端」中运行以下命令。
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.10 --host workbuddy
+npx --yes @officesdk/officesdk-plugin@1.0.10 --host dsh
 ```
 
-如果 WorkBuddy 提示当前对话禁止安装，请打开系统终端（Windows 用 PowerShell，Mac 用「终端」），复制安装器单独列出的整行命令。看到「已完成插件登记」后，保存工作并完全退出再重开 WorkBuddy。组织策略禁止安装时，请联系管理员。
+安装完成后，重新打开 DSH，在「插件」中确认 OfficeSDK 已启用。新建对话，发送「请用 OfficeSDK 新建一个 Excel 文件，在 A1 写入 OK」。打开文件，确认表格可以编辑，且 A1 显示 OK。
 
-在上方命令末尾加 `--guide` 可只看步骤。加 `--check` 可只读检查 WorkBuddy 的版本、来源和启用状态。最后在新对话发送「请用 OfficeSDK 新建一个 Excel 文件，在 A1 写入 OK」，确认可编辑的表格中 A1 显示 OK。
+在命令末尾加 `--guide` 可只查看安装步骤。加 `--check` 可只读检查插件版本、启用状态及与 DSH 的兼容性。
 
 | 客户端（安装器标识） | 接下来怎么做 |
 | --- | --- |
-| DeepSeek Harness（`dsh`）、Codex（`codex`）、Antigravity（`antigravity`）、MiniMax Code（`minimax`）、ZCode（`zcode`） | 使用终端安装 DSH 前，先打开一次再完全退出。其他客户端按提示在插件管理中启用，重开客户端。 |
-| WorkBuddy（`workbuddy`） | 如果对话中限制安装，运行上方的终端命令，然后重新打开 WorkBuddy。 |
+| DeepSeek Harness（`dsh`） | 按上面的步骤安装，重开 DSH 后在「插件」中确认 OfficeSDK 已启用。 |
+| Codex（`codex`）、Antigravity（`antigravity`）、MiniMax Code（`minimax`）、ZCode（`zcode`） | 按提示在插件管理中启用 OfficeSDK，重开客户端。 |
+| WorkBuddy（`workbuddy`） | 如果对话中限制安装，请在系统终端运行安装器提示的 `--host workbuddy` 命令。登记成功后，保存工作并完全退出，再重开 WorkBuddy。 |
 | Hermes Agent（`hermes`） | 在「设置 → 插件」中启用 OfficeSDK，再新建会话。 |
 | Cursor（`cursor`）、Grok Build（`grok`） | 在要编辑文件的项目中运行安装命令，接着在同一项目里打开文件。 |
 | Kimi Work（`kimi`） | 若提示需要启用，在个人插件页更新并启用 OfficeSDK。 |
@@ -157,6 +160,6 @@ npx --yes @officesdk/officesdk-plugin@1.0.10 --host workbuddy
 
 ## 📄 许可
 
-插件源码采用 [MIT 许可证](https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE)。文档引擎和编辑器资源有各自的许可条款，详见[第三方组件声明](https://github.com/officesdk/officesdk-plugin/blob/main/NOTICE)和 [OfficeSDK Core 最终用户许可协议](https://officesdk.com/legal/eula)。
+插件源码采用 [MIT 许可证](https://github.com/officesdk/officesdk-plugin/blob/main/LICENSE)。文档引擎和编辑器资源有各自的许可条款，详见[第三方组件声明](https://github.com/officesdk/officesdk-plugin/blob/main/NOTICE)和 [OfficeSDK 最终用户许可协议](https://officesdk.com/legal/eula)。
 
 <p align="right"><a href="#readme-top">↑ 返回顶部</a></p>
