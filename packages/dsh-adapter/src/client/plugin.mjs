@@ -220,7 +220,7 @@ export function install(ctx, React, environment = {}) {
           h('button', { style: button, onClick: () => controller?.open(request.revision, { mode: 'edit', loaded: request.loaded, failed: request.failed }) }, t?.('discard')),
           h('button', { style: button, onClick: () => controller?.exportDownload() }, t?.('keepCopy')))
       : view.error ? h('div', { role: 'alert', style: cover }, ['officesdk/not-found','officesdk/unavailable'].includes(view.errorCode) ? t?.('missingFile') || view.error : view.errorCode === 'officesdk/timeout' ? t?.('renderTimeout') || view.error : view.error,
-          (view.errorCode === 'officesdk/not-found' || failureKind({ code: view.errorCode }).kind === 'retry') ? h('button', { style: button, onClick: () => request.reload?.() }, t?.('retry')) : null)
+          (view.errorCode === 'officesdk/not-found' || view.errorCode === 'officesdk/target-busy' || failureKind({ code: view.errorCode }).kind === 'retry') ? h('button', { style: button, onClick: () => request.reload?.() }, t?.('retry')) : null)
       : view.loading ? h('div', { className:'office-editor-loading', role:'status', 'aria-label':t?.('loading') || 'Loading document…' },
           loadingProgress && h('span', {className:'office-loading-progress'}, loadingProgress))
       : null;

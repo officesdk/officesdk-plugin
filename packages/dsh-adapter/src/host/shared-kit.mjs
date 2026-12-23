@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
+import { verifySaved } from '../../../kit-host/src/saved-package.mjs';
 import { PROTOCOL } from '../../../kit-host/src/frames.mjs';
 import { hashFile } from './fetch/downloader.mjs';
 
@@ -42,6 +43,7 @@ export function hostEditorVersions(root, version) {
 /** Borrow the host's live channel. Its Kit process, work root and update lifecycle belong to the host. */
 export class SharedKit extends EventEmitter {
   #checked = new WeakMap();
+  #canClose = new WeakSet();
   #closed = false;
   #down = event => this.emit('down', event);
 
@@ -54,7 +56,11 @@ export class SharedKit extends EventEmitter {
     hostKit?.on?.('down', this.#down);
   }
 
-  get verifySaved() { return this.hostKit?.verifySaved?.bind(this.hostKit); }
+  // A desktop proxy typically exposes only the channel, not KitProcess's
+  // local save checker. Verify the Office package before giving up ownership.
+  get verifySaved() {
+    return this.hostKit?.verifySaved?.bind(this.hostKit) ?? (this.#canClose.has(this.client) ? verifySaved : undefined);
+  }
   get generation() { return this.hostKit?.generation; }
   get client() { return this.hostKit?.client; }
   get pid() { return this.hostKit?.pid; }
@@ -103,6 +109,7 @@ export class SharedKit extends EventEmitter {
       }
     }
     await this.ensureEditor?.();
+    if (Array.isArray(frame.capabilities) && frame.capabilities.includes('documentClose')) this.#canClose.add(client);
   }
 
   // KitDocuments calls stop on disposal. A borrowed channel only detaches its own subscriptions.

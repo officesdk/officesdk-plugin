@@ -199,7 +199,7 @@ for (const base of ['adapters/native/hermes','catalog/hermes'])test(base+' meeti
   const scope={workspaceRoot:dir},generation={template:'meeting-minutes',decisionCount:2},events=[];
   const service={scopeOf:()=>scope,generationOf:()=>generation,writer,kitViewFor:()=>({writer:true,realPath:doc}),
     agents:{request:async(_,a)=>{events.push(a.kind);return {revision:3}}},
-    kitDocs:{whenIdle:async()=>{},save:async()=>({version:'saved'})}};
+    kitDocs:{commitTable:(_id,_peer,run)=>run(),whenIdle:async()=>{},save:async()=>({version:'saved'})}};
   const milestones=[{decision:'交预算',owner:'小林',deadline:'周五'},{decision:'确认场地',owner:'小陈',deadline:'周一'}];
   const finish=(file,rows=milestones)=>finishProjectTable(service,'chat',{path:file,milestones:rows},undefined,'meeting');
   assert.equal((await finish(doc)).saved,true);

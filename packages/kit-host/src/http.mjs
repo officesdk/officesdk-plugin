@@ -150,7 +150,7 @@ export function createKitHttpHandler({ documents, admit, allowedOrigin, staticRo
         const change = JSON.parse((await readBody(req, MAX_CHANGE)).toString('utf8'));
         return json(res, 200, await documents.change(viewId, peer, { seq: change?.seq, format: change?.format, body: change?.body, inert: change?.inert === true })), true;
       }
-      if (route === 'abandon' && method === 'POST') return json(res, 200, documents.abandon(viewId, peer)), true;
+      if (route === 'abandon' && method === 'POST') return json(res, 200, await documents.abandon(viewId, peer)), true;
       // GET only: a HEAD must not spend the one-time token.
       if (route === 'download' && method === 'GET') {
         const download = documents.takeDownload(viewId, peer, parts[3]);

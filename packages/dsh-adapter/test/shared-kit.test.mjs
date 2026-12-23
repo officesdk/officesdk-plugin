@@ -77,3 +77,21 @@ test('Shimo Office uses the editor packages in the supplied root, independent of
   assert.deepEqual(hostEditorVersions(root), { writer: '0.1.3-rc.24', presentation: '0.1.1-rc.17' });
   assert.deepEqual(hostEditorVersions(root, '0.3.0-rc.33'), { version: '0.3.0-rc.33' });
 });
+
+test('a shared channel without a host-side verifier checks saved files before releasing, only on the opted-in channel',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'shared-kit-save-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'sample.docx');
+  await writeFile(file,'incomplete');
+  const channel=capabilities=>({ready:async()=>({ready:true,protocolVersion:'5',kitVersion:'1.2.4',capabilities})});
+  const host={client:channel(['documentClose']),ready:async()=>host.client};
+  const kit=new SharedKit(host,{manifest:{officeKit:{version:'1.2.3',protocol:'5'}},platform:'test'});
+  await kit.ready();
+  await assert.rejects(kit.verifySaved(file,'document'),/Cannot confirm/);
+  host.client=channel(undefined);
+  await kit.ready();
+  assert.equal(kit.verifySaved,undefined);
+  host.verifySaved=async()=>true;
+  assert.equal(await kit.verifySaved(file,'document'),true);
+  kit.stop();
+});

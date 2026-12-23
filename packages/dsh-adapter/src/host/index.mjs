@@ -310,8 +310,9 @@ export default class ShimoPreview extends TypertRemoteService {
       if (!this.kitDocs && KIT_FORMATS.test(path ?? '')) throw unsupportedError(this.kitUnsupported ?? { platform: 'unknown', reason: 'missing', file: 'offline-kit-runtime' });
       if (selected === 'preview') return this.suite.open(workspaceFileScope, path, revision, signal, peer, { mode: 'view' });
       if (this.kitDocs && KIT_FORMATS.test(path ?? '')) {
+        let view;
         try {
-          const view = await this.kitDocs.open(workspaceFileScope, path, peer, { mode: selected, signal });
+          view = await this.kitDocs.open(workspaceFileScope, path, peer, { mode: selected, signal });
           const handle = this.kitHandle(view, revision, await this.kitAccess(view));
           const generation=await this.generationOf(workspaceFileScope.sessionId,workspaceFileScope,path);
           if(generation && !generation.layoutFinished && !generation.stopped)handle.creating=true;
@@ -328,7 +329,14 @@ export default class ShimoPreview extends TypertRemoteService {
           }
           return handle;
         }
-        catch (error) { throw fromKit(error); }
+        catch (error) {
+          // A lease that never reached the tab cannot be released by its controller.
+          if (view) await this.kitDocs.close(view.id, peer, { autosave: false });
+          if (!view && this.kit instanceof SharedKit && error.details?.kitCode === 'target-in-use') {
+            throw new SuiteError('target-busy', '这份文件已在石墨 Office 中打开。请先关闭对应标签页，再重试。');
+          }
+          throw fromKit(error);
+        }
       }
       // Core edits presentations only (§11); its DOCX/XLSX stay the read-only preview they were.
       return this.suite.open(workspaceFileScope, path, revision, signal, peer, { mode: /\.pptx$/i.test(path ?? '') ? selected : 'view' });
@@ -351,7 +359,16 @@ export default class ShimoPreview extends TypertRemoteService {
   isKit(id) { return Boolean(this.kitDocs?.views.has(id)); }
   /** `autosave: false` when the tab falls back to a preview (spec §13.4): the Kit view closes without saving. */
   async release(workspaceFileScope, id, autosave, signal) {
-    return this.remote(peer => this.isKit(id) ? this.kitDocs.close(id, peer, { autosave: autosave !== false }) : this.suite.release(workspaceFileScope, id, signal, peer), signal);
+    return this.remote(peer => {
+      if(!this.isKit(id))return this.suite.release(workspaceFileScope,id,signal,peer);
+      // A successful import invalidates the editor. Its owner still needs to
+      // retire the obsolete lease, without renewing it or reviving a dead Kit.
+      const view = this.kitDocs.views.get(id);
+      if (view.peerId !== peer.id || view.principal !== peer.principal || view.scope.sessionId !== workspaceFileScope.sessionId) {
+        throw new SuiteError('lease-unavailable', 'The document view belongs to another tab.');
+      }
+      return this.kitDocs.close(id,peer,{autosave:autosave!==false});
+    },signal);
   }
   async renew(workspaceFileScope, id, signal) {
     return this.remote(peer => {

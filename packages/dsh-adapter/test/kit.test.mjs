@@ -242,3 +242,40 @@ test('local file menu checks the open document and recovers a checkpoint without
   assert.deepEqual(await readFile(path),first);
   assert.deepEqual(await readFile(join(ws,'a.docx')),first);
 });
+
+test('only its own tab and Session can release an obsolete Kit view after importing from disk', async t => {
+  const {service,scope} = await load(t);
+  const view = await service.open(scope,'deck.pptx',1,'edit',signal());
+  await service.resolveDiskChange(scope,view.id,true,signal());
+  assert(service.kitDocs.views.get(view.id).stale);
+  await assert.rejects(service.release({...scope,sessionId:'s2'},view.id,false,signal()),remoteCode('officesdk/lease-unavailable'));
+  const original = service.remotePeer;
+  for(const change of [{id:'another'},{principal:'guest'}]){
+    service.remotePeer=()=>({...original(),...change});
+    await assert.rejects(service.release(scope,view.id,false,signal()),remoteCode('officesdk/lease-unavailable'));
+  }
+  service.remotePeer=original;
+  assert.deepEqual(await service.release(scope,view.id,false,signal()),{closed:true,saved:false});
+  assert(!service.kitDocs.views.has(view.id));
+});
+
+test('Kit cleans up a registered view if the host cannot deliver a handle', async t => {
+  const {service,scope}=await load(t);
+  service.generationOf=async()=>{throw Error('generation unavailable');};
+  await assert.rejects(service.open(scope,'a.docx',1,'edit',signal()));
+  assert.equal(service.kitDocs.views.size,0);
+});
+
+test('only target-in-use on a shared Kit open asks the user to close the desktop tab', async t => {
+  const {service,scope}=await load(t);
+  const {SharedKit}=await import('../src/host/shared-kit.mjs');
+  service.kitDocs.open=async()=>{ throw Object.assign(Error('busy'),{name:'KitError',code:'exists',details:{kitCode:'target-in-use'}}); };
+  await assert.rejects(service.open(scope,'a.docx',1,'edit',signal()),remoteCode('officesdk/exists'));
+  service.kit=Object.create(SharedKit.prototype);
+  await assert.rejects(service.open(scope,'a.docx',1,'edit',signal()),error=>{
+    assert.equal(error.code,'officesdk/target-busy');
+    assert.match(error.message,/石墨 Office.*关闭对应标签页/);
+    assert(!error.details?.overwrite);
+    return true;
+  });
+});

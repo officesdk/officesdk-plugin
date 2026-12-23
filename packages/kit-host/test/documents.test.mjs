@@ -245,7 +245,7 @@ test('abandon: a view whose editor could not mount closes without saving or disc
   const view = await docs.open(scope, 'deck.pptx', owner());
   await docs.change(view.id, owner(), { seq: 0, format: 'mop-v1', body: 'edit' });
   assert.throws(() => docs.abandon(view.id, owner('tab-2')), code('lease-unavailable'));
-  assert.deepEqual(docs.abandon(view.id, owner()), { closed: true, unsaved: true });
+  assert.deepEqual(await docs.abandon(view.id, owner()), { closed: true, unsaved: true });
   assert.equal(docs.views.has(view.id), false);
   assert.deepEqual(commands().filter(command => ['save', 'discard'].includes(command.op)), []);
   const again = await docs.open(scope, 'deck.pptx', owner());

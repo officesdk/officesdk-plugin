@@ -58,11 +58,12 @@ export class DocumentController {
   subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
   get origin() { return this.lease ? new URL(hostUrl(this.lease.entry, this.base)).origin : undefined; }
 
-  /** A fresh open for this revision; any previous session is released first. */
+  /** Keep a Kit lease alive across a same-file handoff until its successor is registered. */
   async open(revision, { mode = this.state.mode, loaded, failed, retainPreview = false } = {}) {
     const reconnecting = retainPreview && this.state.ready && !this.state.dirty && this.state.mode === mode && this.state.authorized;
     const previousUrl = reconnecting ? this.state.url : undefined;
-    this.closeSession();
+    const replacing = this.lease?.backend === 'kit' && !this.abandoning && (mode === 'edit' || mode === 'view');
+    const retire = this.closeSession(replacing);
     this.revision = revision;
     this.request = { loaded, failed };
     this.controller = new AbortController();
@@ -162,6 +163,8 @@ export class DocumentController {
       // A host without write access still previews: the editor is only needed for AI edits.
       if (mode === 'edit' && ['officesdk/unsupported-operation', 'officesdk/read-only', 'officesdk/sandbox-denied'].includes(error?.code)) return this.open(revision, { mode: 'view', loaded, failed });
       this.fail(error);
+    } finally {
+      if (replacing) void retire();
     }
   }
 
@@ -369,12 +372,14 @@ export class DocumentController {
         if (this.state.dirty && writable) await this.save({ approved: this.autosaveApproved === true });
         if (this.state.dirty || this.state.unstaged) { this.set({ modeBlocked: true }); return false; }
       }
-      // Kit closes the old view before it opens the file again: an open racing that close is aborted. The old
-      // frame goes first, so nothing is typed into a view that is closing.
+      // Hide the old frame first. Kit hands off its lease inside open(), so
+      // switching modes never unlocks the file between the two renderers.
       this.set({ loading: true, url: undefined });
-      let timer;
-      await Promise.race([this.closeSession(), new Promise(resolve => { timer = this.scheduler.setTimeout(resolve, RELEASE_WAIT_MS); })]);
-      this.scheduler.clearTimeout(timer);
+      if (this.lease?.backend !== 'kit') {
+        let timer;
+        await Promise.race([this.closeSession(), new Promise(resolve => { timer = this.scheduler.setTimeout(resolve, RELEASE_WAIT_MS); })]);
+        this.scheduler.clearTimeout(timer);
+      }
       // The tab closed while Kit released the view: nothing is left to open it for.
       if (this.stopped) return false;
       await this.open(this.revision, { mode, ...this.request });
@@ -772,7 +777,7 @@ export class DocumentController {
     this.closeSession();
   }
 
-  closeSession() {
+  closeSession(deferRelease = false) {
     this.scheduler.clearTimeout(this.readingRetry);
     this.pendingAdoption = undefined;
     // Agent requests belong to one frame; a replaced or released session cannot answer them.
@@ -788,7 +793,9 @@ export class DocumentController {
       const { id } = this.lease;
       this.lease = undefined;
       // Releasing the Host view must outlive the editor requests cancelled above.
-      released = this.call('release', { id, autosave: !this.abandoning }, NEVER).catch(() => {});
+      const autosave = !this.abandoning;
+      const release = () => this.call('release', { id, autosave }, NEVER).catch(() => {});
+      released = deferRelease ? release : release();
     }
     this.abandoning = false;
     return released;

@@ -1619,3 +1619,19 @@ test('a transient loss renews the existing dirty editor without replaying edits 
   assert.equal(h.calls.some(([m])=>m==='save'),false);
   h.controller.stop();
 });
+
+test('Kit replacement hands off before release and also retires the old lease on failure',async()=>{
+  for(const success of [true,false]){
+    const gate=Promise.withResolvers();
+    const lease=(revision)=>({status:'success',value:{id:'kit'+revision,backend:'kit',format:'docx',revision,mode:'edit',entry:'/shimo/kit/static/page/index.html?view=kit'+revision,expiresInMs:900000,capabilities:{edit:true}}});
+    const h=harness({host:{open:({revision})=>revision===1?lease(1):gate.promise}});
+    await h.controller.open(1,{mode:'edit'});
+    const handoff=h.controller.open(2,{mode:'view'});
+    await tick();
+    assert.deepEqual(h.names().filter(name=>['open','release'].includes(name)),['open','open']);
+    gate.resolve(success?lease(2):failure('target-busy'));
+    await handoff;
+    assert.deepEqual(h.calls.filter(([name])=>name==='release').map(([,args])=>args.id),['kit1']);
+    h.tab.abort();
+  }
+});

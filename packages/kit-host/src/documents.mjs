@@ -54,18 +54,89 @@ export const slashed = (relative, sep = nodePath.sep) => (sep === '/' ? relative
 export class KitDocuments {
   views = new Map();
   downloads = new Map();
-  /**
-   * Documents whose Kit record differs from the file only by the editor's own load-time changes (`inert`): Kit
-   * calls them unsaved, but nothing was edited, so they are neither marked unsaved nor written back. In memory only;
-   * closing the last view puts the disk copy back into Kit (`import`), so a later open or Kit restart starts clean.
-   */
-  #inert = new Set();
+  // One file can be opening before its documentId is known. Keep the last-view
+  // decision and the close receipt in the same critical section as open.
+  #files = new Map();
+  #records = new Map();
+  #clock = 0;
+  #disposing;
+
+  #inFile(realPath, work) {
+    const key = this.platform === 'win32' ? realPath.toLowerCase() : realPath;
+    const run = (this.#files.get(key) ?? Promise.resolve()).then(work);
+    const tail = run.catch(() => {});
+    this.#files.set(key, tail);
+    void tail.then(() => { if (this.#files.get(key) === tail) this.#files.delete(key); });
+    return run;
+  }
+
+  #live({ client, generation }) {
+    return !client.broken && this.kit.generation === generation &&
+      (this.kit.client === undefined || this.kit.client === client);
+  }
+
+  // Never start a new Kit to service an old view, even after an async authorization.
+  #connection(view) {
+    if (view.stale || !this.#live(view.record)) fail('edit-conflict', 'The document service restarted; reopen the document.', { rebuild: true });
+    return view.record.client;
+  }
+
+  #record(client, generation, documentId, realPath) {
+    const known = this.#records.get(documentId);
+    if (known && known.client === client && known.generation === generation) return known;
+    const record = { client, generation, documentId, realPath, dirty: false, unknown: false, inert: false, revision: 0, ai: 0 };
+    this.#records.set(documentId, record);
+    return record;
+  }
+
+  // An old content/open response must not erase a later change or a failed
+  // save verification. Unknown writes require a new confirmed save or import.
+  #observe(record, reported, since) {
+    if (record.revision > since || record.failedSave) return;
+    record.revision = ++this.#clock;
+    if (typeof reported !== 'boolean') record.unknown = true;
+    if (reported === true && !record.inert) record.dirty = true;
+    if (reported === false) record.inert = false;
+  }
+
+  #uncertain(view) {
+    view.unknown = view.record.unknown = true;
+    view.record.revision = ++this.#clock;
+  }
+
+  async #request(view, op, fields, options) {
+    const client = this.#connection(view);
+    try {
+      const reply = await client.request(op, fields, options);
+      if (reply.unknown) this.#uncertain(view);
+      return reply;
+    } catch (error) {
+      // A broken transport may throw instead of returning an unknown frame.
+      this.#uncertain(view);
+      throw error;
+    }
+  }
+
+  // Track the whole operation, including the time before view.writing exists.
+  async #track(viewId, peer, work) {
+    const view = this.view(viewId, peer);
+    const pending = work(view);
+    view.pending.add(pending);
+    try { return await pending; } finally { view.pending.delete(pending); }
+  }
+
+  async #drain(view) {
+    await Promise.allSettled([view.queue, view.writing, ...view.pending]);
+  }
 
   constructor({ kit, authorize, stat, writeAccess, exportRoot, now = () => Date.now(), viewTtlMs = 15 * 60_000, warn, platform = process.platform, rename: renameFile = rename }) {
     Object.assign(this, { kit, stat, writeAccess, exportRoot, now, viewTtlMs, warn, platform, renameFile });
     this.authorize = (peer, scope, signal, request) => authorize(peer, scope, signal ?? peer?.signal ?? new AbortController().signal, request);
     // A lost channel makes every view of that Kit stale: the page reopens and rebuilds its editor.
-    kit.on?.('down', ({ generation }) => { for (const view of this.views.values()) if (view.generation <= generation) view.stale = true; });
+    kit.on?.('down', ({ generation }) => {
+      for (const view of this.views.values()) if (view.generation <= generation) view.stale = true;
+      for (const [id, record] of this.#records) if (record.generation <= generation) this.#records.delete(id);
+    });
   }
 
   async #client() {
@@ -80,15 +151,15 @@ export class KitDocuments {
   /** Every command to Kit for a document goes through its view; a stale view never reaches Kit. */
   view(viewId, peer) {
     const view = this.views.get(viewId);
-    if (!view || view.closed) fail('lease-unavailable', 'The document view is no longer open.');
+    if (!view || view.closed || view.closing || view.replacing) fail('lease-unavailable', 'The document view is no longer open.');
     if (peer && view.peerId !== peer.id) fail('lease-unavailable', 'The document view belongs to another tab.');
     if (view.stale) fail('edit-conflict', 'The document service restarted; reopen the document.', { rebuild: true });
     view.expires = this.now() + this.viewTtlMs;
     return view;
   }
 
-  #writerOf(documentId) {
-    for (const view of this.views.values()) if (!view.closed && view.documentId === documentId && view.writer && !view.stale) return view;
+  #writerOf(record) {
+    for (const view of this.views.values()) if (!view.closed && view.record === record && view.writer && !view.stale) return view;
     return undefined;
   }
 
@@ -105,32 +176,71 @@ export class KitDocuments {
       ? { absolutePath: bundledPreview, version: 'bundled-blank-presentation' }
       : await this.stat(scope, filePath, signal);
     const real = await realpath(absolutePath);
-    const client = await this.#client();
-    const generation = this.kit.generation;
-    const opened = await client.request('open', { path: real }, { signal });
+    if (this.#disposing) fail('unavailable', 'The document service is stopping.');
+    return this.#inFile(real, async () => {
+      const client = await this.#client();
+      const generation = this.kit.generation;
+      // Seal our previous writer before taking a replacement snapshot. An
+      // edit already handed to Kit must be in the new editor's first frame.
+      const previous = mode === 'edit' && [...this.views.values()].find(v =>
+        v.writer && !v.stale && v.realPath === real && v.record.client === client && v.generation === generation &&
+        v.peerId === peer.id && v.scope.sessionId === scope.sessionId && v.principal === (peer.principal ?? 'owner'));
+      if (previous) previous.replacing = true;
+      try {
+        if (previous) await this.#drain(previous);
+        if (!this.#live({ client, generation })) fail('edit-conflict', 'The document service restarted; reopen the document.', { rebuild: true });
+        return await this.#openView({ real, client, generation, signal, scope, filePath, peer, mode, bundledPreview, version, previous });
+      } finally {
+        if (previous) previous.replacing = false;
+      }
+    });
+  }
+
+  async #openView({ real, client, generation, signal, scope, filePath, peer, mode, bundledPreview, version, previous }) {
+    const since = this.#clock;
+    const markUnknown = () => {
+      for (const record of this.#records.values()) if (record.realPath === real && record.client === client) record.unknown = true;
+    };
+    let opened;
+    try { opened = await client.request('open', { path: real }, { signal }); }
+    catch (error) { markUnknown(); throw error; }
     if (opened.code === 'unsupported-format') fail('unsupported-format', 'The document service cannot open this file format.', { kitCode: opened.code });
-    if (!opened.ok) throw kitFailure(opened, 'opening the file');
-    for (const key of Object.keys(opened)) if (PRIVATE_KEYS.has(key.toLowerCase())) fail('unavailable', 'The document service returned a private field.');
-    // A record Kit opened as another suite gets no view; it is never discarded (that would drop unsaved edits).
-    const expected = suiteOf(real);
-    if (!expected || opened.suite !== expected) fail('unsupported-format', `This file opened as ${opened.suite}, not as ${expected ?? 'a supported document'}.`);
-    if (typeof opened.content !== 'string' || !opened.content.trim()) fail('invalid-format', 'The document service returned no content.');
-    // The same tab reopening (a reload, a disk change) takes over its own writer view at once instead of waiting
-    // for that view's release: the old view closes without autosaving; its edits stay in Kit's record.
-    const previous = this.#writerOf(opened.documentId);
-    if (mode === 'edit' && previous?.peerId === peer.id && previous.scope.sessionId === scope.sessionId && previous.principal === (peer.principal ?? 'owner')) { previous.closed = true; this.views.delete(previous.id); }
-    const writer = mode === 'edit' && !this.#writerOf(opened.documentId);
-    const view = { id: randomUUID(), peerId: peer.id, principal: peer.principal ?? 'owner', peer, scope, path: filePath, realPath: real,
-      ...(bundledPreview && {preparingPresentation:true}),
-      documentId: opened.documentId, suite: opened.suite, writer, generation, nextSeq: 0, accepted: 0, queue: Promise.resolve(),
-      // Kit restarted between the request and now: the document id may belong to the old process.
-      stale: this.kit.generation !== generation || Boolean(client.broken) || (this.kit.client !== undefined && this.kit.client !== client),
-      fault: null, unknown: false, holds: new Set(), aiActive: 0, diskChanged: opened.diskChanged === true, unsaved: this.#unsaved(opened.documentId, opened.unsaved),
-      // The Session's version of the file as opened (and after each save): the tab tells its own writes from others'.
-      version, expires: this.now() + this.viewTtlMs, initial: { content: opened.content, nextChangeSetRevision: opened.nextChangeSetRevision } };
-    this.views.set(view.id, view);
-    return { id: view.id, suite: view.suite, mode: writer ? 'edit' : 'view', version, content: opened.content,
-      nextChangeSetRevision: opened.nextChangeSetRevision, unsaved: view.unsaved, diskChanged: view.diskChanged };
+    if (!opened.ok) {
+      if (opened.unknown) markUnknown();
+      throw kitFailure(opened, 'opening the file');
+    }
+    if (typeof opened.documentId !== 'string' || !opened.documentId.trim()) fail('invalid-format', 'The document service returned no document id.');
+    if (!this.#live({ client, generation })) fail('edit-conflict', 'The document service restarted; reopen the document.', { rebuild: true });
+    const record = this.#record(client, generation, opened.documentId, real);
+    this.#observe(record, opened.unsaved, since);
+    try {
+      for (const key of Object.keys(opened)) if (PRIVATE_KEYS.has(key.toLowerCase())) fail('unavailable', 'The document service returned a private field.');
+      // A record Kit opened as another suite gets no view; it is never discarded (that would drop unsaved edits).
+      const expected = suiteOf(real);
+      if (!expected || opened.suite !== expected) fail('unsupported-format', `This file opened as ${opened.suite}, not as ${expected ?? 'a supported document'}.`);
+      if (typeof opened.content !== 'string' || !opened.content.trim()) fail('invalid-format', 'The document service returned no content.');
+      // The same tab reopening (a reload, a disk change) takes over its own writer view at once instead of waiting
+      // for that view's release: the old view closes without autosaving; its edits stay in Kit's record.
+      if (previous && previous.record === record) {
+        previous.closed = true;
+        this.views.delete(previous.id);
+      }
+      const writer = mode === 'edit' && !this.#writerOf(record);
+      const view = { id: randomUUID(), peerId: peer.id, principal: peer.principal ?? 'owner', peer, scope, path: filePath, realPath: real,
+        ...(bundledPreview && {preparingPresentation:true}),
+        documentId: opened.documentId, record, pending: new Set(), suite: opened.suite, writer, generation, nextSeq: 0, accepted: 0, queue: Promise.resolve(),
+        // Kit restarted between the request and now: the document id may belong to the old process.
+        stale: this.kit.generation !== generation || Boolean(client.broken) || (this.kit.client !== undefined && this.kit.client !== client),
+        fault: null, unknown: false, holds: new Set(), aiActive: 0, diskChanged: opened.diskChanged === true, unsaved: record.dirty || record.unknown,
+        // The Session's version of the file as opened (and after each save): the tab tells its own writes from others'.
+        version, expires: this.now() + this.viewTtlMs, initial: { content: opened.content, nextChangeSetRevision: opened.nextChangeSetRevision } };
+      this.views.set(view.id, view);
+      return { id: view.id, suite: view.suite, mode: writer ? 'edit' : 'view', version, content: opened.content,
+        nextChangeSetRevision: opened.nextChangeSetRevision, unsaved: view.unsaved, diskChanged: view.diskChanged };
+    } catch (error) {
+      await this.#release(record);
+      throw error;
+    }
   }
 
   /**
@@ -138,17 +248,21 @@ export class KitDocuments {
    * queued changes finish, Kit's composed content comes back with its next revision, and the change
    * sequence restarts at 0 for the new editor.
    */
-  async content(viewId, peer) {
-    const view = this.view(viewId, peer);
+  content(viewId, peer) {
+    return this.#track(viewId, peer, view => this.#content(view));
+  }
+
+  async #content(view) {
     if (view.initial) { const first = view.initial; view.initial = undefined; return first; }
     await this.whenIdle(view.id);
     if (view.unknown) fail('edit-conflict', 'The document service restarted; reopen the document.', { rebuild: true });
-    const client = await this.#client();
-    const read = await client.request('content', { documentId: view.documentId });
+    const since = this.#clock;
+    const read = await this.#request(view, 'content', { documentId: view.documentId });
     if (!read.ok) throw kitFailure(read, 'reading the document');
     view.nextSeq = 0;
     view.fault = null;
-    view.unsaved = this.#unsaved(view.documentId, read.unsaved);
+    this.#observe(view.record, read.unsaved, since);
+    view.unsaved = view.record.dirty || view.record.unknown;
     return { content: read.content, nextChangeSetRevision: read.nextChangeSetRevision };
   }
 
@@ -156,15 +270,6 @@ export class KitDocuments {
   change(viewId, peer, change) {
     try { return this.#enqueue(viewId, peer, change); } catch (error) { return Promise.reject(error); }
   }
-
-  /** The last open view of a document whose Kit record holds nothing but the editor's housekeeping. */
-  #onlyInert(view) {
-    return !view.unsaved && this.#inert.has(view.documentId) && !view.stale && !view.fault && !view.unknown
-      && ![...this.views.values()].some(other => other !== view && !other.closed && other.documentId === view.documentId);
-  }
-
-  /** Kit's own unsaved flag, unless all Kit holds beyond the file is the editor's load-time housekeeping. */
-  #unsaved(documentId, reported) { return reported === true && !this.#inert.has(documentId); }
 
   #enqueue(viewId, peer, { seq, format, body, inert = false }) {
     const view = this.view(viewId, peer);
@@ -180,12 +285,13 @@ export class KitDocuments {
     view.nextSeq++;
     const run = view.queue.then(async () => {
       if (view.fault) throw view.fault;
-      const client = await this.#client();
-      const result = await client.request('change', { documentId: view.documentId, body });
-      if (!result.ok) { view.unknown ||= Boolean(result.unknown); view.fault = kitFailure(result, 'recording the change'); view.fault.details.rebuild = true; throw view.fault; }
+      const result = await this.#request(view, 'change', { documentId: view.documentId, body });
+      if (!result.ok) { view.fault = kitFailure(result, 'recording the change'); view.fault.details.rebuild = true; throw view.fault; }
       // The editor's own change (no one has acted on the document yet) keeps Kit in step but edits nothing.
-      if (inert) { if (!view.unsaved) this.#inert.add(view.documentId); }
-      else { view.unsaved = true; view.accepted++; this.#inert.delete(view.documentId); }
+      const record = view.record;
+      record.revision = ++this.#clock;
+      if (inert) { if (!record.dirty && !record.unknown) record.inert = true; }
+      else { view.unsaved = record.dirty = true; view.accepted++; record.inert = false; }
       // An inserted picture is safe to save once a change that references it is in Kit.
       for (const reference of view.holds) if (body.includes(reference)) view.holds.delete(reference);
       return { accepted: seq };
@@ -198,8 +304,8 @@ export class KitDocuments {
   whenIdle(viewId) { return this.views.get(viewId)?.queue ?? Promise.resolve(); }
 
   /** Any view of the document still waiting for an inserted picture to reach Kit through a change. */
-  #held(documentId) {
-    for (const other of this.views.values()) if (!other.closed && other.documentId === documentId && other.holds.size) return true;
+  #held(record) {
+    for (const other of this.views.values()) if (!other.closed && other.record === record && other.holds.size) return true;
     return false;
   }
 
@@ -207,8 +313,8 @@ export class KitDocuments {
   #ready(view, what) {
     if (view.fault) fail('edit-conflict', 'The editor must reload from the document service.', { rebuild: true });
     if (view.unknown) fail('unavailable', 'The document service result is unknown; reopen the document.', { rebuild: true });
-    if (view.aiActive) fail('busy', `An AI edit is running; ${what} after it finishes.`);
-    if (this.#held(view.documentId)) fail('busy', `An inserted picture is not in the document yet; ${what} in a moment.`);
+    if (view.record.ai) fail('busy', `An AI edit is running; ${what} after it finishes.`);
+    if (this.#held(view.record)) fail('busy', `An inserted picture is not in the document yet; ${what} in a moment.`);
   }
 
   /**
@@ -216,39 +322,61 @@ export class KitDocuments {
    * rebinding by another opener can never redirect the write; Kit still refuses a changed file without
    * `overwrite`.
    */
-  async save(viewId, peer, { approved = false, overwrite = false, signal } = {}) {
-    const view = this.view(viewId, peer);
+  save(viewId, peer, options) {
+    return this.#track(viewId, peer, async view => {
+      try {
+        const result = await this.#save(view, peer, options);
+        view.saveFailed = false;
+        return result;
+      } catch (error) {
+        // An explicit save that was already in flight must not turn into a
+        // second, unprompted write on close after a conflict or refusal.
+        if (error.code !== 'busy') view.saveFailed = true;
+        throw error;
+      }
+    });
+  }
+
+  async #save(view, peer, { approved = false, overwrite = false, signal } = {}) {
     if (!view.writer) fail('read-only', 'Only the editing tab can save this document.');
     this.#ready(view, 'save');
     await this.authorize(peer, view.scope, signal, { action: 'save', path: view.path });
     await this.#mayWrite(view, view.realPath, approved && view.principal === 'owner');
     await this.whenIdle(view.id);
     this.#ready(view, 'save');
-    const client = await this.#client();
     if (view.writing) fail('busy','A save is in progress. Wait for the previous save receipt.');
     // A change Kit takes after this save frame (the page is not frozen) keeps the document unsaved.
     const accepted = view.accepted;
     // From the write until the new version is known, a disk check waits: the change it sees is this save.
     const writing = (async () => {
-      const saved = await client.request('save', { documentId: view.documentId, target: view.realPath, ...(overwrite && { overwrite: true }) }, { signal });
-      if (!saved.ok) { if (saved.unknown) view.unknown = true; throw kitFailure(saved, 'saving'); }
+      const saved = await this.#request(view, 'save', { documentId: view.documentId, target: view.realPath, ...(overwrite && { overwrite: true }) }, { signal });
+      if (!saved.ok) {
+        view.record.dirty = view.record.failedSave = true;
+        view.record.revision = ++this.#clock;
+        throw kitFailure(saved, 'saving');
+      }
       try {
         const after = await this.stat(view.scope, view.path, signal);
-        if (this.kit.verifySaved) {
+        const verify = this.kit.verifySaved;
+        if (verify) {
           if (!after?.version || await realpath(after.absolutePath)!==view.realPath) throw Error('path changed');
-          await this.kit.verifySaved(view.realPath,view.suite);
+          await verify.call(this.kit,view.realPath,view.suite);
           const confirmed=await this.stat(view.scope,view.path,signal);
           if (confirmed.version!==after.version) throw Error('version changed');
         }
         view.version=after?.version;
       } catch (error) {
         view.unsaved=true;
-        view.unknown=true;
+        this.#uncertain(view);
         this.warn?.('Save confirmation failed: '+error.message);
         fail('unavailable','Could not verify the saved file. Reopen the original and check it before retrying.',{rebuild:true});
       }
-      if (view.accepted === accepted) view.unsaved = false;
-      this.#inert.delete(view.documentId);
+      const record = view.record;
+      if (view.accepted === accepted && !view.unknown && saved.unsaved !== true && saved.rebound !== false) {
+        view.unsaved = record.dirty = record.unknown = record.failedSave = false;
+      } else view.unsaved = record.dirty = true;
+      record.revision = ++this.#clock;
+      record.inert = false;
     })();
     const settled = writing.catch(() => {});
     view.writing = settled;
@@ -317,8 +445,11 @@ export class KitDocuments {
    * when it is this view's own file. `approved`: the owner chose this place in the Save As panel, which allows it
    * outside the workspace; a read-only Session still refuses.
    */
-  async export(viewId, peer, { target, signal } = {}) {
-    const view = this.view(viewId, peer);
+  export(viewId, peer, options) {
+    return this.#track(viewId, peer, view => this.#export(view, peer, options));
+  }
+
+  async #export(view, peer, { target, signal } = {}) {
     this.#ready(view, 'export');
     const { extension } = SUITES[view.suite];
     let file, replaced;
@@ -343,8 +474,7 @@ export class KitDocuments {
     }
     await this.whenIdle(view.id);
     this.#ready(view, 'export');
-    const client = await this.#client();
-    const exported = await client.request('export', { documentId: view.documentId, target: file }, { signal }).catch(error => ({ ok: false, error }));
+    const exported = await this.#request(view, 'export', { documentId: view.documentId, target: file }, { signal }).catch(error => ({ ok: false, error }));
     if (!exported.ok) {
       if (target === 'download' || replaced) rmSync(file, { force: true });
       if (exported.error) throw exported.error;
@@ -385,17 +515,22 @@ export class KitDocuments {
   }
 
   /** The disk copy changed while edits were kept: use the disk (`import`) or keep editing (local only). */
-  async resolveDiskChange(viewId, peer, { useDisk, signal } = {}) {
-    const view = this.view(viewId, peer);
+  resolveDiskChange(viewId, peer, options) {
+    return this.#track(viewId, peer, view => this.#resolveDiskChange(view, peer, options));
+  }
+
+  async #resolveDiskChange(view, peer, { useDisk, signal } = {}) {
     if (!useDisk) { view.diskChanged = false; return { kept: true }; }
     if (!view.writer) fail('read-only', 'Only the editing tab can replace the document with the disk copy.');
     this.#ready(view, 'reload');
     await this.authorize(peer, view.scope, signal, { action: 'edit', path: view.path });
     await this.whenIdle(view.id);
-    const client = await this.#client();
-    const imported = await client.request('import', { documentId: view.documentId }, { signal });
+    const accepted = view.accepted;
+    const imported = await this.#request(view, 'import', { documentId: view.documentId }, { signal });
     if (!imported.ok) throw kitFailure(imported, 'reading the disk copy');
-    this.#inert.delete(view.documentId);
+    view.record.revision = ++this.#clock;
+    view.record.unknown = view.record.inert = view.record.failedSave = false;
+    view.unsaved = view.record.dirty = imported.unsaved !== false || view.accepted !== accepted;
     view.stale = true; // the page reopens with the imported content and a new change sequence
     return { imported: true };
   }
@@ -413,14 +548,39 @@ export class KitDocuments {
     return { version };
   }
 
+  /** The table transaction includes editor IPC before and after the save. */
+  commitTable(viewId, peer, work) {
+    return this.#track(viewId, peer, work);
+  }
+
   /** AI applies are serialized by the page; while one runs the document cannot be saved or exported. */
-  aiBegin(viewId, peer) { const view = this.view(viewId, peer); if (!view.writer) fail('read-only', 'Only the editing tab can be edited by AI.'); view.aiActive++; return () => { view.aiActive = Math.max(0, view.aiActive - 1); }; }
+  aiBegin(viewId, peer) {
+    const view = this.view(viewId, peer);
+    if (!view.writer) fail('read-only', 'Only the editing tab can be edited by AI.');
+    const { record } = view;
+    view.aiActive++;
+    record.ai++;
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      view.aiActive--;
+      record.ai--;
+      if (!record.ai && record.deferred && !this.#disposing) {
+        record.deferred = false;
+        void this.#inFile(record.realPath, () => this.#release(record));
+      }
+    };
+  }
 
   /** Media bytes for the page; the reference stays exactly as the suite wrote it. */
-  async readMedia(viewId, peer, { reference, purpose = 'display', range }) {
-    const view = this.view(viewId, peer);
-    const client = await this.#client();
-    const opened = await client.request('open-media-read', { documentId: view.documentId, reference, purpose, ...(range && { range }) });
+  readMedia(viewId, peer, options) {
+    return this.#track(viewId, peer, view => this.#readMedia(view, options));
+  }
+
+  async #readMedia(view, { reference, purpose = 'display', range }) {
+    const client = this.#connection(view);
+    const opened = await this.#request(view, 'open-media-read', { documentId: view.documentId, reference, purpose, ...(range && { range }) });
     if (opened.code === 'media-range-unsatisfiable') fail('range-unsatisfiable', 'The requested byte range is outside the media.');
     if (!opened.ok) throw kitFailure(opened, 'reading media');
     return { body: client.side.openBody(opened.stream, opened.length), contentType: opened.contentType, length: opened.length,
@@ -428,8 +588,11 @@ export class KitDocuments {
   }
 
   /** Stores inserted bytes in Kit; saving waits until a change that references them has reached Kit. */
-  async writeMedia(viewId, peer, { bytes, extension, kind }) {
-    const view = this.view(viewId, peer);
+  writeMedia(viewId, peer, options) {
+    return this.#track(viewId, peer, view => this.#writeMedia(view, options));
+  }
+
+  async #writeMedia(view, { bytes, extension, kind }) {
     if (!view.writer) fail('read-only', 'Only the editing tab can insert media.');
     if (!/^[a-z0-9]{1,8}$/i.test(extension ?? '')) fail('invalid-body', 'The file extension is not supported.');
     // Each suite names its own media kind (sheet none); the Host refuses rather than guessing for the page.
@@ -439,11 +602,11 @@ export class KitDocuments {
     const pending = `pending:${randomUUID()}`;
     view.holds.add(pending);
     try {
-      const client = await this.#client();
-      const begun = await client.request('begin-media-write', { documentId: view.documentId, extension: extension.toLowerCase(), ...(kind && { kind }) });
+      const client = this.#connection(view);
+      const begun = await this.#request(view, 'begin-media-write', { documentId: view.documentId, extension: extension.toLowerCase(), ...(kind && { kind }) });
       if (!begun.ok) throw kitFailure(begun, 'storing media');
       await client.side.writeBody(begun.stream, bytes);
-      const finished = await client.request('finish-media-write', { documentId: view.documentId, stream: begun.stream });
+      const finished = await this.#request(view, 'finish-media-write', { documentId: view.documentId, stream: begun.stream });
       if (!finished.ok) throw kitFailure(finished, 'storing media');
       view.holds.add(finished.reference);
       return { reference: finished.reference };
@@ -470,42 +633,71 @@ export class KitDocuments {
     return { body: client.side.openBody(font.stream, font.length), contentType: font.contentType, length: font.length };
   }
 
-  /**
-   * The tab is gone. Closing never discards: unsaved edits stay in Kit's work root for the next open.
-   * `autosave` saves first when the owner may write the file without asking.
-   */
+  // Called only while owning the file lane. A borrowed Kit owns its own
+  // lifetime. Releasing a document must never stop it or discard its edits.
+  async #release(record) {
+    const { client, documentId } = record;
+    const unused = () => this.#records.get(documentId) === record && this.#live(record) &&
+      ![...this.views.values()].some(other => !other.closed && other.record === record);
+    if (!unused() || record.dirty || record.unknown) return;
+    if (record.ai) { record.deferred = true; return; }
+    try {
+      if (record.inert) {
+        // Only editor housekeeping remains. Do not write it to the user's file.
+        const restored = await client.request('import', { documentId });
+        if (restored.unknown) record.unknown = true;
+        if (!restored.ok || restored.unsaved !== false || !unused()) return;
+        record.inert = false;
+        record.revision = ++this.#clock;
+      }
+      const ready = await client.ready?.();
+      if (!unused() || record.generation == null || record.dirty || record.unknown || record.inert) return;
+      if (Array.isArray(ready?.capabilities) && ready.capabilities.includes('documentClose')) {
+        const reply = await client.request('close', { documentId });
+        if (!reply.ok && reply.code !== 'document-not-open') {
+          const code = ['op-forbidden','document-unsaved','kit-unavailable','cancelled'].includes(reply.code) ? reply.code : 'unknown';
+          this.warn?.('Document release failed: ' + code);
+        }
+      }
+    } catch {
+      this.warn?.('Document release failed: unavailable');
+    } finally {
+      if (unused() && !record.inert && !record.unknown && !record.dirty) this.#records.delete(documentId);
+    }
+  }
+
   async close(viewId, peer, { autosave = true } = {}) {
     const view = this.views.get(viewId);
     if (!view || view.closed || (peer && view.peerId !== peer.id)) return { closed: true };
-    let saved = false;
-    try {
-      if (autosave && view.writer && !view.stale && view.unsaved && view.principal === 'owner' && !view.fault && !view.unknown && !view.aiActive && !view.holds.size
-        && await this.authorize(view.peer, view.scope, undefined, { action: 'save', path: view.path }).then(() => true, () => false)
-        && await this.writeAccess(view.scope, view.realPath).catch(() => 'denied') === 'allowed') {
-        await view.writing;
-        if (view.unsaved) saved = (await this.save(view.id,view.peer)).saved;
-      } else if (this.#onlyInert(view)) {
-        // Nothing was edited: Kit drops the editor's housekeeping by reading the file again, so its record is clean.
-        // A change still on its way may be a real edit, and another view may open meanwhile: decide again after both.
-        await this.whenIdle(view.id);
-        const client = await this.#client();
-        if (this.#onlyInert(view) && (await client.request('import', { documentId: view.documentId })).ok === true) this.#inert.delete(view.documentId);
+    if (view.closing) return view.closing;
+    // Seal the view synchronously. The queued work can still use its original
+    // connection, but later editor messages cannot race the last save.
+    view.closing = this.#inFile(view.realPath, async () => {
+      if (view.closed) return { closed: true };
+      await this.#drain(view);
+      let saved = false;
+      const record = view.record;
+      if (view.unknown || (view.fault && record.inert)) record.unknown = true;
+      if (autosave && view.writer && !view.stale && view.unsaved && view.principal === 'owner' &&
+          !view.fault && !view.saveFailed && !view.unknown && !record.unknown && !record.ai && !view.holds.size && this.#live(record)) {
+        // #save rechecks the original Session and never grants outside-file approval.
+        try { saved = (await this.#save(view, view.peer)).saved; }
+        catch { /* the edits stay in Kit's record */ }
       }
-    } catch { /* the edits stay in Kit's record */ }
-    view.closed = true;
-    this.views.delete(view.id);
-    return { closed: true, saved };
+      view.closed = true;
+      this.views.delete(view.id);
+      await this.#release(record);
+      return { closed: true, saved };
+    });
+    return view.closing;
   }
 
-  /**
-   * The page could not mount an editor for this view: it closes without autosaving or discarding, so the
-   * tab can fall back to a read-only preview of the disk copy while Kit keeps any earlier unsaved edits.
-   */
+  /** Failure to mount is not consent to save or discard. Preserve the fallback badge. */
   abandon(viewId, peer) {
     const view = this.view(viewId, peer);
-    view.closed = true;
-    this.views.delete(view.id);
-    return { closed: true, unsaved: view.unsaved };
+    return this.close(viewId, peer, { autosave: false }).then(() => ({
+      closed: true, unsaved: view.unsaved || view.record.dirty || view.record.unknown,
+    }));
   }
 
   /** Views whose tab stopped renewing are closed (without discarding). */
@@ -514,10 +706,17 @@ export class KitDocuments {
     for (const [token, download] of this.downloads) if (download.expires <= this.now()) { this.downloads.delete(token); rmSync(download.file, { force: true }); }
   }
 
-  async dispose() {
+  dispose() {
+    return this.#disposing ??= this.#stop();
+  }
+
+  async #stop() {
+    await Promise.all(this.#files.values());
     for (const view of [...this.views.values()]) await this.close(view.id, undefined, { autosave: true });
     for (const download of this.downloads.values()) rmSync(download.file, { force: true });
     this.downloads.clear();
+    await Promise.all(this.#files.values());
+    this.#records.clear();
     await this.kit.stop?.();
   }
 }
