@@ -21,4 +21,4 @@ In Codex, resolve an implicit follow-up such as “插入一张配图” with `o
 
 保存完成后，对本次回复的全部办公原件调用一次 `officesdk_deliver_files`。同一回复中的文件按原顺序交付。Codex 的交付卡直接显示在聊天中，成功交付后避免在回复里重复附加同一文件。
 
-新建或改版演示文稿时，按随包的 [PPT Skill v1.0](../../styles/shimo-pptx/SKILL.md) 选择版式和校验内容。使用本端实际提供的 officesdk_* 工具及原件交付流程。若脚本资源不可用，继续按当前宿主支持的实时编辑能力处理。
+新建或改版演示文稿时，按随包的 [PPT Skill v1.1](../../styles/shimo-pptx/SKILL.md) 选择版式和校验内容。使用本端实际提供的 officesdk_* 工具及原件交付流程。若脚本资源不可用，继续按当前宿主支持的实时编辑能力处理。

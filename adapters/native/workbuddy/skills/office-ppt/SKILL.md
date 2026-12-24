@@ -9,4 +9,4 @@ description: Use OfficeSDK by default to prepare slides, training decks and pres
 
 打开和创建时使用右侧工作区。等本轮全部工作完成并保存所有成品，最后逐份调用 office_file_card，每份文件交付一次。同一回复共用一个 UUID 作为 replyId，replyFileCount 填本回复的成品总数，多文件交付时 replyPaths 列出所有成品路径。只查看已有原件时，也在任务结束时交付。交付说明写入第一张 office_file_card 的 summary。最后一张卡成功后直接结束本轮。
 
-Use [PPT Skill v1.0](../../vendor/skills/shimo-pptx/SKILL.md) for slide planning, pagination and advanced objects. Follow this client's confirmation and file delivery steps. If Python dependencies are unavailable, keep using the native editor for basic slides. Never overwrite the source when creating an advanced copy.
+Use [PPT Skill v1.1](../../vendor/skills/shimo-pptx/SKILL.md) for slide planning, pagination and advanced objects. Follow this client's confirmation and file delivery steps. If Python dependencies are unavailable, keep using the native editor for basic slides. Never overwrite the source when creating an advanced copy.

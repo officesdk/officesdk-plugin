@@ -85,7 +85,7 @@ once. If creation fails, report the tool error and stop. Do not search installat
 Use blank layouts and compose editable content. Only for an explicit request to use
 or compare templates pass designMode=template, styles and the confirmed style. Use the corresponding read tool
 for existing documents and follow revision tokens for edits.
-For slide planning and advanced objects, consult PPT Skill v1.0 in the installed
+For slide planning and advanced objects, consult PPT Skill v1.1 in the installed
 editor at {Path.home() / runtime_path / "editor/skills/shimo-pptx/SKILL.md"}.
 Follow this client's confirmation and delivery steps. Use basic live slides if
 optional Python dependencies are missing. Keep the source when generating a copy.

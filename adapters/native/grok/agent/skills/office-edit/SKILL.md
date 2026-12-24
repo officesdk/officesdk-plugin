@@ -11,4 +11,4 @@ Call office_read to obtain current paragraph numbers and readToken, sheet names,
 
 After all files in this reply are saved, call office_deliver once with their paths. It places the interactive OfficeSDK card in chat.
 
-Use [PPT Skill v1.0](../../../styles/shimo-pptx/SKILL.md) for slide planning, pagination and advanced objects. Follow this client's confirmation and file delivery steps. If Python dependencies are unavailable, keep using the native editor for basic slides. Never overwrite the source when creating an advanced copy.
+Use [PPT Skill v1.1](../../../styles/shimo-pptx/SKILL.md) for slide planning, pagination and advanced objects. Follow this client's confirmation and file delivery steps. If Python dependencies are unavailable, keep using the native editor for basic slides. Never overwrite the source when creating an advanced copy.

@@ -23,6 +23,39 @@ const both = word+'\n\n'+excel;
 const instruction = '新建公文时将完整正文放在 gongwen.markdown，外层 content 传空字符串，传 template="gongwen" 和 gongwen 对象。用 title 和 markdown 给出完整标题和正文。普通版用 format="ordinary"，套打或电子红头用 format="formal"，letterhead 分别用 "preprinted" 或 "digital"。电子红头需要真实 org。收到 initialContentReady 后只读回核验，避免重复写入。';
 const append = async (file, text) => fs.appendFile(file,'\n\n'+text+'\n');
 
+// Use the published deck tools and checks everywhere. Only the extracted
+// staging tree is adapted, leaving the published DSH tarball intact.
+async function adaptSlides(native, skills) {
+  const source = path.join(skills,'shimo-pptx');
+  for (const rel of ['SKILL.md','references/host.md','references/style.md','references/editorial.md','checks/guide.md']) {
+    const file = path.join(source,rel);
+    const text = (await fs.readFile(file,'utf8'))
+      .replaceAll('用 DSH 的 `present`','使用当前客户端的文件交付入口')
+      .replaceAll('DSH 返回 confirmed 后直接调用 `presentation_create`','当前宿主提供 `presentation_create` 且规划返回 confirmed 后才调用该工具')
+      .replaceAll('当前 DSH 会话','当前会话')
+      .replaceAll('DSH','当前宿主');
+    await fs.writeFile(file,text);
+  }
+  const prompt = await fs.readFile(path.join(source,'SKILL.md'),'utf8');
+  const {version} = skillEntry('shimo-pptx',readTree(source));
+  const label = prompt.match(/^  displayVersion: (v[0-9.]+)$/m)?.[1];
+  if (!label || !version || !version.startsWith(label.slice(1)+'.')) throw Error('Invalid presentation skill version');
+  for (const root of ['hermes/skills','grok/styles','zcode/skills']) {
+    const dir = path.join(native,root,'shimo-pptx');
+    const entry = path.join(dir,'SKILL.md');
+    // ZCode plans through its own sidebar and must retain its delivery IDs.
+    const zcode = root==='zcode/skills' ? await fs.readFile(entry,'utf8') : null;
+    await fs.cp(source,dir,{recursive:true});
+    const local = zcode ? zcode.replace(/^  version: .+$/m,'  version: '+version)
+      .replace(/## PPT Skill v[0-9.]+/,'## PPT Skill '+label)
+      + '\n续编和保存后复核请读[副本编辑与核对](checks/guide.md)。保留手改，不对组合父级直接写入文本。\n'
+      : prompt.replace('name: officesdk-pptx','name: shimo-pptx');
+    await fs.writeFile(entry,local);
+    const yaml = path.join(dir,'agents/openai.yaml');
+    await fs.writeFile(yaml,(await fs.readFile(yaml,'utf8')).replace(/PPT Skill v[0-9.]+/,'PPT Skill '+label));
+  }
+}
+
 export async function adaptNativeSkills({repo,layer}) {
   const native = path.join(repo,'adapters/native');
   const skills = path.join(layer,'skills');
@@ -68,6 +101,7 @@ export async function adaptNativeSkills({repo,layer}) {
     // WorkBuddy and Codex install their own registered prompts above.
     await fs.writeFile(path.join(src,'SKILL.md'),header+guidance+'\n');
   }
+  await adaptSlides(native,skills);
   for (const root of [hermes,layer]) {
     const entries = {};
     for (const name of ['shimo-docx','shimo-xlsx','shimo-pptx']) {

@@ -1,5 +1,6 @@
 """Check packaged entry points, including the VSIX and personal renderer shared by several routes."""
 import json
+import re
 import sys
 import tarfile
 import zipfile
@@ -68,6 +69,21 @@ def verify(folder, installer):
             if table["hermes"]["asset"] == asset:
                 create = next(t for t in json.loads(files["runtime/tools.json"]) if t["name"]=="document_create")
                 require("gongwen" in create["parameters"]["properties"], "Missing official Word schema")
+        # Some adapters register a native wrapper and others ship the shared
+        # prompt directly. The underlying PPT skill and assets must match.
+        slides = [k[:-8] for k in files if k.endswith("/shimo-pptx/SKILL.md")]
+        require(len(slides)==1, asset+" expected exactly one presentation skill")
+        slide = slides[0]
+        version = catalog["shimo-pptx"][0]["version"]
+        require(("version: "+version).encode() in files[slide+"SKILL.md"], asset+" outdated PPT skill")
+        if host != "dsh":
+            labels = re.findall(rb"PPT Skill v([0-9]+[.][0-9]+)",text)
+            require(labels and set(labels)=={version.rsplit(".",1)[0].encode()}, asset+" inconsistent PPT skill reference")
+            require(b"`present`" not in files[slide+"references/host.md"], asset+" uses DSH delivery")
+        for name, data in dsh.items():
+            prefix = "skills/shimo-pptx/"
+            if name.startswith(prefix) and not name.endswith(".md"):
+                require(files.get(slide+name[len(prefix):])==data, asset+" inconsistent "+name)
         for fmt in ("docx","xlsx"):
             version = catalog["shimo-"+fmt][0]["version"]
             root = next(name[:-8] for name in files if name.endswith("/shimo-"+fmt+"/SKILL.md"))
@@ -84,7 +100,7 @@ def verify(folder, installer):
     personal = json.loads(native["personal/word-excel.json"])
     for name, label in zip(("word","excel"),SKILLS):
         require(label in personal[name], "Personal imports missing "+name)
-    print("OfficeSDK Word and Excel skills verified. DSH-only features isolated across",len(table),"host routes.")
+    print("OfficeSDK Word, Excel and PPT skills verified. DSH-only features isolated across",len(table),"host routes.")
 
 
 if __name__ == "__main__":

@@ -23,4 +23,4 @@ Use the absolute project file path for officesdk_open when the host supplies it.
 
 保存完成后，对本次回复的全部办公原件调用一次 `officesdk_deliver_files` 交付文件卡。在同一调用中列出全部文件，保持输入顺序。
 
-Use [PPT Skill v1.0](../../styles/shimo-pptx/SKILL.md) for slide planning, pagination and advanced objects. Follow this client's confirmation and file delivery steps. If Python dependencies are unavailable, keep using the native editor for basic slides. Never overwrite the source when creating an advanced copy.
+Use [PPT Skill v1.1](../../styles/shimo-pptx/SKILL.md) for slide planning, pagination and advanced objects. Follow this client's confirmation and file delivery steps. If Python dependencies are unavailable, keep using the native editor for basic slides. Never overwrite the source when creating an advanced copy.
