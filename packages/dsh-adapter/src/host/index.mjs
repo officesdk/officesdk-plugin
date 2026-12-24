@@ -1,9 +1,10 @@
+import { DocumentWindows } from './document-window.mjs';
 import {workbookFontPoints} from '../../../workspace/workbook-font.mjs';
 import { pptTemplate } from './template-match.mjs';
 import { finishProjectTable } from './project-plan-stage.mjs';
 import { blankExistingDeck } from './existing-deck.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat, mkdir, realpath } from 'node:fs/promises';
 import {fileZoomPreference} from '../../../workspace/stored-zoom.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -150,6 +151,17 @@ function editorUser(principal) {
   return { uid: `guest:${createHash('sha256').update(String(principal)).digest('hex').slice(0, 16)}`, name: 'Guest' };
 }
 
+// An avatar belongs to this open view, including its detached window. Keep
+// Writer's protection identity unchanged. Never accept a uid from the client.
+function wordAuthor(principal, input) {
+  const user = editorUser(principal);
+  const name = typeof input.name === 'string' ? input.name.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,'').trim() : '';
+  const avatar = typeof input.avatar==='string' && input.avatar.length<=32768 &&
+    /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(input.avatar) ? input.avatar : undefined;
+  return { uid:user.uid, name:Array.from(name).slice(0,64).join('') || '访客' + Math.floor(1000+Math.random()*9000),
+    color:Number.isInteger(input.color) && input.color>=0 && input.color<6 ? input.color : 0, ...(avatar && {avatar}) };
+}
+
 /**
  * The Kit page's static roots. `resources` (office-kit's SDKs) is read per request: with the universal package it is
  * the downloaded editor resources once the engine is ready, the package's own copy (offline package) before that.
@@ -167,6 +179,7 @@ export default class ShimoPreview extends TypertRemoteService {
   constructor(ctx, config = {}, environment = {}) {
     super(ctx, 'shimoPreview');
     this.nativeWorkspaceFiles = environment.localFileActions === true;
+    this.wordAuthors = new WeakMap();
     for (const initialize of initializers) initialize.call(this);
     // Office documents open through office-kit's Kit only: the package ships no converter of its own, so Core converts
     // nothing (tests may inject one to exercise Core's service).
@@ -205,6 +218,7 @@ export default class ShimoPreview extends TypertRemoteService {
     // The universal package (spec 261110-universal-package) carries kit-manifest.json instead of a Kit: the engine is
     // downloaded into the data directory when first needed (an offline package carries it and uses it in place).
     const shared = isShimoOfficeHost(environment.host?.id);
+    this.pdfPreview = !shared && !this.nativeWorkspaceFiles;
     if (!shared) this.prepareLiveGongwen = prepareLiveGongwen;
     const manifest = !shared && (environment.kitDocuments || environment.kitProcess || environment.kitRoot) ? undefined : environment.kitManifest ?? readManifest(packageRoot);
     // Which sources each download tries (download-sources.json).
@@ -231,6 +245,7 @@ export default class ShimoPreview extends TypertRemoteService {
       // A Kit that started and opened its work directory moves the downgrade record up (§4.3); a failed start never does.
       if (!shared && this.officeKit) this.kit.on?.('ready', () => { void this.officeKit.markStarted(); });
       this.kitDocs = (shared ? undefined : environment.kitDocuments) ?? new KitDocuments({
+        pdfPreview: this.pdfPreview,
         kit: this.kit, exportRoot: join(dataRoot, 'kit-exports'),
         authorize: (peer, scope, signal, { action, path }) => this.suite.authorize(peer, scope, signal, action, path ?? '', 0),
         stat: (scope, path, signal) => source.stat(scope, path, signal),
@@ -242,11 +257,33 @@ export default class ShimoPreview extends TypertRemoteService {
       const staticRoots = hostResources
         ? { ...staticRootsOf(packageRoot), ...environment.kitStaticRoots }
         : environment.kitStaticRoots ?? staticRootsOf(packageRoot, this.officeKit);
-      kitHandler = createKitHttpHandler({ documents: this.kitDocs, admit, allowedOrigin, prefix: '/shimo',
-        zoom:(view,value)=>fileZoomPreference(dataRoot,view.realPath,value),
-        reviews:new ReviewStore(join(dataRoot,'pending-reviews'),environment.atomic ?? {withFileLock,writeFileAtomic}),
+      const rulerFile = join(dataRoot, 'writer-rulers.json');
+      const atomic = environment.atomic ?? {withFileLock, writeFileAtomic};
+      // Earlier Writer opens persisted automatic fit-page percentages as if
+      // the user had chosen them. Keep those files intact for rollback.
+      const menuZoom=view=>!shared && !this.nativeWorkspaceFiles && view.suite==='document';
+      const zoomId=view=>menuZoom(view)&&view.realPath?'writer-menu-v1:'+view.realPath:view.realPath;
+      const pageOptions = { documents: this.kitDocs, admit, allowedOrigin, prefix: '/shimo',
+        writerRulers: {
+          read() {
+            try { return JSON.parse(readFileSync(rulerFile, 'utf8'))?.visible !== false; }
+            catch { return true; }
+          },
+          async write(visible) {
+            await mkdir(dataRoot, {recursive:true, mode:0o700});
+            await atomic.withFileLock(rulerFile, () => atomic.writeFileAtomic(rulerFile, JSON.stringify({visible}), {mode:0o600}));
+          },
+        },
+        zoom:(view,value)=>fileZoomPreference(dataRoot,zoomId(view),value),
+        reviews:new ReviewStore(join(dataRoot,'pending-reviews'),atomic),
         staticRoots,
-        meta: view => ({ v: 1, ...(hostEditor && { hostEditor }), previousZoom:fileZoomPreference(dataRoot,view.realPath), id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), name: basename(view.path), diskChanged: view.diskChanged, user: editorUser(view.principal) }) });
+        meta: view => ({ v: 1, ...(hostEditor && { hostEditor }),
+          ...(!shared && !this.nativeWorkspaceFiles && view.suite === 'document' && { writerOutlineTree: true }),
+          ...(!shared && !this.nativeWorkspaceFiles && ['document','presentation'].includes(view.suite) && { ribbonComments: view.suite === 'document' }),
+          ...(menuZoom(view) && { writerMenuZoom:true }),
+          previousZoom:fileZoomPreference(dataRoot,zoomId(view)), id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), name: basename(view.path), diskChanged: view.diskChanged, user: this.wordAuthors.get(view) ?? editorUser(view.principal) }) };
+      kitHandler=createKitHttpHandler(pageOptions);
+      if (!shared && !environment.localFileActions) this.documentWindows = new DocumentWindows(dataRoot, pageOptions);
       // Start the engine download soon after start-up, and drop other versions not used for 30 days.
       if (!shared) {
         this.officeKit?.prefetch();
@@ -281,7 +318,7 @@ export default class ShimoPreview extends TypertRemoteService {
     this.generations = new Map();
     const unregister = ctx.webServer.register({ kind: 'prefix', path: '/shimo', handler });
     this.skills?.startLease?.();
-    ctx.effect(() => async () => { await this.skills?.dispose?.(); this.officeKit?.dispose(); unregister(); clearInterval(this.kitSweeper); this.agents.dispose(); await this.kitDocs?.dispose(); await this.suite.dispose(); });
+    ctx.effect(() => async () => { await this.skills?.dispose?.(); this.officeKit?.dispose(); unregister(); clearInterval(this.kitSweeper); this.documentWindows?.dispose(); this.agents.dispose(); await this.kitDocs?.dispose(); await this.suite.dispose(); });
   }
 
   /** Core sees a stable principal key for drafts and the original peer for remoteAccess. */
@@ -296,8 +333,14 @@ export default class ShimoPreview extends TypertRemoteService {
   }
 
   /** Parameter names are the installed Typert source-mode lookup contract; keep them unmangled. */
-  async open(workspaceFileScope, path, revision, mode, signal) {
+  async open(workspaceFileScope, path, revision, mode, commentAuthor, signal) {
+    // Typert injects cancellation last. Older direct callers pass just five arguments.
+    if (signal === undefined && commentAuthor instanceof AbortSignal) {
+      signal = commentAuthor;
+      commentAuthor = undefined;
+    }
     return this.remote(async peer => {
+      const pdf = this.pdfPreview && /\.pdf$/i.test(path ?? '');
       const selected = mode ?? 'view';
       if (selected === 'ppt-preparation') {
         if (!this.kitDocs) throw unsupportedError(this.kitUnsupported ?? {platform:this.platform,reason:'missing'});
@@ -307,13 +350,22 @@ export default class ShimoPreview extends TypertRemoteService {
       }
       if (!MODES.has(selected)) throw new SuiteError('unsupported-operation', 'Mode must be view or edit.');
       // No Kit can open it here: say so plainly instead of a generic failure (spec §4.1).
-      if (!this.kitDocs && KIT_FORMATS.test(path ?? '')) throw unsupportedError(this.kitUnsupported ?? { platform: 'unknown', reason: 'missing', file: 'offline-kit-runtime' });
-      if (selected === 'preview') return this.suite.open(workspaceFileScope, path, revision, signal, peer, { mode: 'view' });
-      if (this.kitDocs && KIT_FORMATS.test(path ?? '')) {
+      if (!this.kitDocs && (pdf || KIT_FORMATS.test(path ?? ''))) throw unsupportedError(this.kitUnsupported ?? { platform: 'unknown', reason: 'missing', file: 'offline-kit-runtime' });
+      if (!pdf && selected === 'preview') return this.suite.open(workspaceFileScope, path, revision, signal, peer, { mode: 'view' });
+      if (this.kitDocs && (pdf || KIT_FORMATS.test(path ?? ''))) {
         let view;
         try {
-          view = await this.kitDocs.open(workspaceFileScope, path, peer, { mode: selected, signal });
+          view = await this.kitDocs.open(workspaceFileScope, path, peer, { mode: pdf ? 'view' : selected, signal });
           const handle = this.kitHandle(view, revision, await this.kitAccess(view));
+          if (pdf) return handle;
+          // Only the local DSH owner can choose to save an external original.
+          // Kit still rechecks the principal, write policy and version at save time.
+          if (handle.mode === 'edit' && !this.nativeWorkspaceFiles && peer.principal === 'owner' &&
+              peer.remote?.principal?.kind === 'owner') handle.localOwner = true;
+          if (view.suite === 'document' && handle.localOwner && commentAuthor) {
+            const kept = this.kitDocs.views.get(view.id);
+            if (kept) this.wordAuthors.set(kept, wordAuthor(peer.principal,commentAuthor));
+          }
           const generation=await this.generationOf(workspaceFileScope.sessionId,workspaceFileScope,path);
           if(generation && !generation.layoutFinished && !generation.stopped)handle.creating=true;
           else if(view.suite!=='document'){
@@ -345,8 +397,8 @@ export default class ShimoPreview extends TypertRemoteService {
   /** A Kit view as the Client's lease: same fields, `backend: 'kit'`, and the editor page as entry. */
   kitHandle(view, revision, access) {
     const editing = view.mode === 'edit';
-    return { id: view.id, backend: 'kit', format: { document: 'docx', sheet: 'xlsx', presentation: 'pptx' }[view.suite], mode: view.mode, revision, version: view.version, editRevision: 0, unsaved: view.unsaved, diskChanged: view.diskChanged, access,
-      capabilities: { import: true, preview: true, edit: editing, save: editing, export: true }, expiresInMs: this.kitDocs.viewTtlMs, platform: this.platform,
+    return { id: view.id, backend: 'kit', format: { document: 'docx', sheet: 'xlsx', presentation: 'pptx', pdf: 'pdf' }[view.suite], mode: view.mode, revision, version: view.version, editRevision: 0, unsaved: view.unsaved, diskChanged: view.diskChanged, access,
+      capabilities: { import: true, preview: true, edit: editing, save: editing, export: view.suite !== 'pdf' }, expiresInMs: this.kitDocs.viewTtlMs, platform: this.platform,
       entry: `/shimo/kit/static/page/index.html?view=${encodeURIComponent(view.id)}` };
   }
   /** Whether the Session may write an editing view's file ('allowed' | 'outside' | 'denied'); unknown when it cannot tell. */
@@ -367,6 +419,7 @@ export default class ShimoPreview extends TypertRemoteService {
       if (view.peerId !== peer.id || view.principal !== peer.principal || view.scope.sessionId !== workspaceFileScope.sessionId) {
         throw new SuiteError('lease-unavailable', 'The document view belongs to another tab.');
       }
+      this.documentWindows?.close(id);
       return this.kitDocs.close(id,peer,{autosave:autosave!==false});
     },signal);
   }
@@ -409,6 +462,13 @@ export default class ShimoPreview extends TypertRemoteService {
       if (!this.isKit(id)) throw new SuiteError('unsupported-operation', 'Open a local file to use this action.');
       const view = this.kitDocs.view(id, peer);
       if (view.scope.sessionId !== workspaceFileScope.sessionId) throw new SuiteError('forbidden', 'This file belongs to another session.');
+      if(typeof action?.float==='string'){
+        if(!this.documentWindows)return {unsupported:true};
+        if(workspaceFileScope.workspaceRoot!==view.scope.workspaceRoot || peer.remote?.principal?.kind!=='owner')
+          throw new SuiteError('forbidden','This window belongs to a different workspace.');
+        if(action.float==='open')await this.suite.authorize(peer,workspaceFileScope,signal ?? peer.signal,'open',view.path,0);
+        return this.documentWindows.handle(view,peer,action,signal ?? peer.signal);
+      }
       if(action==='audit'){
         const confirm=async()=>{
           await this.suite.authorize(peer,workspaceFileScope,signal ?? peer.signal,'open',view.path,0);

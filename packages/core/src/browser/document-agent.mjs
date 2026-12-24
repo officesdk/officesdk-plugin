@@ -4,7 +4,7 @@ import { DOCX_ALIGN, DOCX_LIVE_MARK, DOCX_OPS, DOCX_OUTLINE_STYLES, DOCX_STYLES,
 import { createGenerationSurface, creationBands, writerOpening, writerPaper } from './creation-surface.mjs';
 import { DOC_LABELS, createDocOverlay } from './doc-overlay.mjs';
 import { agentLabel, docxStatus } from './agent-status.mjs';
-import { bodyBlock, findParagraphElements, paragraphRange, rememberWriterIndents, tableLocator, unionRects } from './writer-geometry.mjs';
+import { writerContentClip, bodyBlock, findParagraphElements, paragraphRange, rememberWriterIndents, tableLocator, unionRects } from './writer-geometry.mjs';
 export { findParagraphElements, boxOf } from './writer-geometry.mjs';
 import { textChunks } from './selection.mjs';
 import { docSelectionMethods, previousWriterChange, previewWriterPrefixes, startWriterWork } from './selection-edit.mjs';
@@ -493,7 +493,7 @@ export function createKitDocumentAgent({ editor, document, writerImages, animate
         if (area === 'opening') return creationBands(writerOpening(document,page));
         const bounds = page.getBoundingClientRect();
         return creationBands({left:bounds.left,top:bounds.top,width:bounds.width,height:bounds.height,
-          clip:page.closest('.writer-document-preview__scroll')?.getBoundingClientRect()},Math.ceil(bounds.height/27));
+          clip:writerContentClip(page.closest('.writer-document-preview__scroll'))},Math.ceil(bounds.height/27));
       });
     },
     async beginTableStage() {

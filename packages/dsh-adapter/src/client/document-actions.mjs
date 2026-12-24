@@ -17,7 +17,12 @@ function currentPaneRect(anchor) {
   if (!rect) return;
   const { x, y, width, height } = rect;
   if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) {
-    return { x, y, width, height };
+    const win=anchor.ownerDocument?.defaultView;
+    if(!win?.innerWidth || !win.innerHeight)return {x,y,width,height};
+    const w=Math.min(width,Math.max(1,win.innerWidth-32)),h=Math.min(height,Math.max(1,win.innerHeight-68));
+    const dx=Math.min(220,win.innerWidth*.18);
+    const left=x+width/2>=win.innerWidth/2?x-dx:x+dx;
+    return {x:Math.max(16,Math.min(win.innerWidth-w-16,left)),y:Math.max(16,Math.min(win.innerHeight-h-16,y+48)),width:w,height:h};
   }
 }
 

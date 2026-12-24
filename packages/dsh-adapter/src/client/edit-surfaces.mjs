@@ -86,7 +86,7 @@ export function createEditSurfaces(React) {
   const ChangeRail = createChangeRail(React);
   const embeddedSlots={views:()=>null,widthControls:()=>null};
   const DeckCard=createDeckCard(React);
-  function FocusChat({ registry, controller, openDeck, period, frameFullscreen, bottom, en, renderFactorySlot, pendingInteraction, proposal }) {
+  function FocusChat({ registry, controller, openDeck, period, frameFullscreen, playing, bottom, en, renderFactorySlot, pendingInteraction, proposal }) {
     const sessionId=controller.source.sessionId;
     const entry=useSyncExternalStore(fn=>registry.subscribeEntries(id=>{ if (id===sessionId) fn(); }),()=>registry.get(sessionId));
     const [open,setOpen]=useState(false);
@@ -153,7 +153,7 @@ export function createEditSurfaces(React) {
         if(input.current?.value===draft){pendingDraft.current=null;setDraft('');}
       } catch(e){if(controller.pendingChatEdit===intent)controller.pendingChatEdit=undefined;setError(e.message);} finally {submitting.current=false;}
     };
-    return h('section',{ref:panel,popover:frameFullscreen?'manual':undefined,className:'office-focus-chat','data-expanded':expanded,'data-awaiting-answer':needsAnswer,style:{bottom:bottom ?? 46},'aria-label':en?'Conversation':'对话'},
+    return h('section',{ref:panel,popover:frameFullscreen?'manual':undefined,className:'office-focus-chat','data-expanded':expanded,'data-awaiting-answer':needsAnswer,style:{bottom:bottom ?? 46,display:playing?'none':undefined},'aria-label':en?'Conversation':'对话'},
       h('button',{type:'button',className:'office-chat-head','aria-expanded':expanded,onClick:()=>{if(expanded)collapse();else setOpen(true);}},
         h('strong',null,entry?.title || (en?'New chat':'新会话')),
         h('svg',{width:14,height:14,viewBox:'0 0 16 16',fill:'none','aria-hidden':true},

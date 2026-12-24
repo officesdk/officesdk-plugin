@@ -1,3 +1,36 @@
+/** The host sees the same iframe for editor focus and slide playback.
+ * Kit presents the body in edit mode and a dedicated player iframe in read mode.
+ * A nested fullscreen transition may fire only inside the editor document.
+ */
+export function watchEditorFullscreen(frame, presentation, notify) {
+  const host = frame.ownerDocument;
+  let editor;
+  function changed() {
+    if (host.fullscreenElement !== frame) return notify('none');
+    const target = editor?.fullscreenElement;
+    const playing = presentation && target &&
+      (target === editor.body || target.hasAttribute('data-officesdk-playback'));
+    // The native Play button can leave focus in the host after the composer
+    // disappears. Keep slide keys in the player without activating another window.
+    if (playing && host.hasFocus() && !editor.hasFocus()) frame.contentWindow?.focus();
+    notify(playing ? 'playback' : 'editor');
+  }
+  function loaded() {
+    editor?.removeEventListener('fullscreenchange', changed);
+    editor = presentation ? frame.contentDocument : null;
+    editor?.addEventListener('fullscreenchange', changed);
+    changed();
+  }
+  loaded();
+  host.addEventListener('fullscreenchange', changed);
+  frame.addEventListener('load', loaded);
+  return () => {
+    host.removeEventListener('fullscreenchange', changed);
+    frame.removeEventListener('load', loaded);
+    editor?.removeEventListener('fullscreenchange', changed);
+  };
+}
+
 /** Keep an open file's browsing context alive when DSH unmounts its inactive tab body. */
 export function createEditorFrame(container, { printable, title }) {
   const doc = container.ownerDocument;
@@ -60,7 +93,8 @@ export function createEditorFrame(container, { printable, title }) {
       syncAppearance();
     },
     update(view) {
-      frame.inert = view.reconnecting === true;
+      frame.inert = view.reconnecting === true || view.locked===true || view.nativeFloat===true;
+      if(view.nativeFloat){if(frame.hasAttribute('src'))frame.removeAttribute('src');return;}
       const allow = "clipboard-read 'none'; clipboard-write " + (view.mode === 'edit' ? "'self'" : "'none'");
       if (frame.allow !== allow) frame.allow = allow;
       if (view.url && frame.getAttribute('src') !== view.url) frame.src = view.url;

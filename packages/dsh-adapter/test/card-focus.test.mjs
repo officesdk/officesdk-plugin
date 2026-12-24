@@ -198,3 +198,69 @@ test('a pending native card does not forward a stale click after navigation, unm
     dispose();
   }
 });
+
+function windowAnchor(){
+  const rect={left:850,top:20,x:850,y:20,width:450,height:750};
+  const win={innerWidth:1300,innerHeight:800,screenX:30,screenY:100,
+    getComputedStyle:()=>({getPropertyValue:()=>'dark'})};
+  return {ownerDocument:{defaultView:win},closest:()=>({getBoundingClientRect:()=>rect})};
+}
+
+test('native float uses absolute coordinates and the fallback visibly offsets the document',async()=>{
+  const {initialWindow}=await import('../src/client/document-window.mjs');
+  const {placement,moveDocument}=await import('../src/client/document-actions.mjs');
+  const anchor=windowAnchor();
+  assert.deepEqual(initialWindow(anchor),{width:450,height:750,originX:880,originY:120,screenX:1105,screenY:495,dark:true});
+  const {sidebar,layout}=surface(['a.docx']);
+  layout.nodes={p:{kind:'pane',id:'p',host:'dock',tabs:['0']}};
+  let next;
+  sidebar.float=(id,rect)=>{next=rect;};
+  moveDocument(sidebar,'chat','0',placement(sidebar,'chat','0'),anchor);
+  assert.ok(next.x<850 && next.y>20 && next.x+next.width<1300 && next.y+next.height<800);
+});
+
+test('a window cannot open with a pending edit, a failed flush or a stale lease',async()=>{
+  const {floatEditor}=await import('../src/client/document-window.mjs');
+  const anchor=windowAnchor();
+  let calls=0,fallbacks=0;
+  const c={platform:'darwin',lease:{id:'doc'},state:{backend:'kit',ready:true},
+    set(p){Object.assign(this.state,p);},call(){calls++;return {unsupported:true};}};
+  const open=()=>floatEditor(c,anchor,()=>{fallbacks++;});
+  c.flushEditor=async()=>{throw Error('failed flush');};
+  await assert.rejects(open,/failed flush/);
+  assert.ok(!c.state.locked && !c.movingWindow);
+  c.flushEditor=async()=>{c.state.unstaged=true;};
+  await assert.rejects(open,/未同步/);
+  c.state.unstaged=false;
+  c.flushEditor=async()=>{c.lease={id:'other'};};
+  await open();
+  assert.deepEqual([calls,fallbacks],[0,0]);
+  c.flushEditor=async()=>{};
+  await open();
+  assert.deepEqual([calls,fallbacks],[1,1]);
+});
+
+test('a document window requires its own view, peer and open token to dock',async()=>{
+  const {DocumentWindows}=await import('../src/host/document-window.mjs');
+  const native=new DocumentWindows('',{}),view={id:'example'},peer={id:'p'};
+  native.windows.set(view.id,{view,peer:peer.id,key:'current',commands:{close(){}},events:{close(){}}});
+  const dock=(v,p,key)=>native.handle(v,p,{float:'dock',key},new AbortController().signal);
+  await assert.rejects(dock(view,peer,'old'));
+  await assert.rejects(dock({...view},peer,'current'));
+  await assert.rejects(dock(view,{id:'other'},'current'));
+  assert.equal(native.windows.size,1);
+  await dock(view,peer,'current');
+  assert.equal(native.windows.size,0);
+});
+
+test('floating Kit uses the full window, with native save and dock and no duplicate toolbar',async()=>{
+  const {documentWindowPage}=await import('../src/host/document-window.mjs');
+  for(const dark of [false,true])for(const en of [false,true]){
+    const html=documentWindowPage('fixture',8,dark,en);
+    assert.doesNotMatch(html,/<header|<strong|<button|id="(?:save|dock)"/);
+    assert.match(html,/html,body,iframe\{[^}]*height:100%/);
+    assert.match(html,/window\.requestDocumentSave=.*!frame\.inert.*kind:'save'/);
+    assert.match(html,/window\.returnToDesk=.*kind:'dock'/);
+    assert.match(html,/event\.origin!==location\.origin/);
+  }
+});

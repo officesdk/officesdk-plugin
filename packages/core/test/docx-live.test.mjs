@@ -446,6 +446,19 @@ test('the frame finds a paragraph by its drawn lines, nearest block first, clipp
   assert.equal(findParagraphElements(page, '没有', 0), undefined);
 });
 
+test('Word overlay excludes both native tracks after resize without moving the content anchor', () => {
+  const box = rect => ({isConnected:true, getBoundingClientRect:() => rect});
+  const scroller = box({left:19, top:100, right:600, bottom:706});
+  let tracks = {'vertical':box({left:590,width:10,height:598}), 'horizontal':box({top:696,width:573,height:10})};
+  scroller.closest = () => ({querySelector:selector=>tracks[selector.split('--').at(-1)]});
+  const content = () => boxOf({querySelector:()=>scroller}, [box({left:90,top:165,width:760,height:600})]);
+  assert.deepEqual(content(), {left:90,top:165,width:760,height:600,clip:{left:19,top:100,right:590,bottom:696}});
+  tracks = { vertical:box({left:586,width:14,height:594}) };
+  assert.deepEqual(content().clip, {left:19,top:100,right:586,bottom:706});
+  tracks = { vertical:box({left:0,width:0,height:0}) };
+  assert.deepEqual(content().clip, {left:19,top:100,right:600,bottom:706});
+});
+
 test('v1.1: each step selects before writing; new paragraphs grow in parts, up to three of them round-robin', async () => {
   const fake = fakeWord({ paragraphs: ['已有'] });
   const doc = await readOf(fake);

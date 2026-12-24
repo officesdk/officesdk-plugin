@@ -1,5 +1,7 @@
+import {collapseWriterComments} from './writer-start.mjs';
 import {officeIcon,officeWebsite} from './office-brand.mjs';
 import { createWriterSelectionSizer } from './writer-selection-highlight.mjs';
+import { writerCommentCSS, syncWriterAvatar } from './writer-comments.mjs';
 import { createWriterComposition } from './writer-composition.mjs';
 const STATUS = '.editor-statusbar,[data-role="statusbar"],.sm-sheet-footer,.ppt-shell__statusbar';
 const LAYOUT_MENU = '[data-role="toolbar-ribbon-layout-switch-menu"]';
@@ -23,7 +25,7 @@ const CSS = `
 #editor-root[data-office-v31-writer] textarea[data-writer-composition-active=true][style*="--office-ime-height"]{margin-top:var(--office-ime-top);height:var(--office-ime-height);line-height:var(--office-ime-height);font-family:var(--office-ime-font)!important}
 #editor-root[data-office-v31-writer]:has(textarea[data-writer-composition-active=true]) [data-paint-key^="overlay:caret:"]{visibility:hidden}
 
-#editor-root[data-office-v31-writer] :is(.toolbar-ribbon-header__mode-button,.toolbar-ribbon-header__comment-button,.writer-quick-comment-button){display:none!important}
+#editor-root[data-office-v31-writer] :is(.toolbar-ribbon-header__mode-button,.writer-quick-comment-button){display:none!important}
 .office-v31-layout-sync :is([data-role="toolbar-extra-menu-panel"],[data-role="toolbar-ribbon-layout-switch-menu"]){visibility:hidden!important}
 `;
 
@@ -67,14 +69,26 @@ function installWriterScrollBoundary(root, document) {
   };
 }
 
-export function installEditorChrome({ root, window, document, suite, locale, signal, onWebsite, onStatusInset, onGeometry }) {
+export function installEditorChrome({ root, window, document, suite, ribbonComments, commentUser, locale, signal, onWebsite, onStatusInset, onGeometry }) {
   const style = document.createElement('style');
   style.textContent = CSS;
+  // DSH exposes the native Writer comment list from the ribbon header.
+  if (suite === 'document' && ribbonComments === true) {
+    style.textContent += `
+${writerCommentCSS}
+#editor-root[data-office-v31-writer] .toolbar-ribbon-header__comment-button:focus-visible{outline:2px solid var(--office-focus,currentColor);outline-offset:-2px}
+:root[data-office-theme=dark] #editor-root[data-office-v31-writer] :is(.toolbar-ribbon-header__comment-icon,.writer-comment-panel__create) > img{filter:brightness(0) invert(93%)}
+`;
+  } else if (suite === 'document') {
+    style.textContent += '\n#editor-root[data-office-v31-writer] .toolbar-ribbon-header__comment-button{display:none!important}';
+  } else if (suite === 'presentation' && ribbonComments === false) {
+    style.textContent += '\n#editor-root .ppt-ribbon .ppt-tabs > .ppt-tabs__comment{display:none!important}';
+  }
   document.head.append(style);
   if (suite === 'document') root.setAttribute('data-office-v31-writer', '');
 
   const removeScrollBoundary = suite === 'document' ? installWriterScrollBoundary(root, document) : undefined;
-  const sizeSelection = suite === 'document' ? createWriterSelectionSizer(root) : undefined;
+  const sizeSelection = suite === 'document' ? createWriterSelectionSizer(root, ribbonComments === true) : undefined;
   const composition = suite === 'document' ? createWriterComposition(root) : undefined;
   const brand = document.createElement('a');
   brand.className = 'office-website-link';
@@ -210,7 +224,21 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
     }
   }
 
+  // Closing the list normally turns contextual balloons back on. Restore the
+  // previous setting only when this header button opened it from a hidden rail.
+  let restoreHiddenComments = false;
   function onLayoutClick(event) {
+    if (suite === 'document' && ribbonComments === true) {
+      const button = event.target.closest?.('.toolbar-ribbon-header__comment-button');
+      if (button && root.contains(button)) {
+        if (restoreHiddenComments && root.querySelector('.writer-comment-panel')) {
+          window.setTimeout(() => { if (!disposed) void collapseWriterComments(root, signal); }, 0);
+        }
+        restoreHiddenComments = button.getAttribute('aria-pressed') === 'false';
+      } else if (event.target.closest?.('[data-item-id="review.comment.show"],[data-menu-binding-token^="root:review-comment-show"]')) {
+        restoreHiddenComments = false;
+      }
+    }
     const option = event.target.closest?.(LAYOUT_OPTION);
     if (syncing || !option || !['single-line', 'double-line'].includes(option.dataset.layout)) return;
     applied = option.dataset.layout;
@@ -228,6 +256,7 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
   // in the mutation microtask, before that frame paints at the native line height.
   function onGeometryChange() {
     onGeometry?.();
+    if (commentUser) syncWriterAvatar(root, commentUser);
     sizeSelection?.();
     scheduleMount();
   }
@@ -263,7 +292,7 @@ export function installEditorChrome({ root, window, document, suite, locale, sig
     root.addEventListener('compositionupdate', scheduleMount, true);
     root.addEventListener('compositionend', scheduleMount, true);
   }
-  observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['x','y','width','height','transform','viewBox','d','font-size','font-family','font-weight','data-writer-composition-active','data-writer-input-positioned'] });
+  observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['x','y','width','height','fill','data-paint-key','transform','viewBox','d','font-size','font-family','font-weight','data-writer-composition-active','data-writer-input-positioned'] });
   sizeSelection?.();
   const ready = mount();
   return { ready, dispose, focusMode(active) { hostFocus = active; return onFullscreen(); } };

@@ -26,6 +26,10 @@ export function remoteSignatureProblems(source, bundled) {
   for (const method of JSON.parse(methods[1].replaceAll("'", '"'))) {
     const signature = new RegExp(`^\\s*async ${method}\\(([^)]*)\\)`, 'm').exec(source)?.[0].replace(/\s+/g, '');
     if (!signature) { problems.push(`Remote method ${method} is not an \`async ${method}(...)\` in src/host/index.mjs`); continue; }
+    const parameters = signature.slice(signature.indexOf('(') + 1, -1).split(',');
+    if (parameters.includes('signal') && parameters.at(-1) !== 'signal') {
+      problems.push(`Remote method ${method}: Typert requires signal to be the final parameter`);
+    }
     if (service.split(signature).length !== 2) problems.push(`Remote method ${method} lost its parameter names in the bundle; rename the clashing top-level identifier`);
   }
   return problems;
@@ -46,7 +50,7 @@ export function remoteParameterNames(source) {
  * lib/host, lib/tools, lib/skills (ESM, every @deepseek-ai package external, names kept) and lib/client.js. Returns the
  * third-party packages bundled into them (THIRD-PARTY-NOTICES.md).
  */
-export async function bundleAdapter({ esbuild, repo }) {
+export async function bundleAdapter({ esbuild, repo, version }) {
   const adapter = path.join(repo, 'packages/dsh-adapter');
   const lib = path.join(adapter, 'lib');
   await fs.rm(lib, { recursive: true, force: true });
@@ -62,7 +66,10 @@ export async function bundleAdapter({ esbuild, repo }) {
     await fs.rm(lib, { recursive: true, force: true });
     throw new Error(problems.join('\n'));
   }
-  const client = await esbuild({ metafile: true, entryPoints: [path.join(adapter, 'src/client/index.mjs')], bundle: true, format: 'cjs', platform: 'browser', loader:{'.svg':'dataurl'}, external: ['react', 'react-dom'], write: false, target: 'es2022', minify: true, keepNames: true, legalComments: 'inline', sourcemap: false });
+  // The universal manifest is stamped after bundling. Pass its version to the
+  // offline menu as well, without rewriting the source package during a build.
+  const define = version ? { __OFFICESDK_DSH_VERSION__: JSON.stringify(version) } : {};
+  const client = await esbuild({ define, metafile: true, entryPoints: [path.join(adapter, 'src/client/index.mjs')], bundle: true, format: 'cjs', platform: 'browser', loader:{'.svg':'dataurl'}, external: ['react', 'react-dom'], write: false, target: 'es2022', minify: true, keepNames: true, legalComments: 'inline', sourcemap: false });
   await fs.writeFile(path.join(lib, 'client.js'), `window.__ModuleLoader__.load({id:'officesdk',factory(require){const module={exports:{}};const exports=module.exports;\n${client.outputFiles[0].text}\nreturn module.exports;}});\n`);
   for (const name of bundledPackages(client.metafile)) bundled.add(name);
   return [...bundled].sort();

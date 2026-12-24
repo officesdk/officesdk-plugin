@@ -18,7 +18,7 @@ export const parallelInputDefinition = {
     return null;
   },
   start(_context, { event }) {
-    return { kind: 'command', name: event.data.name, args: event.data.args, seq: event.seq, time:event.time, outcome: null };
+    return { kind: 'command', name: event.data.name, args: event.data.args, ...(event.data.commandId?.startsWith('cmd-officesdk-voice-') && { voice: true,commandId:event.data.commandId }), seq: event.seq, time:event.time, outcome: null };
   },
   update({ state }, { event }) {
     return state && { ...state, outcome: { kind: event.data.kind, text: event.data.text } };

@@ -38,6 +38,18 @@ test('every bundled skill ships and lists with description, whenToUse and resour
   for (const skill of candidates) assert.doesNotMatch(skill.description + skill.whenToUse, /离线|brand_deck|脚本出稿/);
 });
 
+test('the presentation skill supports local review and editing a working copy', () => {
+  const read = file => readFileSync(join(ROOT, 'shimo-pptx', file), 'utf8');
+  assert.ok(read('SKILL.md').includes('checks/guide.md'));
+  assert.match(read('references/host.md'), /Group/);
+  const guide = read('checks/guide.md');
+  for (const command of ['review', 'prepare', 'verify']) assert.ok(guide.includes('deck_review.py ' + command));
+  assert.match(guide, /previewPhase: "ready"/);
+  assert.match(read('scripts/deck_review.py'), /from typography_summary import/);
+  assert.match(read('scripts/typography_summary.py'), /def summarize_typography/);
+  assert.match(read('checks/LICENSE.txt'), /Hugo He/);
+});
+
 test('Word uses the live editor for letterhead and explains native object limitations in place', () => {
   const skill = readFileSync(join(ROOT, 'shimo-docx', 'SKILL.md'), 'utf8');
   assert.match(skill, /明确要求红头的公文/);
@@ -48,8 +60,8 @@ test('Word uses the live editor for letterhead and explains native object limita
   assert.doesNotMatch(skill, /gongwen_docx|离线脚本方式/);
 });
 
-test('skill versions follow the plugin rule (shimo-pptx 1.0.0, shimo-docx 0.0.11, shimo-xlsx 1.0.0) and the old names are gone from the shipped skills', () => {
-  const versions = { 'shimo-pptx': '1.0.0', 'shimo-docx': '0.0.11', 'shimo-xlsx': '1.0.0' };
+test('skill versions follow the plugin rule (shimo-pptx 1.1.0, shimo-docx 0.0.11, shimo-xlsx 1.0.0) and the old names are gone from the shipped skills', () => {
+  const versions = { 'shimo-pptx': '1.1.0', 'shimo-docx': '0.0.11', 'shimo-xlsx': '1.0.0' };
   assert.deepEqual(Object.keys(versions).toSorted(), [...SKILL_NAMES].toSorted());
   for (const name of SKILL_NAMES) assert.match(readFileSync(join(ROOT, name, 'SKILL.md'), 'utf8'), new RegExp(`\\n {2}version: ${versions[name].replaceAll('.', '\\.')}\\n`), name);
   // Plan the whole deck before page content is available.

@@ -18,7 +18,10 @@ const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** Parent side: only the session's own frame, origin, id and current revision are accepted. */
 export function acceptFrameMessage(event, { frame, origin, id, revision }) {
   if (!frame || event.source !== frame.contentWindow || event.origin !== origin) return undefined;
-  const message = event.data;
+  return decodeFrameMessage(event.data,id,revision);
+}
+
+export function decodeFrameMessage(message,id,revision){
   if (!message || typeof message !== 'object' || message.v !== FRAME_VERSION || message.id !== id || message.revision !== revision) return undefined;
   const prefix = typeof message.type === 'string' && ['officesdk:'].find(candidate => message.type.startsWith(candidate));
   if (!prefix) return undefined;

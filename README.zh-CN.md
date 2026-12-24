@@ -37,14 +37,14 @@ OfficeSDK 是一款 AI Agent 插件。打开工作区里的一份文件，你可
 
 ## 🚀 快速开始
 
-在 macOS 或 Windows 上安装 **OfficeSDK 1.0.11**，需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
+在 macOS 或 Windows 上安装 **OfficeSDK 1.0.12**，需要 Node.js 22.19.0 或更高版本。准备一份想打开的 Office 文件，或者使用下方的示例演示文稿。
 
 <details>
 <summary>复制给 AI Agent，让它安装插件并打开第一份文件</summary>
 
 ```text
-请按 https://github.com/officesdk/officesdk-plugin 的说明，为当前客户端安装并启用 OfficeSDK 1.0.11。
-请运行 npx --yes @officesdk/officesdk-plugin@1.0.11。如果平台限制安装，请告诉我当前进度、下一步点哪里或复制哪条命令。等我操作后再验证，不能仅凭下载或登记就说安装成功。
+请按 https://github.com/officesdk/officesdk-plugin 的说明，为当前客户端安装并启用 OfficeSDK 1.0.12。
+请运行 npx --yes @officesdk/officesdk-plugin@1.0.12。如果平台限制安装，请告诉我当前进度、下一步点哪里或复制哪条命令。等我操作后再验证，不能仅凭下载或登记就说安装成功。
 用 OfficeSDK 打开我指定的文件。如果我没有指定文件，请把下面的示例下载到当前工作区并打开。
 https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixtures/sample.pptx
 如果需要我导入插件或点击文件卡片，请告诉我点哪里。打开后，告诉我文件名和编辑器里显示的内容；如果你看不到编辑器，请让我确认画面。
@@ -57,7 +57,7 @@ https://raw.githubusercontent.com/officesdk/officesdk-plugin/v1.0.5/test/fixture
 把下面的命令发给正在使用的 AI Agent，请它在当前客户端运行。
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.11
+npx --yes @officesdk/officesdk-plugin@1.0.12
 ```
 
 <a id="desktop-install"></a>
@@ -70,7 +70,7 @@ npx --yes @officesdk/officesdk-plugin@1.0.11
 以 DeepSeek Harness（DSH）为例，先打开一次 DSH，保存工作并完全退出。然后在 Windows 的 PowerShell 或 macOS 的「终端」中运行以下命令。
 
 ```sh
-npx --yes @officesdk/officesdk-plugin@1.0.11 --host dsh
+npx --yes @officesdk/officesdk-plugin@1.0.12 --host dsh
 ```
 
 安装完成后，重新打开 DSH，在「插件」中确认 OfficeSDK 已启用。新建对话，发送「请用 OfficeSDK 新建一个 Excel 文件，在 A1 写入 OK」。打开文件，确认表格可以编辑，且 A1 显示 OK。

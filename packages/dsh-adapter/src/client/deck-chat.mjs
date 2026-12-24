@@ -1,5 +1,5 @@
 import {fileAddress,parseSource,unwrapRemote} from './address.mjs';
-import {cardFileIcons} from '../../../workspace/card-file-icons.mjs';
+import {cardFileIcons} from './file-icons.mjs';
 
 export const DECK_CHAT = 'officesdk-presentation-generation';
 const parse = value => {
@@ -355,9 +355,9 @@ function officeTabs(sidebar,sessionId,canWrite) {
 
 export function createCardFocus(sidebarOf,probe,canWrite=()=>false) {
   let latest=0;
-  return async ({sessionId,path,cwd,fullscreen=true,openFile})=>{
+  return async ({sessionId,path,cwd,fullscreen=true,openFile,valid=()=>true})=>{
     const ticket=++latest, sidebar=sidebarOf();
-    const current=()=>ticket===latest&&sidebar?.mounted?.getSnapshot?.()===sessionId;
+    const current=()=>ticket===latest&&valid()&&sidebar?.mounted?.getSnapshot?.()===sessionId;
     if(!sessionId||!path||!/\.(docx|xlsx|pptx)$/i.test(path)||!current())return;
     const key=pathKey(path,cwd);
     let tabs=officeTabs(sidebar,sessionId,canWrite);

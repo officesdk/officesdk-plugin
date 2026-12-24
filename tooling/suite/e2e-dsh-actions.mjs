@@ -32,7 +32,7 @@ function preview(React,createRoot,install,setController,MESSAGES){
   };
   const updates={snapshot:()=>undefined,subscribe:()=>()=>{},check(){}};
   const composers={get:()=>({actions:{}}),subscribe:()=>()=>{}};
-  install(ctx,React,{sidebarRight:sidebar,base:'http://localhost/',updates,composers});
+  install(ctx,React,{registerVoice(){throw Error('Unexpected voice registration');},sidebarRight:sidebar,base:'http://localhost/',updates,composers});
   setController('current',controller);
   const Action=slots.get('sidebar.right.tab.document.action/officesdk/xlsx');
   const t=key=>key==='lang'?lang:MESSAGES[lang]?.[key]??key;
@@ -63,6 +63,8 @@ try{
       await more.click();
       const menu=page.getByRole('menu');
       await menu.waitFor();
+      assert.equal(await page.locator('[data-key="conversation"],[data-file-menu-icon="conversation"],.os-talk-layer,.os-voice-setup').count(),0);
+      assert.doesNotMatch(await menu.innerText(),/对话模式|Conversation mode/i);
       assert.equal(await menu.locator('[data-file-menu-icon="versions"],[data-file-menu-icon="health"]').count(),0);
       assert.equal(await menu.locator('[data-file-menu-icon="discuss"],[data-file-menu-icon="side"]').count(),0);
       assert.doesNotMatch(await menu.innerText(),/版本历史|检查 OfficeSDK|Version history|Check OfficeSDK|在文档旁对话|收起文档对话|独立文档对话|Discuss document|Hide document chat|Private document chat/i);

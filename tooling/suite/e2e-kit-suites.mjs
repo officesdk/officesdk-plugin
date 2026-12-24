@@ -4,7 +4,7 @@
  * bundle, SDK resources, host fonts and page, served by kit-host's HTTP handler; the parent page plays the
  * DSH tab. Each suite starts from a fresh (cold) Kit work root.
  *
- *   node tooling/suite/e2e-kit-suites.mjs [--suite workflow|document|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|sheet-growth|sheet-appearance|editor-opening|desktop-smoke|all] [--resources packages/dsh-adapter/resources]
+ *   node tooling/suite/e2e-kit-suites.mjs [--suite workflow|document|writer-rulers|sheet|local-edit|presentation-generation|presentation-ribbon|file-creation|sheet-geometry|sheet-growth|sheet-appearance|editor-opening|desktop-smoke|all] [--resources packages/dsh-adapter/resources]
  *        [--large-docx <file>] [--large-xlsx <file>] [--shots <dir>] [--headed]
  */
 import { createServer } from 'node:http';
@@ -295,6 +295,158 @@ async function largeFile(env, suite, file) {
   const saved = await env.docs.save(opened.view.id, env.peer).then(result => result.saved, error => error.code);
   check(suite, 'a large file opens and saves', !opened.failed && saved === true, { bytes: statSync(path.resolve(file)).size, openAndMountMs: mounted, saveMs: Date.now() - saving, saved, failed: opened.failed?.message });
   await env.closeView(opened.view, { autosave: false });
+}
+
+async function writerRulerSuite(browser) {
+  const suite = 'writer-rulers';
+  const env = await environment(browser, suite);
+  const {page, docs, peer, workspace, frame, closeView} = env;
+  const file = 'ruler.docx', other = 'second.docx';
+  const open = async name => {
+    const result = await env.open(name);
+    if (result.failed) throw Error(result.failed.message);
+    await frame().locator('svg[data-paint-key^="page:"]').first().waitFor();
+    await page.waitForTimeout(400);
+    return result.view;
+  };
+  const toggle = async () => {
+    await frame().locator('[role="tab"][data-tab-key="view"]:visible').first().click();
+    await frame().locator('[data-item-id="view.show.ruler"] [role="checkbox"]:visible').first().click();
+    await page.waitForTimeout(300);
+  };
+  const aligned = async () => frame().evaluate(() => {
+    const rect = s => document.querySelector(s).getBoundingClientRect();
+    const h = rect('[data-role="h-ruler-page-region"]'), v = rect('[data-role="v-ruler-page-region"]');
+    const viewport = rect('.writer-document-preview__scroll');
+    const panel = rect('[data-role="left-panel"],.office-writer-outline[aria-expanded="false"]');
+    // The preview keeps offscreen pages mounted. The ruler tracks the visible sheet.
+    const papers = Array.from(document.querySelectorAll('svg[data-paint-key^="page:"]'),el => el.getBoundingClientRect());
+    return h.width > 0 && v.height > 0 && v.x === 0 && panel.left >= v.right && papers.some(paper =>
+      paper.bottom > viewport.top && paper.top < viewport.bottom && paper.right > viewport.left && paper.left < viewport.right &&
+      Math.max(Math.abs(h.x-paper.x),Math.abs(v.y-paper.y),Math.abs(h.width-paper.width),Math.abs(v.height-paper.height)) < 1);
+  });
+  const axesHidden = async () => frame().locator('.editor-h-ruler:visible,.editor-v-ruler:visible').count().then(n => n === 0);
+  const handles = ['first-line-indent','hanging-indent','left-indent','right-indent','margin.left','margin.right','margin.top','margin.bottom'];
+  const vertical = key => /top|bottom/.test(key);
+  const point = async key => {
+    const id = 'ruler.' + (vertical(key) ? 'vertical.' : 'horizontal.') + key;
+    const b = await frame().getByTestId(id).boundingBox();
+    return {x:b.x+b.width/2,y:b.y+b.height/2};
+  };
+  const coordinate = key => point(key).then(p => vertical(key) ? p.y : p.x);
+  const drag = async (key, undo) => {
+    const {x,y} = await point(key);
+    const axis = vertical(key) ? 'y' : 'x';
+    const start = axis === 'x' ? x : y;
+    const dx = key === 'margin.left' ? -8 : key === 'margin.right' ? 8 : 0;
+    const delta = /right|bottom/.test(key) ? -32 : 32;
+    await page.mouse.move(x+dx,y);
+    await page.mouse.down();
+    let target;
+    try {
+      await page.mouse.move(x+dx+(axis==='x'?delta:0),y+(axis==='y'?delta:0),{steps:10});
+      const guide = frame().locator('.writer-ruler-marker-drag-guide,.writer-ruler-margin-drag-guide');
+      const line = await guide.boundingBox({timeout:2000});
+      target = line[axis]+0.5;
+      if (undo && (key === 'first-line-indent' || key === 'margin.top')) await env.shot(key);
+    } finally { await page.mouse.up(); }
+    await page.waitForTimeout(300);
+    const end = await coordinate(key);
+    if (undo) {
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(300);
+      const restored = await coordinate(key);
+      check(suite,key+' follows the guide and undoes cleanly', (end-start)*delta>0 &&
+        Math.abs(end-target)<1 && Math.abs(restored-start)<1, {start,target,end,restored});
+    }
+  };
+  try {
+    page.setDefaultTimeout(5000);
+    for (const name of [file,other]) copyFileSync(path.join(fixtures,'kit-edit.docx'),path.join(workspace,name));
+    let view = await open(file);
+    check(suite,'both rulers align on first use',await aligned());
+    await env.shot('first-open');
+    await toggle();
+    check(suite,'hiding rulers does not dirty the original',await axesHidden() && !docs.views.get(view.id).unsaved);
+    await closeView(view,{autosave:false});
+    view = await open(other);
+    check(suite,'a different document remembers hidden rulers',await axesHidden());
+    await toggle();
+    await closeView(view,{autosave:false});
+    await page.emulateMedia({colorScheme:'dark'});
+    view = await open(file);
+    check(suite,'reopening remembers visible rulers',await aligned());
+    const pane=()=>frame().locator('[data-role="left-panel"]');
+    const resize=async width=>{await page.setViewportSize({width,height:800});await page.waitForTimeout(400);};
+    await pane().waitFor();
+    check(suite,'wide editor reserves space for headings before extra pages',
+      await pane().locator('[data-role="left-panel-tab-outline"][aria-selected=true]').count()===1);
+    const blended=await pane().evaluate(el=>{
+      const style=getComputedStyle(el),canvas=getComputedStyle(document.querySelector('.writer-document-preview'));
+      return style.borderRightWidth==='0px' && style.backgroundColor==='rgba(0, 0, 0, 0)' &&
+        getComputedStyle(el.parentElement).backgroundColor==='rgba(0, 0, 0, 0)' &&
+        getComputedStyle(el.closest('.writer-next-workbench__body')).backgroundColor===canvas.backgroundColor;
+    });
+    check(suite,'heading tree shares the dark canvas and has no divider',blended);
+    await resize(640);
+    check(suite,'narrow editor automatically folds the outline',await pane().isHidden() && await aligned());
+    await resize(1040);
+    check(suite,'outline reopens as space permits without changing the file',await pane().isVisible() && !docs.views.get(view.id).unsaved);
+    await pane().locator('[data-role=left-panel-close]').click();await pane().waitFor({state:'hidden'});
+    await resize(1280);
+    check(suite,'resizing respects a manual close',await pane().isHidden());
+    await frame().locator('.office-writer-outline').click();
+    await page.waitForTimeout(350);
+    check(suite,'the outline leaves the vertical ruler clear',await aligned());
+    await env.shot('outline-dark');
+    for (const key of handles) await drag(key,true);
+    await frame().locator('[data-role="left-panel-close"]').click();
+    await page.waitForTimeout(360);
+    for (const key of ['margin.left','margin.right','margin.top','margin.bottom','left-indent','first-line-indent','right-indent']) await drag(key,false);
+    await env.agent('flush');
+    await docs.whenIdle(view.id);
+    // A manual close belongs to this editor. Reopening may restore the auto
+    // outline, which recentres the entire page, not the positions on the page.
+    const offsets=async()=>{
+      const origin=await frame().evaluate(()=>({
+        x:document.querySelector('[data-role=h-ruler-page-region]').getBoundingClientRect().x,
+        y:document.querySelector('[data-role=v-ruler-page-region]').getBoundingClientRect().y
+      }));
+      return Promise.all(handles.map(async key=>(await coordinate(key))-(vertical(key)?origin.y:origin.x)));
+    };
+    const before = await offsets();
+    const saved = await docs.save(view.id,peer);
+    await closeView(view,{autosave:false});
+    const xml = unzipText(path.join(workspace,file),'word/document.xml');
+    const margins = xml.match(/<w:pgMar\b[^>]*>/)?.[0] || '';
+    const indent = xml.match(/<w:ind\b[^>]*>/)?.[0] || '';
+    check(suite,'DOCX records the four margins and paragraph indents',saved.saved &&
+      ['top','bottom','left','right'].every((edge,i)=>Number(margins.match(new RegExp('w:'+edge+'="(\\d+)"'))?.[1]) > (i<2?1440:1800)) &&
+      ['left','right','firstLine'].every(k=>indent.includes('w:'+k+'="')), {margins,indent});
+    view = await open(file);
+    const after = await offsets();
+    check(suite,'reopened controls match the saved layout',await aligned() && before.every((v,i)=>Math.abs(v-after[i])<1), {before,after});
+    await env.shot('saved');
+    await frame().locator('[role="tab"][data-tab-key="view"]:visible').first().click();
+    await frame().locator('[data-item-id="view.zoom.reset100"]:visible').first().click();
+    await page.setViewportSize({width:574,height:745});
+    await page.waitForTimeout(400);
+    await frame().locator('.writer-document-preview__scroll').evaluate(e=>e.scrollTo(145,203));
+    await page.waitForTimeout(300);
+    check(suite,'narrow pane at 100% tracks both scroll axes',await aligned());
+    await env.shot('scrolled');
+    await closeView(view,{autosave:false});
+    const holder = {id:'other',principal:'owner',signal:new AbortController().signal};
+    const held = await docs.open({...env.scope,sessionId:'other'},file,holder);
+    view = await open(file);
+    await env.shot('read-only');
+    const enabled = await frame().locator('.editor-h-ruler button:enabled,.editor-v-ruler button:enabled').count();
+    check(suite,'read-only rulers cannot edit the document',view.mode==='view' && enabled===0, {mode:view.mode,enabled});
+    check(suite,'read-only rulers align with the visible page',await aligned());
+    await closeView(view,{autosave:false});
+    await docs.close(held.id,holder,{autosave:false});
+    check(suite,'no editor errors',env.errors.length===0,env.errors);
+  } finally { await env.dispose(); }
 }
 
 async function documentSuite(browser) {
@@ -1326,7 +1478,10 @@ async function editorOpeningSuite(browser) {
       if (word) {
         const frame=env.frame(), pane=frame.locator('[data-role="left-panel"]');
         const setFocus=active=>env.agent('documentUi',{focusMode:active});
-        check(suite,'normal Word editor initially keeps the outline closed',await pane.isHidden());
+        await pane.waitFor();
+        check(suite,'wide Word editor opens the outline automatically',await pane.isVisible());
+        await env.page.setViewportSize({width:620,height:800});
+        await pane.waitFor({state:'hidden'});
         await setFocus(true);
         await pane.locator('[data-role="left-panel-tab-outline"][aria-selected="true"]').waitFor();
         const handle=pane.locator('[data-role="left-panel-resize-handle"]');
@@ -1423,7 +1578,7 @@ async function desktopSmokeSuite(browser,workflow=false) {
 const browser = await chromium.launch({ headless: !values.headed,
   ...(process.platform==='win32' && process.env.OFFICESDK_TEST_BROWSER ? {executablePath:process.env.OFFICESDK_TEST_BROWSER} : {}) });
 try {
-  for (const [name, run] of [['editor-opening', editorOpeningSuite], ['desktop-smoke', desktopSmokeSuite], ['workflow', browser=>desktopSmokeSuite(browser,true)], ['live-reporting', liveReportingSuite], ['document', documentSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite], ['sheet-growth', sheetGrowthSuite], ['sheet-appearance', sheetAppearanceSuite]]) {
+  for (const [name, run] of [['editor-opening', editorOpeningSuite], ['desktop-smoke', desktopSmokeSuite], ['workflow', browser=>desktopSmokeSuite(browser,true)], ['live-reporting', liveReportingSuite], ['document', documentSuite], ['writer-rulers', writerRulerSuite], ['sheet', sheetSuite], ['local-edit', localEditSuite], ['presentation-generation', plannedPresentationSuite], ['presentation-generation', confirmedPresentationSuite], ['presentation-ribbon', presentationRibbonSuite], ['file-creation', newFileSuite], ['sheet-geometry', sheetGeometrySuite], ['sheet-growth', sheetGrowthSuite], ['sheet-appearance', sheetAppearanceSuite]]) {
     if (values.suite !== 'all' && values.suite !== name) continue;
     try { await run(browser); } catch (error) { check(name, `the ${name} run finished`, false, error.message); }
   }

@@ -90,6 +90,23 @@ export function findParagraphElements(document, text, near = 0, strict = false) 
   return best?.elements;
 }
 
+// Kit's scrollbar tracks sit over the scroll viewport. Fixed AI artwork
+// lives outside that stacking context, so clip it at the actual track edges.
+export function writerContentClip(scroll) {
+  if (!scroll) return;
+  const rect = scroll.getBoundingClientRect();
+  const { left, top } = rect;
+  let right = rect.right ?? left + rect.width, bottom = rect.bottom ?? top + rect.height;
+  const host = scroll.closest?.('.writer-document-preview__scrollbar');
+  if (host) {
+    const track = axis => host.querySelector('.ui-scrollbar__track--' + axis)?.getBoundingClientRect();
+    const vertical = track('vertical'), horizontal = track('horizontal');
+    if (vertical?.width && vertical.height && vertical.left > left) right = Math.min(right, vertical.left);
+    if (horizontal?.height && horizontal.width && horizontal.top > top) bottom = Math.min(bottom, horizontal.top);
+  }
+  return { left, top, right, bottom };
+}
+
 /** The screen box of `elements` (their union), clipped to Writer's scrolling view when it is there. */
 export function boxOf(document, elements) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -100,8 +117,8 @@ export function boxOf(document, elements) {
     left = Math.min(left, rect.left); top = Math.min(top, rect.top); right = Math.max(right, rect.right ?? rect.left + rect.width); bottom = Math.max(bottom, rect.bottom ?? rect.top + rect.height);
   }
   if (!Number.isFinite(left)) return undefined;
-  const scroller = document.querySelector('.writer-document-preview__scroll')?.getBoundingClientRect();
-  return { left, top, width: right - left, height: bottom - top, ...(scroller && { clip: { left: scroller.left, top: scroller.top, right: scroller.right ?? scroller.left + scroller.width, bottom: scroller.bottom ?? scroller.top + scroller.height } }) };
+  const clip = writerContentClip(document.querySelector('.writer-document-preview__scroll'));
+  return { left, top, width: right - left, height: bottom - top, ...(clip && { clip }) };
 }
 
 /** A collapsed range uses the adjacent glyph, including at a soft line wrap. Offsets in the model count code points. */
@@ -165,7 +182,7 @@ export function paragraphRange(document, text, index, start = 0, end = Array.fro
     }
     const bounds = unionRects(rects);
     if (!bounds) return undefined;
-    const clip = elements[0].closest('.writer-document-preview__scroll')?.getBoundingClientRect();
+    const clip = writerContentClip(elements[0].closest('.writer-document-preview__scroll'));
     return { ...bounds, rects, clip, page:elements[0].closest('svg') };
   };
 }

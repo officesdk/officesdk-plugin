@@ -1,3 +1,4 @@
+import { writerContentClip } from './writer-geometry.mjs';
 import { agentLabel } from './agent-status.mjs';
 
 // The waiting marquee has no document content. Its locator measures the live paper or SDK range on each paint.
@@ -21,7 +22,7 @@ export function writerOpening(document, page = writerPaper(document)) {
   if (!left || !right) return;
   const scale = paper.width / (page.viewBox?.baseVal?.width || paper.width);
   return {left:left.right,top:left.bottom,width:right.left-left.right,height:24*scale,
-    clip:page.closest('.writer-document-preview__scroll')?.getBoundingClientRect()};
+    clip:writerContentClip(page.closest('.writer-document-preview__scroll'))};
 }
 
 export function createGenerationSurface(overlay, locale) {

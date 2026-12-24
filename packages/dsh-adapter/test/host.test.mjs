@@ -163,7 +163,7 @@ test('authorizer checks the Session lookup and asks remoteAccess for non-owners 
 
 test('Remote parameter names stay the Typert lookup contract', () => {
   const params = name => /\(([^)]*)\)/.exec(ShimoPreview.prototype[name].toString())[1].split(',').map(s => s.trim());
-  assert.deepEqual(params('open'), ['workspaceFileScope', 'path', 'revision', 'mode', 'signal']);
+  assert.deepEqual(params('open'), ['workspaceFileScope', 'path', 'revision', 'mode', 'commentAuthor', 'signal']);
   assert.deepEqual(params('exportTo'), ['workspaceFileScope', 'id', 'editRevision', 'target', 'signal']);
   assert.deepEqual(params('rebind'), ['workspaceFileScope', 'id', 'revision', 'diverged', 'signal']);
   assert.deepEqual(params('release'), ['workspaceFileScope', 'id', 'autosave', 'signal']);

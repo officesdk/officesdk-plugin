@@ -1,18 +1,19 @@
 ---
 name: officesdk-pptx
-description: Use OfficeSDK to create, redesign, and revise editable presentation slides or extract a PowerPoint template. 按资料制作 PPT、更新图表和数据、调整指定页、生成演讲备注或点击动画时加载。普通新稿先按内容规划，再用 presentation_create 在右侧的 OfficeSDK 编辑器里实时生成自由布局。仅按用户明确要求使用模板样式包。配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。
+description: Use OfficeSDK to create, redesign, and revise editable presentation slides or extract a PowerPoint template. 按资料制作 PPT、在 DSH 中继续编辑已有演示文稿、更新图表和数据、调整指定页、生成演讲备注或点击动画时加载。普通新稿先按内容规划，再用 presentation_create 在右侧的 OfficeSDK 编辑器里实时生成自由布局。仅按用户明确要求使用模板样式包。配图优先用户素材，其次模型原生生图，缺少原生能力时网上找图。
 whenToUse: 用户要求新建演示文稿、按材料制作 PPT 或将已有演示改版另存时加载。用户指定的布局和素材优先；编辑现有文件使用 presentation_read 和 presentation_edit。 图文任务由本技能处理，只有用户点名某个外部生图服务时才调用该服务。
 metadata:
-  version: 1.0.0
-  displayVersion: v1.0
+  version: 1.1.0
+  displayVersion: v1.1
 ---
 
-# 新建 PPT 与原稿修订 · OfficeSDK PPT Skill v1.0
+# 新建 PPT 与原稿修订 · OfficeSDK PPT Skill v1.1
 
 ## 1. 确认要保留的内容
 
 - **局部修改**：读取当前原件及选中对象。只修改指定范围，沿用最新会话、真实页 ID 和对象 ID。有配套状态文件且要联动多处数据时，按[数据更新](references/studio.md#数据更新)检查冲突。用户已手改的标题优先保留。
 - **新建或改版另存**：先读[规划与构图](references/editorial.md)，按完整语义单元推导页数。未指定时让内容决定页数。普通新稿只确认页数，用户确认后再新建。使用当前宿主提供的 `presentation_plan` 或 `officesdk_plan`。等待或取消期间不创建文件。改版另存时原稿只读。
+- **在 DSH 中续编演示文稿** 用户指定本地项目或要求在已有 PPTX 的副本上继续编辑时，先读[副本编辑与核对](checks/guide.md)。已打开的稿件以当前编辑器为准。保留手动修改，避免用空白稿覆盖原件。
 - **提炼模板**：用 `extract` 导出零内容页的原生母版及版式槽位清单。检查母版中是否仍有旧客户信息。复制旧页改内容时只对副本使用原生编辑，保留图层、图表和动效。
 - **增加演示效果**：先判断听众要在第几次点击看到什么。按[组合与时间线](references/motion.md)对已保存副本操作，或在新稿计划中写入动作。已含时间线的页保留现有效果，不叠加第二套。
 
@@ -36,7 +37,7 @@ DSH 返回 confirmed 后直接调用 `presentation_create`，传原路径、确�
 
 ## 检查并交付
 
-按页核对标题、证据、单位、字号、裁切、字形、溢出及页序。运行 `check` 和可用的 `preview`，观察真实文件。保存后重开，抽查改动与未改页，放映检查有动作的页。区分文件结构、实际渲染、保存重开和客户端实测。保留生成状态文件供后续更新，未经允许不对外分享源数据。按宿主交付保存成功的最终文件一次，标注仍未验证的限制。
+DSH 中已有保存文件时，可用[字号与密度检查](checks/guide.md#字号与密度检查)定位最需要复看的页面。按页核对标题、证据、单位、字号、裁切、字形、溢出及页序。运行 `check` 和可用的 `preview`，观察真实文件。保存后重开，抽查改动与未改页，放映检查有动作的页。区分文件结构、实际渲染、保存重开和客户端实测。保留生成状态文件供后续更新，未经允许不对外分享源数据。按宿主交付保存成功的最终文件一次，标注仍未验证的限制。
 
 在 DSH 的实时制作中，过程卡已汇报时不要往聊天里写进度，完成后只回两三句。不要贴 `sources.md` 全文。限流、返工等过程信息不写进幻灯片。default 模板的标题和副标题占位符按语义分行，封面短标题每行 2–6 个汉字。default 样式里城市、风景这类横图用全幅图文，按实际图框用 `--box 720x354.6`，必要时选 `--anchor top|bottom|left|right` 避开主体。
 

@@ -4,6 +4,22 @@
 
 新版本按[发布前确认更新说明](../../docs/NPM.md#发布前确认更新说明)执行。每个明确功能单列一条，纯修复或维护版采用约定的一句说明。发布前确认版本号、渠道和完整中英文文案，将确认稿放在该版本的「### 更新要点」和「### Highlights」中，两种语言逐条对应。运行 `node scripts/whats-new.mjs` 同步随包说明。
 
+## 1.0.12 — 2026-12-24
+
+### 更新要点
+
+- **PPT Skill 能力增强** — 升级至 v1.1，优化幻灯片排版、图表设计及已有演示文稿的续编能力。
+- **支持本地文件拖拽打开** — 将文件直接拖入编辑区即可打开，也可通过「更多」菜单选择本地文件。
+- **新增 PDF 阅读** — 支持在编辑器内直接查看、翻页和缩放 PDF 文件。
+- **UI/UX 优化** — 统一编辑器组件样式，优化工具栏、按钮、弹窗、批注及深浅色模式下的视觉表现，提升文档编辑与交互体验。
+
+### Highlights
+
+- **PPT Skill v1.1** — Improved slide layouts, chart design, and support for editing existing presentations.
+- **Drag and drop local files** — Drag files into the editor to open them, or choose a local file from the More menu.
+- **PDF viewing** — View PDFs directly in the editor, turn pages, and zoom in or out.
+- **UI/UX improvements** — Refined component styling across toolbars, buttons, dialogs, and comments for a more consistent editing experience in both light and dark modes.
+
 ## 1.0.11 — 2026-12-23
 
 ### 更新要点

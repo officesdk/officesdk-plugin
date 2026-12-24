@@ -65,7 +65,7 @@ async function readBody(req, cap) {
   return Buffer.concat(chunks);
 }
 
-export function createKitHttpHandler({ documents, admit, allowedOrigin, staticRoots, meta = view => view, prefix = '/shimo', reviews, zoom }) {
+export function createKitHttpHandler({ documents, admit, allowedOrigin, staticRoots, meta = view => view, prefix = '/shimo', reviews, zoom, writerRulers }) {
   const base = `${prefix}/kit/`;
   const sameOrigin = req => {
     const origin = req.headers.origin;
@@ -125,7 +125,19 @@ export function createKitHttpHandler({ documents, admit, allowedOrigin, staticRo
       const [, viewId, route] = parts;
       if (route === 'meta' && !writing) {
         const view=documents.view(viewId,peer), info=meta(view);
-        return json(res,200,reviews && view.writer ? {...info,reviewHistory:true} : info),true;
+        return json(res,200,{
+          ...info,
+          ...(reviews && view.writer && {reviewHistory:true}),
+          ...(writerRulers && view.suite === 'document' && {writerRulers:writerRulers.read()}),
+        }),true;
+      }
+      if (route === 'writer-rulers' && writerRulers && method === 'POST') {
+        const view = documents.view(viewId, peer);
+        if (view.suite !== 'document') throw new KitError('unsupported-format', 'Rulers require a Writer document.');
+        const body = JSON.parse((await readBody(req, 128)).toString('utf8'));
+        if (typeof body?.visible !== 'boolean') throw new KitError('invalid-body', 'Expected a ruler visibility flag.');
+        await writerRulers.write(body.visible);
+        return json(res, 200, {}), true;
       }
       if(route==='zoom' && zoom && method==='POST'){
         const view=documents.view(viewId,peer);

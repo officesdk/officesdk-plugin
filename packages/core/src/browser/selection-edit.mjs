@@ -5,7 +5,7 @@ import { SELECTION_LIMITS, cpLength, planDocRevert, selectedText, planDocRewrite
 import { checkDocxToken, docxReadToken } from '../agent/docx.mjs';
 import { agentLabel } from './agent-status.mjs';
 import { inspectDocument } from './document-agent.mjs';
-import { bodyBlock, locateWriterRange, paragraphRange, rememberWriterIndents, writerRangeLocator } from './writer-geometry.mjs';
+import { writerContentClip, bodyBlock, locateWriterRange, paragraphRange, rememberWriterIndents, writerRangeLocator } from './writer-geometry.mjs';
 export { unionRects, locateWriterRange } from './writer-geometry.mjs';
 import { textChunks } from './selection.mjs';
 import { inspectWorkbook, keptStyle } from './sheet-agent.mjs';
@@ -204,7 +204,7 @@ export async function runDocPlan({ Word, document, overlay, locale, apply, anima
       if (initial && current?.width && base?.width) {
         const scale=current.width/base.width;
         const move=r=>({left:current.left+(r.left-base.left)*scale,top:current.top+(r.top-base.top)*scale,width:r.width*scale,height:r.height*scale});
-        held={...move(initial),rects:initial.rects.map(move),clip:page.closest('.writer-document-preview__scroll')?.getBoundingClientRect()};
+        held={...move(initial),rects:initial.rects.map(move),clip:writerContentClip(page.closest('.writer-document-preview__scroll'))};
       }
       if (!held) return next ?? previous;
       if (next) previous=next;

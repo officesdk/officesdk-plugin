@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { watchEditorFullscreen } from '../src/client/editor-frame.mjs';
+import { wordAuthorReader } from '../src/client/word-author.mjs';
 import assert from 'node:assert/strict';
 import { DocumentController } from '../src/client/controller.mjs';
 import { failureKind, fileAddress, parseSource, unwrapRemote } from '../src/client/address.mjs';
@@ -1209,6 +1211,66 @@ test('PPT history: the frame announces undo/redo availability, a reopen forgets 
   assert.deepEqual(await Promise.all(pending), ['The document session was replaced', 'The document session was replaced']);
 });
 
+test('Word keeps one whole-page interval across writes until the DSH turn settles', async () => {
+  const { h } = await kitTab(null, { format: 'docx' });
+  const c = h.controller;
+  c.frame.isConnected = true;
+  c.turnRunning = true;
+  assert.equal(new URL(c.state.url).searchParams.has('writerGeneration'), false);
+  const reply = (ok = true) => h.fromFrame({ type:'officesdk:agent-result', id:'view1', revision:1,
+    requestId:h.posted.at(-1)[0].requestId, ok, result:{applied:true}, code:ok ? undefined : 'cancelled' });
+  const readings = () => h.posted.filter(([m]) => m.args?.readingView);
+  const read = c.agent('inspect');
+  reply();
+  await read;
+  assert.equal(c.writerEditing, false);
+  const first = c.agent('apply', {ops:[]});
+  reply();
+  await first;
+  assert.equal(readings().length, 0);
+  const last = c.agent('rewrite');
+  c.turnRunning = false;
+  c.finishWriterEdit();
+  assert.equal(readings().length, 0);
+  reply(false);
+  await assert.rejects(last);
+  assert.equal(readings().length, 1);
+  assert.equal(readings()[0][0].args.readingView.revisionEdit, true);
+  reply();
+  await tick();
+  c.finishWriterEdit();
+  assert.equal(c.readingView, undefined);
+  assert.equal(readings().length, 1);
+});
+
+test('Word creation restores once on completion and never arms sheet or slide zoom', async () => {
+  for (const format of ['docx','xlsx','pptx']) {
+    const { h } = await kitTab(null, { format, creating:true });
+    const c = h.controller;
+    assert.equal(new URL(c.state.url).searchParams.has('writerGeneration'), format === 'docx');
+    c.frame.isConnected = true;
+    const reply = () => h.fromFrame({ type:'officesdk:agent-result', id:'view1', revision:1,
+      requestId:h.posted.at(-1)[0].requestId, ok:true, result:{applied:true} });
+    const edit = c.agent('apply', {ops:[]});
+    reply();
+    await edit;
+    assert.equal(h.posted.some(([m]) => m.args?.readingView), false);
+    if (format !== 'docx') {
+      assert.equal(c.writerEditing, false);
+      continue;
+    }
+    const end = c.finishCreation();
+    assert.equal(h.posted.at(-1)[0].args.endGeneration, true);
+    reply();
+    await tick();
+    assert.equal(h.posted.at(-1)[0].args.readingView.generated, true);
+    reply();
+    await end;
+    await c.finishCreation();
+    assert.equal(h.posted.filter(([m]) => m.args?.readingView).length, 1);
+  }
+});
+
 test('an AI edit in flight is busy for the toolbar; its flushes are not', async () => {
   const { h } = await kitTab(() => ({ status: 'success', value: { saved: true } }), { format: 'pptx' });
   const apply = h.controller.agent('apply', { ops: [] });
@@ -1634,4 +1696,105 @@ test('Kit replacement hands off before release and also retires the old lease on
     assert.deepEqual(h.calls.filter(([name])=>name==='release').map(([,args])=>args.id),['kit1']);
     h.tab.abort();
   }
+});
+
+test('a DSH picker or drop scopes write-back to the exact owner view and never saves on open', async () => {
+  for (const format of ['docx', 'xlsx', 'pptx']) {
+    const {h,saves,answerFlush} = await kitTab(() => ({status:'success',value:{saved:true,version:'v2'}}), {access:'outside',localOwner:true,format});
+    const c = h.controller;
+    c.selectOriginal(address + '.another');
+    assert.equal(c.state.authorized,false);
+    c.selectOriginal(address);
+    assert.equal(c.state.authorized,true);
+    assert.equal(saves.length,0);
+    h.fromFrame({type:'officesdk:dirty',id:'view1',revision:1,dirty:true,editRevision:1,manual:true});
+    const saving=c.saveOnLeave();
+    await answerFlush();await answerFlush();await saving;
+    assert.deepEqual(saves.map(x=>x.approved), [true]);
+    await c.open(2,{mode:'edit'});
+    assert.equal(c.state.authorized,false,'a replacement view does not inherit the selection');
+    h.tab.abort();
+  }
+});
+test('no selected-file permission for other principals, restored drafts, disk changes or read-only views', async () => {
+  for (const extra of [{localOwner:false},{unsaved:true},{diskChanged:true},{access:'denied'},{mode:'view'}]) {
+    const {h,saves}=await kitTab(()=>assert.fail('unexpected write'), {access:'outside',localOwner:true,...extra});
+    h.controller.selectOriginal(address);
+    assert.equal(h.controller.state.authorized,false);
+    assert.equal(saves.length,0);
+    h.tab.abort();
+  }
+});
+
+test('Word uses the DSH display name only on edit and never copies contact data', async () => {
+  const snapshot = { view:{ status:'credential-stored' }, details:{ profile:{
+    status:'ready', value:{ name:' 晴晓 ', contact:'private', avatarUrl:'https://unused.invalid' }
+  } } };
+  const h = harness();
+  const doc = { defaultView:{ crypto:{ getRandomValues: arr => arr } } };
+  h.controller.wordAuthor = wordAuthorReader({ get: key => key === 'accountUi' && { getSnapshot: () => snapshot } }, doc);
+  await h.controller.open(1, { mode:'edit' });
+  assert.deepEqual(h.calls.find(([name]) => name === 'open')[1].commentAuthor, { name:'晴晓', color:0 });
+  snapshot.view.status = 'signed-out';
+  assert.match((await h.controller.wordAuthor()).name, /^云雀1000$/);
+  h.tab.abort();
+});
+
+test('Word fallback author is stable across views even with no DSH account', async () => {
+  const store = new Map();
+  const doc = { defaultView:{ localStorage:{ getItem: key => store.get(key), setItem:(k,v) => store.set(k,v) },
+    crypto:{ getRandomValues: arr => arr.fill(store.size ? 8765 : 4321) } } };
+  const first = await wordAuthorReader({}, doc)();
+  assert.match(first.name, /^小鹿[0-9]{4}$/);
+  assert.deepEqual(await wordAuthorReader({}, doc)(), first);
+  assert.equal(store.size, 1);
+});
+
+test('DSH tracks editable and read-only slide playback separately from editor fullscreen', () => {
+  const host = new EventTarget();
+  const frame = Object.assign(new EventTarget(), { ownerDocument: host });
+  let transfers = 0;
+  host.hasFocus = () => true;
+  frame.contentWindow = { focus: () => transfers++ };
+  const inner = () => Object.assign(new EventTarget(), {
+    hasFocus: () => false, body: {}, documentElement: { hasAttribute: () => false }
+  });
+  const editor = frame.contentDocument = inner();
+  const changes = [];
+  const dispose = watchEditorFullscreen(frame, true, mode => changes.push(mode));
+  host.fullscreenElement = frame;
+  editor.fullscreenElement = editor.documentElement;
+  host.dispatchEvent(new Event('fullscreenchange'));
+  editor.fullscreenElement = editor.body;
+  editor.dispatchEvent(new Event('fullscreenchange'));
+  editor.fullscreenElement = editor.documentElement;
+  editor.dispatchEvent(new Event('fullscreenchange'));
+  assert.equal(transfers, 1);
+  host.hasFocus = () => false;
+  const reader = frame.contentDocument = inner();
+  reader.fullscreenElement = { hasAttribute: key => key === 'data-officesdk-playback' };
+  frame.dispatchEvent(new Event('load'));
+  editor.dispatchEvent(new Event('fullscreenchange'));
+  host.fullscreenElement = null;
+  host.dispatchEvent(new Event('fullscreenchange'));
+  dispose();
+  frame.dispatchEvent(new Event('load'));
+  reader.dispatchEvent(new Event('fullscreenchange'));
+  host.dispatchEvent(new Event('fullscreenchange'));
+  assert.equal(transfers, 1);
+  assert.deepEqual(changes, ['none','editor','playback','editor','playback','none']);
+});
+
+test('other formats, other tabs and host focus do not become PPT playback', () => {
+  const host = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { body: {} });
+  doc.fullscreenElement = doc.body;
+  const frame = Object.assign(new EventTarget(), { ownerDocument: host, contentDocument: doc });
+  host.fullscreenElement = frame;
+  const changes = [];
+  const stop = watchEditorFullscreen(frame, false, mode => changes.push(mode));
+  host.fullscreenElement = {};
+  host.dispatchEvent(new Event('fullscreenchange'));
+  stop();
+  assert.deepEqual(changes, ['editor','none']);
 });

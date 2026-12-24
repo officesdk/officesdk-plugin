@@ -68,7 +68,7 @@ export function createChangeRail(React) {
           'aria-current':i===index?'true':undefined,'aria-label':en?`Change ${i+1} of ${cards.length}`:`第 ${i+1} 条，共 ${cards.length} 条`,
           onClick:()=>step(i-index)}))));
   }
-  function ChangeRail({ controller, records, en, revealed, anchors }) {
+  function ChangeRail({ controller, records, en, revealed, anchors, coordinateOutline=false }) {
     const rail=railFor(controller.source);
     const {collapsed,read}=useSyncExternalStore(rail.subscribe,rail.snapshot);
     const listId=React.useId(), list=useRef(null), lock=useRef(false);
@@ -91,6 +91,39 @@ export function createChangeRail(React) {
       for(const node of el.firstElementChild.children)observer.observe(node);
       return ()=>observer.disconnect();
     },[collapsed,groups,anchors,controller]);
+    // The Kit frame and the AI review rail have different owners. Only coordinate
+    // them for a Word document that actually has reviews in the DSH sidebar.
+    const hasReviews=!!records?.length;
+    const holder=useRef(null);
+    useEffect(()=>{
+      const parent=holder.current?.parentElement;
+      if(!coordinateOutline || !parent || !hasReviews)return;
+      let single;
+      const send=(narrow,open)=>void controller.agent('documentUi',{reviewSpace:{single:narrow,showChanges:open}}).catch(()=>{});
+      const measure=()=>{
+        const width=parent.clientWidth;
+        if(!width)return;
+        const narrow=width<750+210+280+24;
+        if(single===narrow)return;
+        single=narrow;
+        send(narrow,!rail.snapshot().collapsed);
+      };
+      measure();
+      const size=new ResizeObserver(measure);
+      size.observe(parent);
+      const opened=()=>{if(single && !rail.snapshot().collapsed)rail.toggle();};
+      controller.onOutlineOpened=opened;
+      let previous=rail.snapshot().collapsed;
+      const stop=rail.subscribe(()=>{
+        const next=rail.snapshot().collapsed;
+        if(next!==previous){previous=next;send(single,!next);}
+      });
+      return ()=>{
+        size.disconnect();stop();
+        if(controller.onOutlineOpened===opened)controller.onOutlineOpened=undefined;
+        if(!controller.stopped && single)send(false,false);
+      };
+    },[coordinateOutline,hasReviews,controller,rail]);
     const title=en?'Change details':'修改详情';
     const toggle=en?(collapsed?'Expand change details':'Collapse change details'):(collapsed?'展开修改详情':'收起修改详情');
     const removeLabel=en?'Undo this change':'撤销修改', acceptLabel=en?'Accept change':'采用修改';
@@ -198,7 +231,7 @@ export function createChangeRail(React) {
     const saveFailed=controller.state?.reviewSaveFailed;
     if (!records?.length && !saveFailed) return null;
     const unread=records?.some(record=>!read.has(record.latestId ?? record.id));
-    return h('aside',{className:'office-change-rail','data-collapsed':collapsed,'data-keyboard':keyboard,'aria-label':title,
+    return h('aside',{ref:holder,className:'office-change-rail','data-collapsed':collapsed,'data-keyboard':keyboard,'aria-label':title,
       onPointerDownCapture:()=>setKeyboard(false),onKeyDownCapture:e=>{if(e.key==='Tab')setKeyboard(true);}},
       h('header',null,!collapsed && h('strong',null,title),
         !collapsed && records?.length>1 && h('button',{type:'button',className:'office-accept-batch',

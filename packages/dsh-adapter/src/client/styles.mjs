@@ -1,5 +1,6 @@
+import {compactStyle} from './compact-style.mjs';
 import {editorLoadingCss} from '../../../workspace/editor-loading.mjs';
-import {cardFileIcons} from '../../../workspace/card-file-icons.mjs';
+import {cardFileIcons, nativeFileIconStyles} from './file-icons.mjs';
 import {cardActionStyles, barGeometry, deliveryTokens, deliverySurface, deliveryMotion, compactCardStyle} from '../../../workspace/delivery-theme.mjs';
 import {websiteStyle,fileMenuStyle} from '../../../workspace/file-header.mjs';
 import {railStyles} from '../../../workspace/rail-styles.mjs';
@@ -334,7 +335,8 @@ html[data-input-modality=pointer] .sbp :focus-visible:not(:read-write){outline-c
 :has(> [data-textpreview-path]):has(.sbp){position:relative;column-gap:0;padding-inline-end:88px}
 :has(> [data-textpreview-path]):has(.sbp) > [data-textpreview-path]{display:none}
 :has(> [data-textpreview-path]) > :is(.sbp,:has(.sbp)){order:-1;flex:1;min-width:0}
-:has(> [data-textpreview-path]):has(.sbp) :is([data-document-viewer-menu],[data-textpreview-tool="reload"],[data-open-target],[data-open-path],[data-files-navigator-toggle]){display:none}
+:has(> [data-textpreview-path]):has(.sbp:not([data-pdf])) [data-document-viewer-menu]{display:none}
+:has(> [data-textpreview-path]):has(.sbp) :is([data-textpreview-tool="reload"],[data-open-target],[data-open-path],[data-files-navigator-toggle]){display:none}
 :has(> [data-textpreview-path]) .sbp{position:static;min-width:0}
 .sbp-status{order:1}
 .sbp-sep{display:none}
@@ -358,6 +360,9 @@ body[data-ds-dark-theme] .office-focus-chat :is(.office-chat-head,.office-chat-f
 body[data-ds-dark-theme] :is(.sbs-panel,.sbs-action,.sbs-dock,.office-change-rail,.office-change,.office-change-rail header){background:var(--office-panel);border-color:var(--office-divider);color:var(--office-label)}
 body[data-ds-dark-theme] .office-change-rail :is(button,.office-change-meta){color:var(--office-secondary)}
 body[data-ds-dark-theme] .sbp :is(.sbp-pop,.sbp-light){${DARK}}
+.os-float-place{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--office-secondary);background:var(--office-panel);font-size:14px}
+.os-float-place button{font:inherit;padding:7px 14px;border:1px solid var(--office-divider);border-radius:8px;margin:4px;color:var(--office-label);background:var(--office-raised);cursor:pointer}
+.os-float-place button:hover{background:var(--sbp-hover)}
 body[data-ds-dark-theme] :is(.sbp-website,#officeWebsite) img{filter:invert(1);opacity:.86}
 `;
 
@@ -365,10 +370,10 @@ body[data-ds-dark-theme] :is(.sbp-website,#officeWebsite) img{filter:invert(1);o
  * Adds the stylesheet once per document. HMR can briefly run two copies of this module, so the user count lives on
  * the element itself and the last one out removes it; the newest copy's CSS wins.
  */
-export function mountStyles(document, loadingAsset = 'shimo/kit/static/page/editor-loading.svg') {
+export function mountStyles(document, loadingAsset = 'shimo/kit/static/page/editor-loading.svg', localDocuments = false) {
   if (!document?.head) return () => {};
   const element = document.head.querySelector('style[data-officesdk-p]') ?? document.createElement('style');
-  element.textContent = CSS + editorLoadingCss(loadingAsset);
+  element.textContent = CSS + compactStyle + editorLoadingCss(loadingAsset) + (localDocuments ? nativeFileIconStyles : '');
   element.setAttribute('data-officesdk-p', String(Number(element.getAttribute('data-officesdk-p') || 0) + 1));
   if (!element.parentNode) document.head.appendChild(element);
   let done = false;

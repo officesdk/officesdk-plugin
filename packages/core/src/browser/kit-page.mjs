@@ -1,7 +1,7 @@
 import { officeRibbonTerms } from './ribbon-terms.mjs';
-import {startWriterWithoutRulers} from './writer-start.mjs';
-import {rememberFileZoom,withZoomMenu} from '../../../workspace/file-zoom.mjs';
-import {alignFirstWriterPage, applyCompletedView} from '../../../workspace/completed-view.mjs';
+import {startWriter, writerRulerPreference} from './writer-start.mjs';
+import {rememberFileZoom,restoreFileZoom,withZoomMenu} from '../../../workspace/file-zoom.mjs';
+import {alignFirstWriterPage, applyCompletedView, releaseWriterOrigin} from '../../../workspace/completed-view.mjs';
 import { executeRibbonAction } from '../../../workspace/ribbon-actions.mjs';
 import { createFrameChannel, quietModals, serveAgent } from './frame.mjs';
 
@@ -158,6 +158,11 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
   try {
     const editorModule = await loadEditor(new URL('editor/bundle/offline-editor.js', staticRoot).href);
     const meta = await (await call(fetchImpl, new URL('meta', base))).json();
+    const rulers = meta.suite === 'document' && writerRulerPreference(window, meta.writerRulers, visible => {
+      void call(fetchImpl, new URL('writer-rulers', base), {
+        method: 'POST', body: JSON.stringify({visible}), keepalive: true,
+      }).catch(() => console.warn('officesdk: could not store the ruler setting'));
+    });
     const reviewUrl = new URL('reviews', base);
     const reviews = meta.reviewHistory && createPendingReviews(
       await (await call(fetchImpl, reviewUrl)).json(),
@@ -185,6 +190,12 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     const sheetDictionary = 'sdk-sheet/locales/lizard-service-excel-sdk/' + sheetLanguage + '.js';
     if (window.MutationObserver) officeRibbonTerms(document, sheetLanguage);
     const root = document.getElementById('editor-root');
+    if (meta.suite === 'pdf' && meta.mode === 'view') {
+      // PDF previews have no edit mode. Keep native search, navigation and zoom.
+      const style = document.createElement('style');
+      style.textContent = '#editor-root .pdf-ribbon .toolbar-ribbon-header__mode-button{display:none!important}';
+      document.head.append(style);
+    }
     const preparingPresentation = meta.preparingPresentation === true && meta.suite === 'presentation' && meta.mode === 'view';
     // Mount the same native slide sorter used during generation, while the host
     // holds only a read lease on its blank template. Input belongs to the output
@@ -235,6 +246,69 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
     // Some native shells own persistence. Those hosts have no Kit zoom endpoint.
     const hostZoom = params.get('zoomOwner') === 'host';
     let initialZoom;
+    const writerTaskMode=meta.suite==='document' && meta.mode==='edit' && meta.writerMenuZoom && !hostZoom;
+    const creatingWriter=writerTaskMode && (initiallyBlank || params.get('writerGeneration')==='1');
+    let writerTask, changingZoom=false;
+    const zoomControl=()=>root.querySelector('.editor-statusbar__zoom-value');
+    const percent=()=>parseFloat(zoomControl()?.textContent);
+    const viewport=()=>root.querySelector('.writer-document-preview__scroll');
+    const painted=()=>new Promise(resolve=>window.requestAnimationFrame(()=>window.requestAnimationFrame(resolve)));
+    // A temporary whole-page view belongs to this editor and turn, not the
+    // file's saved preference. A user zoom during the turn takes precedence.
+    async function automaticZoom(work){
+      changingZoom=true;
+      try { return await work(); }
+      finally { changingZoom=false; }
+    }
+    // Fit-page is live: resizes and review panels can change its percentage.
+    // Only a real zoom gesture may turn a transient fit into a file preference.
+    if(writerTaskMode){
+      const zoomIntent=event=>{
+        if(!writerTask || !event.isTrusted || changingZoom)return;
+        const modifier=event.ctrlKey || event.metaKey;
+        const controls=event.target?.closest?.('.editor-statusbar__zoom,.writer-statusbar__zoom-dropdown,[class*="editor-statusbar__zoom-"],[data-menu-binding-token^="root:fit-"],[data-menu-binding-token^="root:zoom"]');
+        if(controls || (modifier && (event.type==='wheel' || ['+','=','-','0'].includes(event.key))) || event.type==='gesturechange')
+          writerTask.inputAt=window.performance.now();
+      };
+      for(const type of ['pointerdown','input','keydown','wheel','gesturechange'])
+        window.addEventListener(type,zoomIntent,{capture:true,passive:true,signal:lifetime.signal});
+    }
+    async function startWriterTask(creating=false){
+      if(!writerTaskMode || writerTask || lifetime.signal.aborted)return;
+      releaseWriterOrigin(document);
+      const scroll=viewport();
+      const task=writerTask={previous:creating?meta.previousZoom:percent(),
+        left:scroll?.scrollLeft??0,top:scroll?.scrollTop??0};
+      task.fitting=automaticZoom(async()=>{
+        if(!zoomControl() || zoomControl().disabled)return false;
+        const applied=await fitWholeWriterPage(document,{timeoutMs:300});
+        await painted();
+        if(applied && creating)viewport()?.scrollTo({left:0,top:0,behavior:'instant'});
+        return applied;
+      }).catch(()=>false);
+      await task.fitting;
+    }
+    async function finishWriterTask(revisionEdit){
+      const task=writerTask;
+      if(!task)return revisionEdit?true:undefined;
+      await task.fitting;
+      if(task.manual){writerTask=undefined;return true;}
+      if(lifetime.signal.aborted)return false;
+      if(task.previous>0){
+        const ok=await automaticZoom(async()=>{
+          const control=zoomControl();
+          if(!control||control.disabled)return false;
+          if(percent()!==task.previous&&!await restoreFileZoom(document,control,task.previous))return false;
+          await painted();
+          if(revisionEdit)viewport()?.scrollTo({left:task.left,top:task.top,behavior:'instant'});
+          else alignFirstWriterPage(document);
+          return percent()===task.previous;
+        });
+        if(ok)writerTask=undefined;
+        return ok;
+      }
+      return undefined;
+    }
     let editor, agent, selection, chrome, rebuilding = null, dirtyNotified = false, printing = false, historyOff, lastHistory;
     let writerOutline, hostFocus = false;
     // Until someone acts on the document — the user's input in the page, or an AI or toolbar operation — a change is
@@ -390,18 +464,24 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
           try { notify(); } finally { viewportBody = undefined; }
         },
       });
-      else if (meta.suite === 'document' && window.MutationObserver) await startWriterWithoutRulers(created, root, lifetime.signal);
+      else if (meta.suite === 'document' && window.MutationObserver) {
+        const collapseComments = meta.ribbonComments === true && (!writerPosition || writerPosition.commentsHidden);
+        await startWriter(created, root, lifetime.signal, rulers.visible, collapseComments);
+      }
       else await created.start();
       editor = created;
       if (meta.mode === 'edit' && window.MutationObserver) {
         chrome?.dispose();
-        chrome = installEditorChrome({ root, window, document, suite: meta.suite, locale, signal: lifetime.signal, onWebsite:()=>channel.notify('open-website'), onGeometry:()=>selection?.layoutChanged(), onStatusInset: dockBottom => channel.notify('document-ui', { dockBottom }) });
-        // Starting a slide plan locks pointer input. Finish restoring the native ribbon first.
-        if (meta.suite === 'presentation') await chrome.ready;
+        chrome = installEditorChrome({ root, window, document, suite: meta.suite, ribbonComments: meta.ribbonComments,
+          commentUser:meta.ribbonComments === true && meta.suite === 'document' ? meta.user : undefined, locale, signal: lifetime.signal, onWebsite:()=>channel.notify('open-website'), onGeometry:()=>selection?.layoutChanged(), onStatusInset: dockBottom => channel.notify('document-ui', { dockBottom }) });
+        // Restore the ribbon before locking slide input or measuring the Writer page.
+        if (meta.suite === 'presentation' || (meta.suite === 'document' && meta.ribbonComments === true)) await chrome.ready;
       }
       if (meta.suite === 'document') {
         if (window.MutationObserver) {
-          writerOutline = installWriterOutline({root, window, document, locale, signal: lifetime.signal});
+          writerOutline = installWriterOutline({root, window, document, locale, rulers,
+            onOutlineOpen:()=>channel.notify('document-ui',{outlineOpened:true}),
+            documentName: meta.writerOutlineTree === true ? meta.name : undefined, signal: lifetime.signal});
           writerOutline.focusMode(hostFocus);
         }
         // Limit the font correction to our meeting template; it survives opening an already saved file.
@@ -412,18 +492,41 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
               root.setAttribute('data-meeting-font-fix', '');
           });
         } catch (error) { console.warn('officesdk: meeting font detection unavailable', error); }
-        if(!writerPosition && !meta.previousZoom && !(hostZoom && params.has('previousZoom')))initialZoom=fitWholeWriterPage(document);
+        // Reflowing revisions after hiding comment balloons briefly disables zoom.
+        // A click during that interval silently loses the user's saved percentage.
+        if (meta.ribbonComments === true) {
+          for (let i = 0; i < 30 && !lifetime.signal.aborted && root.querySelector('.editor-statusbar__zoom-value')?.disabled; i++) {
+            await new Promise(resolve => setTimeout(resolve, 16));
+          }
+        }
+        if(creatingWriter && !writerPosition){
+          initialZoom=startWriterTask(true);
+        }else if(!writerPosition && !meta.previousZoom && !(hostZoom && params.has('previousZoom'))){
+          initialZoom=meta.writerMenuZoom ? applyCompletedView(document,'document',undefined,undefined,true,editor.api?.writer?.Word) : fitWholeWriterPage(document);
+        }
       }
       if(!preparingPresentation&&!playbackFrame&&(!hostZoom||writerPosition)){
-        initialZoom=Promise.resolve(initialZoom).then(()=>rememberFileZoom(document,meta.suite,writerPosition?.zoom ?? meta.previousZoom,
-          value=>hostZoom ? undefined : call(fetchImpl,new URL('zoom',base),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({value})}))).catch(()=>{});
+        // Observe the new automatic scale without recording it as a manual choice.
+        initialZoom=Promise.resolve(initialZoom).then(()=>rememberFileZoom(document,meta.suite,writerPosition?.zoom ?? (creatingWriter ? percent() : meta.previousZoom) ??
+          (meta.writerMenuZoom ? parseFloat(root.querySelector('.editor-statusbar__zoom-value')?.textContent) : undefined),
+          value=>{
+            if(hostZoom||changingZoom)return;
+            if(writerTask && !writerTask.manual){
+              if(writerTask.inputAt===undefined || window.performance.now()-writerTask.inputAt>800)return;
+              writerTask.manual=true;
+            }
+            return call(fetchImpl,new URL('zoom',base),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({value})});
+          })).catch(()=>{});
       }
-      if (writerPosition || (meta.suite === 'document' && meta.previousZoom)) {
+      if(creatingWriter)await initialZoom;
+      if (writerPosition || (!creatingWriter && meta.suite === 'document' && meta.previousZoom)) {
         await initialZoom;
         await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
         // Writer centers a restored zoom. Only a live recovery has a reading position to preserve.
-        if (writerPosition) root.querySelector('.writer-document-preview__scroll')?.scrollTo({...writerPosition.offset, behavior:'instant'});
-        else alignFirstWriterPage(document);
+        if (writerPosition) {
+          releaseWriterOrigin(document);
+          root.querySelector('.writer-document-preview__scroll')?.scrollTo({...writerPosition.offset, behavior:'instant'});
+        } else alignFirstWriterPage(document);
       }
       watchHistory();
       agent = createAgent?.({ editor, document, channel, view: base, locale, writerImages: images });
@@ -441,7 +544,9 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
           // Recover the same live Writer view at the user's reading position.
           const scroll = meta.suite === 'document' && root.querySelector('.writer-document-preview__scroll');
           const zoom = scroll && parseFloat(root.querySelector('.editor-statusbar__zoom-value')?.textContent);
-          const writerPosition = scroll && zoom > 0 ? {zoom, offset:{left:scroll.scrollLeft, top:scroll.scrollTop}} : undefined;
+          const writerPosition = scroll && zoom > 0 ? {zoom,
+            commentsHidden: !!root.querySelector('.toolbar-ribbon-header__comment-button[aria-pressed="false"]'),
+            offset:{left:scroll.scrollLeft, top:scroll.scrollTop}} : undefined;
           selection?.dispose();
           selection = undefined;
           chrome?.dispose();
@@ -524,25 +629,37 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         return agent.inspect(args);
       },
       // An AI edit or undo returns once its changes reached the Host, with the page's change count.
-      apply: (args, abort) => {
+      apply: async (args, abort) => {
         acted = true;
+        if(writerTaskMode){await initialZoom;await startWriterTask();abort?.throwIfAborted();}
         return meta.mode !== 'edit' ? Promise.reject(new PageError('read-only', `This ${SUITE_NOUN[meta.suite] ?? 'document'} is open read only.`))
           : agent ? commit(abort,()=>delivered(agent.apply(args, abort, undefined, selection?.takeChatPreview()))) : Promise.reject(new PageError('unsupported-operation', 'This editor has no AI support.'));
       },
       // Selection rewrite: the conversation's state, the answer to a request, and the model's replacement.
       composer: async args => selection ? selection.composer(args) : { ok: false },
       documentUi: async args => {
+        if(typeof args?.reviewSpace?.single==='boolean'){
+          writerOutline?.reviewSpace(args.reviewSpace);
+          return {ok:true};
+        }
         if(args?.readingView){
           await initialZoom;
           if(meta.previousZoom&&!args.readingView.generated)return {applied:true};
           const {fontPx,points}=args.readingView;
-          return {applied:await applyCompletedView(document,meta.suite,fontPx,points)};
+          const restore=()=>applyCompletedView(document,meta.suite,fontPx,points,meta.writerMenuZoom,editor.api?.writer?.Word);
+          if(!writerTaskMode)return {applied:await restore()};
+          const completed=await finishWriterTask(args.readingView.revisionEdit);
+          if(completed!==undefined)return {applied:completed};
+          const applied=await automaticZoom(restore);
+          if(applied)writerTask=undefined;
+          return {applied};
         }
         if (args?.beginTableStage && meta.mode === 'edit' && agent?.beginTableStage) { await agent.beginTableStage(); return {ok:true}; }
         if (args?.fillProjectTable && meta.mode === 'edit' && agent?.fillProjectTable) { await agent.fillProjectTable(args.fillProjectTable, args.tableKind); return {ok:true}; }
         if (args?.freezeTableStage && meta.mode === 'edit' && agent?.freezeTableStage) { await agent.freezeTableStage(); return {ok:true}; }
         if (args?.endTableStage && agent?.endTableStage) { agent.endTableStage(); return {ok:true}; }
         if (args?.beginCreation && meta.mode === 'edit' && agent?.beginCreation) {
+          if(writerTaskMode){await initialZoom;await startWriterTask(true);}
           const start = agent.beginCreation(args.beginCreation);
           await selection?.refresh?.();
           await start;
@@ -577,8 +694,9 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       },
       submitChatRegion: args => selection?.submitChatRegion(args) ?? {handled:false},
       selectionStatus: async args => selection ? selection.status(args) : { ok: false },
-      rewrite: (args, abort) => {
+      rewrite: async (args, abort) => {
         acted = true;
+        if(writerTaskMode){await initialZoom;await startWriterTask();abort?.throwIfAborted();}
         return meta.mode !== 'edit' ? Promise.reject(new PageError('read-only', `This ${SUITE_NOUN[meta.suite] ?? 'document'} is open read only.`))
           : selection && typeof agent?.rewriteSelection === 'function' ? commit(abort,()=>delivered(selection.rewrite(args, abort)))
             : typeof agent?.rewriteSelection === 'function' ? delivered(agent.rewriteSelection(args, abort).then(outcome => outcome.reply))

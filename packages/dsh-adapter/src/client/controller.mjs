@@ -101,7 +101,10 @@ export class DocumentController {
       const openLease = async () => {
         for (const delay of [120,350,0]) {
           signal.throwIfAborted();
-          try { return await this.call('open', {path:this.source.path,revision,mode}, NEVER); }
+          const commentAuthor = mode === 'edit' && /\.docx$/i.test(this.source.path) && this.wordAuthor
+            ? await this.wordAuthor().catch(() => undefined) : undefined;
+          signal.throwIfAborted();
+          try { return await this.call('open', {path:this.source.path,revision,mode,...(commentAuthor && {commentAuthor})}, NEVER); }
           catch (error) {
             if (!delay || mode === 'preview' || !(error?.code === 'officesdk/not-found' || error?.code === 'officesdk/unavailable' && error?.details?.source?.startsWith('workspace-file/'))) throw error;
             await new Promise(resolve => this.scheduler.setTimeout(resolve,delay));
@@ -113,8 +116,14 @@ export class DocumentController {
       const lease = await Promise.race([opening, new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))])
         .catch(error => { if (!signal.aborted) throw error; opening.then(release, () => {}); });
       if (signal.aborted) { release(lease); return; }
-      if (!lease || typeof lease.id !== 'string' || lease.revision !== revision || !['docx', 'xlsx', 'pptx'].includes(lease.format)) throw new Error('Invalid document lease');
+      if (!lease || typeof lease.id !== 'string' || lease.revision !== revision || (!['docx', 'xlsx', 'pptx'].includes(lease.format) && !(lease.format === 'pdf' && lease.backend === 'kit' && lease.mode === 'view'))) throw new Error('Invalid document lease');
       this.lease = lease;
+      // A desktop selection is bound to this view, even if a replacement
+      // lease later resolves the same path to a different file.
+      if (this.selectedOriginal) {
+        this.selectedOriginal = undefined;
+        this.autosaveApproved = false;
+      }
       // Electron can suspend animation frames in a covered window. Only the renderer
       // may wait for visibility. The host open RPC above always has a deadline.
       const doc = this.events.document;
@@ -133,7 +142,9 @@ export class DocumentController {
       const url = new URL(hostUrl(lease.entry, this.base));
       url.searchParams.set('revision', String(revision));
       this.readingView = lease.readingView;
-      if (lease.creating) this.awaitingCreationEnd = true;
+      this.writerEditing = false;
+      this.awaitingCreationEnd = Boolean(lease.creating);
+      if (lease.creating && lease.format === 'docx') url.searchParams.set('writerGeneration','1');
       url.searchParams.set('parentOrigin', new URL(this.base).origin);
       // The interface language the tab opened with: the Kit page's editor language, selection UI and AI overlay follow it.
       if (this.locale) url.searchParams.set('lang', this.locale);
@@ -155,7 +166,7 @@ export class DocumentController {
         // PPT's toolbar undo/redo stay in place, unavailable, until the new frame announces its history.
         history: lease.backend === 'kit' && lease.format === 'pptx' ? { canUndo: false, canRedo: false } : undefined,
         // Kit reports whether this Session may write the file; outside its writable roots the user authorizes edits once.
-        access: lease.access, authorized: lease.access === undefined || lease.access === 'allowed' || this.autosaveApproved === true });
+        access: lease.access, authorized: lease.access === undefined || lease.access === 'allowed' || (lease.access === 'outside' && this.autosaveApproved === true) });
       this.scheduleRenew(lease.expiresInMs);
       this.scheduleAccessPoll();
     } catch (error) {
@@ -234,8 +245,17 @@ export class DocumentController {
       if (!this.stopped) this.awaitingCreationEnd = true;
       throw error;
     }
+    this.writerEditing = false;
     this.readingView = {generated:true, points};
     await this.applyReadingView();
+  }
+
+  // Keep the full page across consecutive tool calls in one DSH turn.
+  finishWriterEdit() {
+    if (!this.writerEditing || this.turnRunning || this.awaitingCreationEnd || this.aiWrites || this.stopped) return;
+    this.writerEditing = false;
+    this.readingView = {generated:true, revisionEdit:true};
+    void this.applyReadingView();
   }
 
   async applyReadingView() {
@@ -244,7 +264,7 @@ export class DocumentController {
     this.scheduler.clearTimeout(this.readingRetry);
     this.applyingReadingView=true;
     try{
-      const result=await this.agent('documentUi',{readingView:{generated:pending.generated,points:pending.points,fontPx:this.lease?.format==='docx'?undefined:clientFontPixels(this.frame.ownerDocument)}});
+      const result=await this.agent('documentUi',{readingView:{generated:pending.generated,...(pending.revisionEdit&&{revisionEdit:true}),points:pending.points,fontPx:this.lease?.format==='docx'?undefined:clientFontPixels(this.frame.ownerDocument)}});
       if(result?.applied&&this.readingView===pending)this.readingView=undefined;
     }catch{/* The next ready or tab activation retries an interrupted editor. */}
     finally{
@@ -256,15 +276,17 @@ export class DocumentController {
     }
   }
 
-  post(message) { this.frame?.contentWindow?.postMessage(message, this.origin); }
+  post(message) { if(this.externalWindow)return this.externalWindow.post(message);this.frame?.contentWindow?.postMessage(message, this.origin); }
 
   /** Calls `listener` on each press inside the editor page; returns the unsubscribe. */
   onPress(listener) { (this.pressListeners ??= new Set()).add(listener); return () => this.pressListeners.delete(listener); }
 
   onMessage(event) {
-    if (!this.lease) return;
+    if (!this.lease || this.externalWindow) return;
     const message = acceptFrameMessage(event, { frame: this.frame, origin: this.origin, id: this.lease.id, revision: this.revision });
-    if (!message) return;
+    if(message)this.applyFrameMessage(message);
+  }
+  applyFrameMessage(message) {
     if (message.event === 'ready') { this.scheduler.clearTimeout(this.timer); this.set({ loading: false, ready: true, reconnecting:false }); this.request?.loaded?.(this.lease.version); this.settleReady(); this.onReady?.();
       const pending = this.pendingAdoption;
       this.pendingAdoption = undefined;
@@ -277,7 +299,8 @@ export class DocumentController {
     }
     else if (message.event === 'failed') {
       if (message.rebuild === true && this.state.backend === 'kit') return void this.reopen();
-      if (this.state.backend === 'kit') return void this.fallBackToPreview(message);
+      // A PDF has no Core preview. Retrying Kit as its own fallback would loop.
+      if (this.state.backend === 'kit' && this.lease?.format !== 'pdf') return void this.fallBackToPreview(message);
       this.fail(new Error(message.message || 'Document rendering failed'));
     }
     else if (message.event === 'dirty') {
@@ -290,6 +313,7 @@ export class DocumentController {
     else if (message.event === 'open-website') this.onOpenWebsite?.();
     else if (message.event === 'selection-request') { if (this.state.mode === 'edit' && /^[A-Za-z0-9_-]{1,64}$/.test(message.requestId ?? '')) void this.onSelectionRequest?.(message); }
     else if (message.event === 'document-ui' && this.documentUi && this.state.mode === 'edit') {
+      if(message.outlineOpened===true)this.onOutlineOpened?.();
       if (message.permission === 'always' || message.permission === 'ask') this.setAiPermission(message.permission);
       if ('chatSelection' in message) this.chatSelection=message.chatSelection ?? undefined;
       if (Array.isArray(message.restoredChanges)) {
@@ -411,7 +435,12 @@ export class DocumentController {
     const { id } = this.lease, revision = this.revision;
     const writes = AI_WRITES.has(op) || (op==='changeDetail' && args.action==='remove');
     if (writes) this.set({ aiBusy: (this.aiWrites = (this.aiWrites ?? 0) + 1) > 0 });
-    const done = () => { if (writes) this.set({ aiBusy: (this.aiWrites -= 1) > 0 }); };
+    const wordEdit = this.lease.format === 'docx' && (op === 'apply' || op === 'rewrite');
+    if (wordEdit) this.writerEditing = true;
+    const done = () => {
+      if (writes) this.set({ aiBusy: (this.aiWrites -= 1) > 0 });
+      if (writes && id === this.lease?.id) this.finishWriterEdit();
+    };
     return new Promise((resolve, reject) => {
       const kind = `agent:${requestId}`;
       const onAbort = () => {
@@ -526,7 +555,7 @@ export class DocumentController {
     if (!this.state.ready || this.state.mode!=='edit' || this.state.backend!=='kit') return;
     await this.flushEditor({settle:true});
     if (this.state.dirty || this.state.unstaged) {
-      if (!this.state.authorized) throw Error('请先授权保存原文件');
+      if (!this.state.authorized) throw Error(this.localOriginal ? '请先保存原文件' : '请先授权保存原文件');
       await this.save({auto:true,approved:this.autosaveApproved===true});
       if(this.state.dirty || this.state.unstaged)throw Error('仍有修改待保存');
     }
@@ -611,6 +640,21 @@ export class DocumentController {
       await this.refreshAccess();
       if (this.lease === lease) this.scheduleAccessPoll();
     }, ACCESS_POLL_MS);
+  }
+
+  get localOriginal() {
+    return this.lease?.localOwner === true && this.state.backend === 'kit' && this.state.mode === 'edit' &&
+      this.state.access === 'outside' && this.state.ready && !this.stopped && !this.state.error;
+  }
+
+  // A trusted picker/drop selects this single document. Never flush a
+  // recovered draft, AI changes or another tab merely because it opened.
+  selectOriginal(address) {
+    if (!this.localOriginal || this.address !== address || this.lease.unsaved || this.state.dirty ||
+        this.state.unstaged || this.state.diskChanged || this.state.diverged) return;
+    this.selectedOriginal = this.lease.id;
+    this.autosaveApproved = true;
+    this.set({ authorized: true });
   }
 
   /** The user authorizes editing the original file: what the editor holds is written now, then autosaved. */
@@ -715,6 +759,7 @@ export class DocumentController {
     await this.flushEditor();
     const result = await this.call('exportTo', { id: this.lease.id, editRevision: this.editRevision, target: 'download' });
     this.download?.(hostUrl(result.url, this.base), result.name);
+    if(this.download)this.set({downloadReceipt:{name:result.name,serial:Date.now()}});
     return result;
   }
   /** Save As: a copy of what the editor holds; `overwrite` replaces an existing file, `approved` the owner's place. */
@@ -728,6 +773,7 @@ export class DocumentController {
   async downloadDraft(draftId) {
     const result = await this.call('exportDraft', { draftId, target: 'download' }, undefined);
     this.download?.(hostUrl(result.url, this.base), result.name);
+    if(this.download)this.set({downloadReceipt:{name:result.name,serial:Date.now()}});
     return result;
   }
 
@@ -778,6 +824,7 @@ export class DocumentController {
   }
 
   closeSession(deferRelease = false) {
+    if(this.externalWindow){this.externalWindow.dispose();this.state={...this.state,nativeFloat:false};}
     this.scheduler.clearTimeout(this.readingRetry);
     this.pendingAdoption = undefined;
     // Agent requests belong to one frame; a replaced or released session cannot answer them.

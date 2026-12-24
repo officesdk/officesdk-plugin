@@ -27,10 +27,30 @@ export function writerWorkBands(document,elements,rects) {
   });
 }
 
-export function createWriterSelectionSizer(root) {
+// Writer keeps a normal selection over the amber range after submitting a
+// comment. Match all its native fragments on this page, never unrelated runs.
+function markCommentSelection(svg, selection) {
+  const ranges = Array.from(svg.querySelectorAll('rect[data-paint-key^="comment-underlay:comment:"]:not([data-paint-key$=":border-bottom"])'));
+  const same = ranges.length && selection.every(rect => ranges.some(range =>
+    ['x','y','width','height'].every(key => Math.abs(Number(rect.getAttribute(key))-Number(range.getAttribute(key))) < .1)));
+  for (const rect of selection) rect.toggleAttribute('data-office-comment-selection', Boolean(same));
+}
+
+export function createWriterSelectionSizer(root, comments = false) {
   return () => {
     const pages = new Map();
-    for (const rect of root.querySelectorAll(SELECTION)) {
+    const selection = root.querySelectorAll(SELECTION);
+    if (comments && selection.length) {
+      const groups = new Map();
+      for (const rect of selection) {
+        const svg = rect.ownerSVGElement;
+        if (!svg || rect.getAttribute('data-paint-key')?.endsWith(':border-bottom')) continue;
+        if (!groups.has(svg)) groups.set(svg, []);
+        groups.get(svg).push(rect);
+      }
+      for (const [svg, group] of groups) markCommentSelection(svg, group);
+    }
+    for (const rect of selection) {
       const svg = rect.ownerSVGElement, m = rect.getScreenCTM();
       if (!svg || !m || m.a <= 0 || m.d <= 0 || Math.abs(m.b) + Math.abs(m.c) > .001) continue;
       // Read the SDK attributes so our CSS adjustment never feeds back into the next drag frame.

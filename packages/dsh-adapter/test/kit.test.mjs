@@ -279,3 +279,17 @@ test('only target-in-use on a shared Kit open asks the user to close the desktop
     return true;
   });
 });
+
+test('Word author is scoped to the owner view and cannot replace the protection uid', async t => {
+  const { service, scope } = await load(t);
+  const input = { name:' 晴晓 ', uid:'untrusted', color:4, avatar:'https://unused.invalid' };
+  const doc = await service.open(scope, 'a.docx', 1, 'edit', input, signal());
+  assert.equal(doc.localOwner, true);
+  const user = service.wordAuthors.get(service.kitDocs.views.get(doc.id));
+  assert.match(user.uid, /^local:/);
+  assert.equal(user.name, '晴晓');
+  assert.equal(user.color, 4);
+  assert.equal(user.avatar, undefined);
+  const sheet = await service.open(scope, 'book.xlsx', 1, 'edit', input, signal());
+  assert.equal(service.wordAuthors.has(service.kitDocs.views.get(sheet.id)), false);
+});

@@ -8,6 +8,17 @@ const SLOT = 'conversation.input.dock';
 const NS = 'officesdkDocumentContext';
 const SEND_LABELS = new Set(['发送消息', '排队发送', '插话发送', 'Send message', 'Queue message', 'Steer']);
 
+export function composerSubmit(event) {
+  const takeover=event.target.closest?.('[data-slot="conversation.composer"]');
+  if (takeover && !event.target.closest('[data-chain-overlay-fallback="conversation.composer"]')) return false;
+  if(event.type==='click'){
+    const trigger=event.target.closest?.('[data-composer-card] button');
+    return SEND_LABELS.has(trigger?.getAttribute('aria-label')) && !trigger.disabled;
+  }
+  return event.type==='keydown' && event.key==='Enter' && !event.repeat && !event.isComposing && event.keyCode!==229 &&
+    !event.shiftKey && !!event.target.closest?.('[data-lexical-editor],textarea');
+}
+
 export function documentTarget(sidebar, controllers, sessionId) {
   if (!sessionId || sidebar?.mounted?.getSnapshot() !== sessionId || !sidebar.isExpanded?.()) return undefined;
   const tab = sidebar.active?.();
@@ -139,13 +150,7 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
       const seat = root.current?.closest('[data-composer-seat]');
       if (!seat || seat.closest?.('.office-chat-decisions') || target?.mode !== 'edit' || input?.phase !== 'plain') return undefined;
       const rememberTarget = event => {
-        const takeover=event.target.closest?.('[data-slot="conversation.composer"]');
-        if (takeover && !event.target.closest('[data-chain-overlay-fallback="conversation.composer"]')) return;
-        const trigger = event.type === 'click'
-          ? event.target.closest?.('[data-composer-card] button')
-          : undefined;
-        if (event.type === 'click' && (!SEND_LABELS.has(trigger?.getAttribute('aria-label')) || trigger.disabled)) return;
-        if (event.type === 'keydown' && (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229 || event.shiftKey || !event.target.closest?.('[data-lexical-editor],textarea'))) return;
+        if (!composerSubmit(event)) return;
         const controller = readTarget(id);
         const entry = composers.get(id);
         const draft = entry?.draft ?? '';
@@ -204,10 +209,15 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
   function ParallelMessage({ node, renderFactorySlot }) {
     const message = parallelMessage(node);
     if (!message) return null;
-    return h('div', {className:'office-sent-edit'},
+    // Keep replies from older conversations readable without a live session.
+    const voice=node.voice || node.commandId?.startsWith('cmd-officesdk-voice-');
+    return h('div', {className:'office-sent-edit','data-office-voice':voice||undefined},
       renderFactorySlot('conversation.chat.user.content', {
         content: {text:message.text, attachments:[], extraBlocks:[]}, facts:{}, interactive:false
       }),
+      node.outcome?.kind==='success' && node.outcome.text && (voice?
+        h('div',{className:'os-agent-reply'},...node.outcome.text.split(/\n\n+/u).map((part,i)=>h('p',{key:i},part))):
+        h('p',{className:'office-edit-reply'},node.outcome.text)),
       message.error && h('p', {role:'alert',className:'office-edit-reply'}, message.error));
   }
   const messageSlot = 'conversation.chat.commandview';

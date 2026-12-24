@@ -62,7 +62,12 @@ export function createDocOverlay(document, { showStatus = true, followParagraphP
   let busy = false, frameId;
   const stop = event => { event.preventDefault?.(); event.stopImmediatePropagation?.(); event.stopPropagation?.(); };
   const guardKeys = event => { if (busy && !(event.type === 'keydown' && VIEW_KEYS.has(event.key) && !event.shiftKey)) stop(event); };
-  const guardPress = event => { if (busy) stop(event); };
+  const guardPress = event => {
+    if (!busy) return;
+    // Writer's own tracks are navigation controls even during an AI write.
+    if (event.target?.closest?.('.writer-document-preview__scrollbar > .ui-scrollbar__track')) return;
+    stop(event);
+  };
   for (const type of KEYS) document.addEventListener(type, guardKeys, true);
   for (const type of PRESSES) (view ?? document).addEventListener?.(type, guardPress, true);
 

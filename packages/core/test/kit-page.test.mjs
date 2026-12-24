@@ -1,9 +1,52 @@
-import {alignFirstWriterPage} from '../../workspace/completed-view.mjs';
+import {collapseWriterComments} from '../src/browser/writer-start.mjs';
+import {alignFirstWriterPage,writerBodyPoints,releaseWriterOrigin} from '../../workspace/completed-view.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attachmentKind, createChangeQueue, fitWholeWriterPage, pageLocale, startKitPage, suiteMountOptions, usesSharedCatalog, ACT_EVENTS } from '../src/browser/kit-page.mjs';
 import { injectWorkerSource, installSheetMediaBridge, sheetMediaReference, startSheetEditor } from '../src/browser/kit-sheet-assets.mjs';
 import { frameCommand } from '../src/browser/frame.mjs';
+
+test('Writer measures body text across pages independently of cover, table, caption or selection',async()=>{
+  let loads=0;
+  const paragraph=(style,size,length,extra={})=>({style,text:'x'.repeat(length),font:{size},...extra,
+    load(property){assert.equal(property,'font/size');loads++;}});
+  const items=[paragraph('Title',32,80),paragraph('Normal',14,50),paragraph('Caption',9,90),
+    paragraph('Normal',8,70,{tableNestingLevel:1}),...Array.from({length:70},()=>paragraph('BodyIndent',10.5,100))];
+  const Word={run:fn=>fn({document:{body:{paragraphs:{items,load(){}}}},sync:async()=>{}})};
+  assert.equal(await writerBodyPoints(Word),10.5);assert.equal(loads,32);
+  items.splice(0,items.length,paragraph('Normal',11,0));
+  assert.equal(await writerBodyPoints(Word),11);
+  assert.equal(await writerBodyPoints({}),undefined);
+});
+
+test('Writer can collapse the comment rail in overflow without changing the active tab or canvas', async () => {
+  const controller = new AbortController();
+  const toolbar = {style:{minWidth:'42px'}};
+  let selected = 'start', toggles = 0, list = false, active = true, shown = true;
+  const tab = name => ({isConnected:true, click(){ selected=name; }, getAttribute(){return String(selected===name);}});
+  const root = {querySelector(selector) {
+    if (selector.includes('comment-button')) return shown;
+    if (selector === '.writer-comment-panel') return list;
+    if (selector === '.writer-toolbar') return toolbar;
+    if (selector.includes('aria-selected')) return tab(selected);
+    if (selector.includes('data-tab-key="review"')) return tab('review');
+    if (selector.includes('review-comment-show.trigger') && selected === 'review' && parseFloat(toolbar.style.minWidth)>600)
+      return {closest:()=>active, click(){ toggles++; }};
+    return null;
+  }};
+  const collapse = () => collapseWriterComments(root,controller.signal);
+  await collapse();
+  assert.equal(toggles,1);
+  assert.equal(selected,'start');
+  assert.equal(toolbar.style.minWidth,'42px');
+  list=true; await collapse();
+  list=false; shown=false; await collapse();
+  shown=true; active=false; await collapse();
+  active=true; controller.abort(); await collapse();
+  assert.equal(toggles,1);
+  assert.equal(selected,'start');
+  assert.equal(toolbar.style.minWidth,'42px');
+});
 
 test('Writer completion resets both scroll tracks without measuring the page or changing zoom', () => {
   for (const target of ['.writer-document-preview__scroll', '.writer-next-workbench__viewport']) {
@@ -17,6 +60,22 @@ test('Writer completion resets both scroll tracks without measuring the page or 
     assert.deepEqual([scroll.scrollLeft,scroll.scrollTop],[0,0]);
   }
   assert.doesNotThrow(()=>alignFirstWriterPage({querySelector:()=>null}));
+});
+
+test('a wide Word page starts at the origin, then a live restoration owns the reading position',()=>{
+  const win=Object.assign(new EventTarget(),{setTimeout,clearTimeout});
+  const doc=Object.assign(new EventTarget(),{defaultView:win,scrollLeft:94,scrollTop:330,clientWidth:581,scrollWidth:769,
+    querySelector:()=>doc,scrollTo:({top,left})=>Object.assign(doc,{scrollLeft:left,scrollTop:top})});
+  alignFirstWriterPage(doc);
+  assert.deepEqual([doc.scrollLeft,doc.scrollTop],[0,0]);
+  doc.body=win;
+  win.dispatchEvent(new Event('pointerdown'));
+  doc.scrollLeft=94;
+  doc.dispatchEvent(new Event('scroll'));
+  assert.equal(doc.scrollLeft,0);
+  releaseWriterOrigin(doc);
+  doc.scrollTop=399;doc.scrollLeft=35;doc.dispatchEvent(new Event('scroll'));
+  assert.deepEqual([doc.scrollLeft,doc.scrollTop],[35,399]);
 });
 
 test('a delayed Writer zoom may not recenter the page, but user input wins immediately', () => {

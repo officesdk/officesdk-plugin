@@ -129,8 +129,8 @@ export class KitDocuments {
     await Promise.allSettled([view.queue, view.writing, ...view.pending]);
   }
 
-  constructor({ kit, authorize, stat, writeAccess, exportRoot, now = () => Date.now(), viewTtlMs = 15 * 60_000, warn, platform = process.platform, rename: renameFile = rename }) {
-    Object.assign(this, { kit, stat, writeAccess, exportRoot, now, viewTtlMs, warn, platform, renameFile });
+  constructor({ kit, authorize, pdfPreview = false, stat, writeAccess, exportRoot, now = () => Date.now(), viewTtlMs = 15 * 60_000, warn, platform = process.platform, rename: renameFile = rename }) {
+    Object.assign(this, { kit, pdfPreview, stat, writeAccess, exportRoot, now, viewTtlMs, warn, platform, renameFile });
     this.authorize = (peer, scope, signal, request) => authorize(peer, scope, signal ?? peer?.signal ?? new AbortController().signal, request);
     // A lost channel makes every view of that Kit stale: the page reopens and rebuilds its editor.
     kit.on?.('down', ({ generation }) => {
@@ -170,12 +170,15 @@ export class KitDocuments {
   async open(scope, filePath, peer, { mode = 'edit', signal, bundledPreview } = {}) {
     // Only the host supplies this installed, immutable template. A preparation
     // view never obtains a writer on it or resolves a user-supplied disk path.
-    if (bundledPreview) mode = 'view';
+    // A PDF is a snapshot, never an editable suite or a Save As destination.
+    const pdf = this.pdfPreview && /\.pdf$/i.test(filePath);
+    if (bundledPreview || pdf) mode = 'view';
     await this.authorize(peer, scope, signal, { action: mode === 'edit' ? 'edit' : 'open', path: filePath });
     const { absolutePath, version } = bundledPreview
       ? { absolutePath: bundledPreview, version: 'bundled-blank-presentation' }
       : await this.stat(scope, filePath, signal);
     const real = await realpath(absolutePath);
+    if (pdf && !/\.pdf$/i.test(real)) fail('unsupported-format', 'Expected a PDF file.');
     if (this.#disposing) fail('unavailable', 'The document service is stopping.');
     return this.#inFile(real, async () => {
       const client = await this.#client();
@@ -216,7 +219,7 @@ export class KitDocuments {
     try {
       for (const key of Object.keys(opened)) if (PRIVATE_KEYS.has(key.toLowerCase())) fail('unavailable', 'The document service returned a private field.');
       // A record Kit opened as another suite gets no view; it is never discarded (that would drop unsaved edits).
-      const expected = suiteOf(real);
+      const expected = this.pdfPreview && mode === 'view' && /\.pdf$/i.test(filePath) && /\.pdf$/i.test(real) ? 'pdf' : suiteOf(real);
       if (!expected || opened.suite !== expected) fail('unsupported-format', `This file opened as ${opened.suite}, not as ${expected ?? 'a supported document'}.`);
       if (typeof opened.content !== 'string' || !opened.content.trim()) fail('invalid-format', 'The document service returned no content.');
       // The same tab reopening (a reload, a disk change) takes over its own writer view at once instead of waiting
@@ -451,6 +454,7 @@ export class KitDocuments {
 
   async #export(view, peer, { target, signal } = {}) {
     this.#ready(view, 'export');
+    if (view.suite === 'pdf') fail('read-only', 'PDF preview cannot be exported.');
     const { extension } = SUITES[view.suite];
     let file, replaced;
     if (target === 'download') {

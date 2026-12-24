@@ -26,6 +26,29 @@ export function withZoomMenu(doc, control, run) {
   return next;
 }
 
+// Set a percentage through the editor, without attaching a second observer.
+export async function restoreFileZoom(doc,control,previous) {
+  const win=doc.defaultView;
+  const wait=ms=>new Promise(resolve=>win.setTimeout(resolve,ms));
+  return withZoomMenu(doc,control,async()=>{
+    let input;
+    for(let i=0;i<12&&!input;i++){
+      await wait(20);
+      input=[...doc.querySelectorAll('input.ui-input-number__input')].find(el=>el.getClientRects().length&&el.value.includes('%'));
+    }
+    if(input){
+      const set=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;
+      input.focus({preventScroll:true});set.call(input,String(previous));
+      input.dispatchEvent(new win.Event('input',{bubbles:true}));
+      input.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true}));
+      input.blur();
+      await wait(30);
+      return true;
+    }
+    return false;
+  });
+}
+
 // The native status bar tracks zoom from its menu, keyboard shortcuts and gestures.
 export async function rememberFileZoom(doc,suite,previous,write) {
   const win=doc.defaultView;
@@ -41,21 +64,7 @@ export async function rememberFileZoom(doc,suite,previous,write) {
   }
   if(!(read(control)>0))return;
   if(previous>0 && previous!==read(control)){
-    await withZoomMenu(doc,control,async()=>{
-      let input;
-      for(let i=0;i<12&&!input;i++){
-        await wait(20);
-        input=[...doc.querySelectorAll('input.ui-input-number__input')].find(el=>el.getClientRects().length&&el.value.includes('%'));
-      }
-      if(input){
-        const set=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;
-        input.focus({preventScroll:true});set.call(input,String(previous));
-        input.dispatchEvent(new win.Event('input',{bubbles:true}));
-        input.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true}));
-        input.blur();
-        await wait(30);
-      }
-    });
+    await restoreFileZoom(doc,control,previous);
   }
   let last=previous || 0;
   const track=()=>{

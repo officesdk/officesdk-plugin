@@ -328,6 +328,26 @@ test('client: the Host\'s save notice reaches the tab without a reply', async ()
   assert.deepEqual(replies, []);
 });
 
+test('client: a Group can report aggregate text but cannot receive text edits, even in auto mode', async () => {
+  for (const operation of [{ op: 'setText', text: 'new' }, { op: 'replaceText', find: 'old', replace: 'new' },
+    { op: 'setFont', bold: true }, { op: 'setAlignment', align: 'Center' }]) {
+    const controller = fakeController();
+    const agent = controller.agent;
+    controller.agent = async (...args) => {
+      const result = await agent(...args);
+      if (args[0] === 'inspect') result.slides[0].shapes[0].type = 'Group';
+      return result;
+    };
+    const { bridge, replies } = bridgeFor(controller);
+    const id = { slideId: 's1', shapeId: 't' };
+    await bridge.serve('s1', { requestId: 'r1', kind: 'edit', path: 'a.pptx', auto: true,
+      ops: [{ op: 'setGeometry', ...id, left: 100 }, { ...operation, ...id }] });
+    assert.equal(replies[0].code, 'invalid-edit');
+    assert.match(replies[0].message, /Group/);
+    assert.ok(!controller.calls.some(([name]) => ['propose', 'apply'].includes(name)));
+  }
+});
+
 test('client: invalid plans and declines never reach apply; other formats are refused', async () => {
   const declined = fakeController({ approve: false });
   let { bridge, replies } = bridgeFor(declined);

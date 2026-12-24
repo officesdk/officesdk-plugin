@@ -80,7 +80,7 @@ if (!values['skip-build']) {
   let esbuild;
   try { ({ build: esbuild } = createRequire(path.join(repo, 'tooling', 'package.json'))('esbuild')); }
   catch { throw new Error('esbuild is missing: run npm ci --prefix tooling --ignore-scripts'); }
-  const bundled = [...await bundleAdapter({ esbuild, repo }), ...await bundleKitPage({ esbuild, repo })];
+  const bundled = [...await bundleAdapter({ esbuild, repo, version: values.version }), ...await bundleKitPage({ esbuild, repo })];
   const notices = [];
   for (const name of [...new Set(bundled)].sort()) {
     let meta = {};

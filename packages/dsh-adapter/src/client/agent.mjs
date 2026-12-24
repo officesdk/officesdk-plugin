@@ -276,6 +276,15 @@ export class AgentBridge {
     let plan;
     try { plan = validatePptxOps(command.ops, deck); }
     catch (error) { throw failure(error.code ?? 'invalid-edit', error.message); }
+    // Kit exposes a group's combined text, but a Group cannot own a text frame.
+    // Reject the batch before approval or auto-apply. replaceText is now a setText.
+    for (const step of plan.steps) {
+      if (!step.shapeId || !['setText', 'setFont', 'setAlignment'].includes(step.op)) continue;
+      const slide = deck.slides.find(item => item.id === step.slideId);
+      if (slide?.shapes.some(item => item.id === step.shapeId && item.type === 'Group')) {
+        throw failure('invalid-edit', 'Cannot edit text on a Group. Read the slide again and target an individual text box or ask the user to edit it in the canvas.');
+      }
+    }
     // A file the model is generating (the Host decides): no card, the tab says so and offers Stop instead. After the
     // user pressed Stop in this tab the card is back even if the Host has not heard of it yet.
     const auto = command.auto === true && !controller.state.generating?.stopped;
