@@ -1,3 +1,4 @@
+import { localScope, workspaceLocation } from './workspace-scope.mjs';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
@@ -45,7 +46,8 @@ export function createWriter({ ctx, workspaceFiles, dataRoot, writableRoots, ato
   async function checked(scope, path, { approved = false } = {}) {
     if (!isLocalFileSystem(ctx.get('fs'))) fail('unsupported-operation', 'This filesystem does not support saving here.');
     const policy = await policyFor(scope);
-    const absolute = isAbsolute(path) ? path : resolve(scope.workspaceRoot, path);
+    const { workspaceRoot } = localScope(scope);
+    const absolute = isAbsolute(path) ? path : resolve(workspaceRoot, path);
     const target = await canonicalTarget(absolute);
     if (policy.mode === 'read-only') fail('sandbox-denied', 'The Session is read only.');
     if (policy.mode === 'workspace-write') {
@@ -59,7 +61,7 @@ export function createWriter({ ctx, workspaceFiles, dataRoot, writableRoots, ato
     await mkdir(dirname(lock), { recursive: true, mode: 0o700 });
     return atomic.withFileLock(lock, operation);
   }
-  const current = async (scope, path, signal) => { try { return await workspaceFiles.stat(scope, path, signal); } catch (error) { throw fromWorkspaceFile(error); } };
+  const current = async (scope, path, signal) => { try { return await workspaceFiles.stat(scope, workspaceLocation(scope, path), signal); } catch (error) { throw fromWorkspaceFile(error); } };
   return {
     async replace(scope, path, data, { expectedVersion, approved = false }, signal) {
       const before = await current(scope, path, signal);

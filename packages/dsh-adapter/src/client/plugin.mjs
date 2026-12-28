@@ -336,7 +336,7 @@ export function install(ctx, React, environment = {}) {
       // The last save before switching files: the editor takes no input until it is done.
       view.locked ? h('div', { 'data-shimo-lock': true, style: { position: 'absolute', inset: 0, cursor: 'progress' } }) : null,
       showFocusChat && view.diverged ? h(FocusDecision,{controller},overlay) : overlay, !showFocusChat && proposal,
-      showFocusChat && h(FocusChat,{key:resourceAddress,controller,period:view.focusPeriod,frameFullscreen,playing,registry:composers,openDeck:path=>deckOpener(sidebarOf,hostPlatform).openDeck(controller.source.sessionId,path),renderFactorySlot,pendingInteraction,proposal,bottom:view.dockBottom,en:t?.('lang')==='en'})),
+      showFocusChat && h(FocusChat,{key:resourceAddress,controller,period:view.focusPeriod,frameFullscreen,playing,registry:composers,openDeck:path=>deck.openDeck(controller.source.sessionId,path),renderFactorySlot,pendingInteraction,proposal,bottom:view.dockBottom,en:t?.('lang')==='en'})),
       view.ready && view.mode==='edit' && hostInteractions({editorChanges:props=>h(ChangeRail,props)}).showChanges({key:resourceAddress,controller,coordinateOutline:view.format==='docx',revealed:view.revealedChange,anchors:view.changeAnchors,records:view.changes ?? controller?.documentUi?.changes,en:t?.('lang')==='en'}));
   }
 
@@ -508,7 +508,7 @@ export function install(ctx, React, environment = {}) {
       }
       setOpen(null);
       controller.set({ saveState: undefined, saveFailed: undefined, saveFailedSeen: undefined });
-      try { await replaceWith(fileAddress(sessionId, copy.path, controller.platform)); }
+      try { await replaceWith(fileAddress(sessionId, copy.resourcePath ?? copy.path, controller.platform)); }
       catch (error) {
         // The tab stays on the original after all: its edits are the user's again.
         controller.abandoning = false;
@@ -940,7 +940,11 @@ export function install(ctx, React, environment = {}) {
     const view = controllers.get(id)?.state;
     return view?.mode === 'edit' && view.authorized === true && !view.error;
   });
-  registerToolViews(ctx, React, { store: toolViews, deck: deckOpener(sidebarOf, hostPlatform) });
+  const deck = deckOpener(sidebarOf, hostPlatform, async (sessionId, path) => {
+    const target = await bridge?.call(sessionId, 'probe', { path, kind: 'file' }).catch(() => undefined);
+    return target?.resourcePath ?? path;
+  });
+  registerToolViews(ctx, React, { store: toolViews, deck });
   const stores = registerStyleRecommendations(ctx, ctx.connection?.rpc);
   registerDocumentContext(ctx, React, { sidebarOf, controllers, composers, document: doc, createPortal: environment.createPortal, subscribeTabs:subscribeToTabEdits });
   // The model's style recommendation, above the input box.

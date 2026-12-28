@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {checkDsh,inDshRange} from '../bin/dsh-check.mjs';
@@ -10,6 +10,18 @@ test('bounds include prereleases and fail closed on unknown grammar',()=>{
   for(const version of ['0.2.1-rc.2','0.3.0-rc.0','0.4.0-alpha.1'])assert.equal(inDshRange(version,both),false);
   assert.equal(inDshRange('0.3.0-rc.1','^0.3'),null);
   assert.equal(inDshRange(null,both),null);
+});
+test('DSH 0.4 admission matches the current plugin, advertised capabilities and runtime peers',async()=>{
+  const read=async name=>JSON.parse(await readFile(new URL('../../dsh-adapter/'+name+'.json',import.meta.url),'utf8'));
+  const manifest=await read('package');
+  const range=manifest.engines.dsh;
+  assert.equal((await read('capabilities')).requires.dsh,range);
+  for(const [name,peer] of Object.entries(manifest.peerDependencies)){
+    if(name.startsWith('@deepseek-ai/dsh-'))assert.equal(peer,range,name);
+  }
+  for(const v of ['0.2.1-rc.3','0.3.0-rc.5','0.4.0-rc.1','0.4.0-rc.10','0.4.0','0.4.1'])assert.equal(inDshRange(v,range),true,v);
+  for(const v of ['0.2.1-rc.2','0.3.0-rc.0','0.4.0-alpha.3','0.4.0-rc.0','0.5.0-rc.1','0.5.0','1.0.0'])assert.equal(inDshRange(v,range),false,v);
+  assert.equal(inDshRange('0.4.0-rc.1',both),false);
 });
 test('an enabled but incompatible DSH plugin is never reported as running',async t=>{
   const home=await mkdtemp(join(tmpdir(),'dsh-check-'));

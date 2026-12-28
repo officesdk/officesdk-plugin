@@ -1,7 +1,16 @@
 {
   "v": 1,
-  "latestReleased": "1.0.12",
+  "latestReleased": "1.0.13",
   "entries": [
+    {
+      "version": "1.0.13",
+      "highlights": [
+        "支持 DeepSeek Harness 0.4。"
+      ],
+      "highlightsEn": [
+        "Added support for DeepSeek Harness 0.4."
+      ]
+    },
     {
       "version": "1.0.12",
       "highlights": [

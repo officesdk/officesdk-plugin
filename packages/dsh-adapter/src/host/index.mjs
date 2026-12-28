@@ -1,3 +1,4 @@
+import { localScope, workspaceLocation } from './workspace-scope.mjs';
 import { DocumentWindows } from './document-window.mjs';
 import {workbookFontPoints} from '../../../workspace/workbook-font.mjs';
 import { pptTemplate } from './template-match.mjs';
@@ -340,6 +341,7 @@ export default class ShimoPreview extends TypertRemoteService {
       commentAuthor = undefined;
     }
     return this.remote(async peer => {
+      workspaceFileScope = localScope(workspaceFileScope);
       const pdf = this.pdfPreview && /\.pdf$/i.test(path ?? '');
       const selected = mode ?? 'view';
       if (selected === 'ppt-preparation') {
@@ -412,7 +414,7 @@ export default class ShimoPreview extends TypertRemoteService {
   /** `autosave: false` when the tab falls back to a preview (spec §13.4): the Kit view closes without saving. */
   async release(workspaceFileScope, id, autosave, signal) {
     return this.remote(peer => {
-      if(!this.isKit(id))return this.suite.release(workspaceFileScope,id,signal,peer);
+      if(!this.isKit(id))return this.suite.release(localScope(workspaceFileScope),id,signal,peer);
       // A successful import invalidates the editor. Its owner still needs to
       // retire the obsolete lease, without renewing it or reviving a dead Kit.
       const view = this.kitDocs.views.get(id);
@@ -425,7 +427,7 @@ export default class ShimoPreview extends TypertRemoteService {
   }
   async renew(workspaceFileScope, id, signal) {
     return this.remote(peer => {
-      if (!this.isKit(id)) return this.suite.renew(workspaceFileScope, id, signal, peer);
+      if (!this.isKit(id)) return this.suite.renew(localScope(workspaceFileScope), id, signal, peer);
       try { this.kitDocs.view(id, peer); } catch (error) { throw fromKit(error); }
       return { expiresInMs: this.kitDocs.viewTtlMs };
     }, signal);
@@ -450,7 +452,7 @@ export default class ShimoPreview extends TypertRemoteService {
         throw new SuiteError('forbidden','This action requires a local Office file.');
       const request=signal??peer.signal;
       await this.suite.authorize(peer,workspaceFileScope,request,'open',path,0);
-      const file=await this.ctx.workspaceFiles.stat(workspaceFileScope,path,request);
+      const file=await this.ctx.workspaceFiles.stat(workspaceFileScope,workspaceLocation(workspaceFileScope,path),request);
       return revealOriginal(file.absolutePath);
     },signal);
   }
@@ -464,7 +466,7 @@ export default class ShimoPreview extends TypertRemoteService {
       if (view.scope.sessionId !== workspaceFileScope.sessionId) throw new SuiteError('forbidden', 'This file belongs to another session.');
       if(typeof action?.float==='string'){
         if(!this.documentWindows)return {unsupported:true};
-        if(workspaceFileScope.workspaceRoot!==view.scope.workspaceRoot || peer.remote?.principal?.kind!=='owner')
+        if(localScope(workspaceFileScope).workspaceRoot!==view.scope.workspaceRoot || peer.remote?.principal?.kind!=='owner')
           throw new SuiteError('forbidden','This window belongs to a different workspace.');
         if(action.float==='open')await this.suite.authorize(peer,workspaceFileScope,signal ?? peer.signal,'open',view.path,0);
         return this.documentWindows.handle(view,peer,action,signal ?? peer.signal);
@@ -517,7 +519,7 @@ export default class ShimoPreview extends TypertRemoteService {
   }
   async rebind(workspaceFileScope, id, revision, diverged, signal) {
     return this.remote(async peer => {
-      if (!this.isKit(id)) return this.suite.rebind(workspaceFileScope, id, revision, { diverged: diverged === true }, signal, peer);
+      if (!this.isKit(id)) return this.suite.rebind(localScope(workspaceFileScope), id, revision, { diverged: diverged === true }, signal, peer);
       // The file is still what this view opened or saved, or the tab reopens (source-changed).
       try { return { revision, state: 'active', ...(await this.kitDocs.checkDisk(id, peer, signal)) }; }
       catch (error) { throw fromKit(error); }
@@ -534,14 +536,14 @@ export default class ShimoPreview extends TypertRemoteService {
         try { return { ...(await this.kitDocs.save(id, peer, { approved: approved === true, overwrite: overwrite === true, signal })), editRevision }; }
         catch (error) { throw fromKit(error); }
       }
-      return this.suite.save(workspaceFileScope, id, { editRevision, approved: approved === true }, signal, peer);
+      return this.suite.save(localScope(workspaceFileScope), id, { editRevision, approved: approved === true }, signal, peer);
     }, signal);
   }
   async exportTo(workspaceFileScope, id, editRevision, target, signal) {
     return this.remote(async peer => {
       // Save As: the owner's choice of place allows writing outside the workspace, as approving a save does.
       if (target?.approved === true && peer.principal !== 'owner') throw new SuiteError('forbidden', 'Only the owner can approve writing outside the workspace.');
-      if (!this.isKit(id)) return this.suite.exportTo(workspaceFileScope, id, { editRevision, target }, signal, peer);
+      if (!this.isKit(id)) return this.suite.exportTo(localScope(workspaceFileScope), id, { editRevision, target }, signal, peer);
       try {
         if (target === 'download') {
           const { token, name } = await this.kitDocs.exportDownload(id, peer, { signal });
@@ -559,7 +561,11 @@ export default class ShimoPreview extends TypertRemoteService {
   async probe(workspaceFileScope, path, kind, signal) {
     return this.remote(async peer => {
       if (!this.kitDocs) throw new SuiteError('unsupported-operation', 'Picking files needs the document service.');
-      try { return await this.kitDocs.probe(workspaceFileScope, path, peer, { kind: kind === 'folder' ? 'folder' : 'file', signal }); }
+      try {
+        const scope = localScope(workspaceFileScope);
+        const picked = await this.kitDocs.probe(scope, path, peer, { kind: kind === 'folder' ? 'folder' : 'file', signal });
+        return scope.roots ? { ...picked, resourcePath: workspaceLocation(scope, path).path } : picked;
+      }
       catch (error) { throw fromKit(error); }
     }, signal);
   }
@@ -680,7 +686,7 @@ export default class ShimoPreview extends TypertRemoteService {
       await this.skillsForUi(['shimo-pptx'], signal);
       const ids = this.styleIds({ refresh: true });
       const styles = styleCards(this.styleRoot, ids, text => this.ctx.logger?.('officesdk/styles')?.warn?.(text));
-      return { styles, defaultStyle: this.defaultStyleFor(workspaceFileScope.workspaceRoot).style };
+      return { styles, defaultStyle: this.defaultStyleFor(localScope(workspaceFileScope).workspaceRoot).style };
     }, signal);
   }
   /** The recommendation strip: this Session's open recommendation as cards with reasons (marking it shown), or null. */
@@ -694,7 +700,7 @@ export default class ShimoPreview extends TypertRemoteService {
       const warn = text => this.ctx.logger?.('officesdk/styles')?.warn?.(text);
       const cards = styleCards(this.styleRoot, suggestion.candidates.map(item => item.style).filter(id => ids.includes(id)), warn);
       const reasons = new Map(suggestion.candidates.map(item => [item.style, item.reason]));
-      const fallback = this.defaultStyleFor(workspaceFileScope.workspaceRoot).style;
+      const fallback = this.defaultStyleFor(localScope(workspaceFileScope).workspaceRoot).style;
       let defaultCard = null;
       try { defaultCard = styleCard(this.styleRoot, fallback, { thumb: false }); } catch {}
       return { id: suggestion.id, topic: suggestion.topic, candidates: cards.map(card => ({ ...card, reason: reasons.get(card.id) ?? '' })), defaultStyle: defaultCard ?? { id: fallback, name: { zh: fallback, en: fallback } } };
@@ -742,7 +748,7 @@ export default class ShimoPreview extends TypertRemoteService {
       if (typeof path !== 'string' || !path) throw new SuiteError('invalid-path', 'path is required.');
       const request = validateSelectionRequest(selectionRequest);
       if (/\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase() !== request.kind) throw new SuiteError('invalid-edit', 'The selection does not match the document type.');
-      const record = this.selections.create(workspaceFileScope.sessionId, { path, realPath: await this.realPathOf(workspaceFileScope, path), name: basename(path), request, lang: selectionLanguage === 'en' ? 'en' : 'zh' });
+      const record = this.selections.create(workspaceFileScope.sessionId, { path, realPath: await this.realPathOf(localScope(workspaceFileScope), path), name: basename(path), request, lang: selectionLanguage === 'en' ? 'en' : 'zh' });
       record.tracked = selectionRequest.trackRange===true;
       return { id: record.id, message: selectionMessage(record) };
     }, signal);
@@ -822,15 +828,19 @@ export default class ShimoPreview extends TypertRemoteService {
       throw error;
     }
   }
-  async listDrafts(workspaceFileScope, signal) { return this.remote(peer => this.suite.listDrafts(workspaceFileScope, signal, peer), signal); }
-  async discardDraft(workspaceFileScope, draftId, signal) { return this.remote(peer => this.suite.discardDraft(workspaceFileScope, draftId, signal, peer), signal); }
-  async exportDraft(workspaceFileScope, draftId, target, signal) { return this.remote(peer => this.suite.exportDraft(workspaceFileScope, draftId, { target }, signal, peer), signal); }
+  async listDrafts(workspaceFileScope, signal) { return this.remote(peer => this.suite.listDrafts(localScope(workspaceFileScope), signal, peer), signal); }
+  async discardDraft(workspaceFileScope, draftId, signal) { return this.remote(peer => this.suite.discardDraft(localScope(workspaceFileScope), draftId, signal, peer), signal); }
+  async exportDraft(workspaceFileScope, draftId, target, signal) { return this.remote(peer => this.suite.exportDraft(localScope(workspaceFileScope), draftId, { target }, signal, peer), signal); }
 
   /** Client long poll for AI document commands addressed to this Session. */
   async agentNext(workspaceFileScope, confirmDelivery, signal) {
     return this.remote(async peer => {
       await this.suite.authorize(peer, workspaceFileScope, signal ?? peer.signal, 'edit', '', 0);
-      return this.agents.next(workspaceFileScope.sessionId, AbortSignal.any([signal, peer.signal].filter(Boolean)), confirmDelivery === true);
+      const command = await this.agents.next(workspaceFileScope.sessionId, AbortSignal.any([signal, peer.signal].filter(Boolean)), confirmDelivery === true);
+      // The 0.4 sidebar also stats the resource itself. Keep the tool's path
+      // unchanged, but give the tab the absolute spelling used by the file tree.
+      if (!command?.path || !workspaceFileScope.roots) return command;
+      return { ...command, resourcePath: workspaceLocation(workspaceFileScope, command.path).path };
     }, signal);
   }
   async agentAlive(workspaceFileScope, requestId, deliveryToken, signal) {
@@ -1029,13 +1039,13 @@ export default class ShimoPreview extends TypertRemoteService {
   async scopeOf(sessionId) {
     const scope = await this.ctx.typert.lookups.get('workspaceFileScope')?.resolve(sessionId);
     if (!scope || scope.sessionId !== sessionId) throw new SuiteError('forbidden', 'The Session is no longer available.');
-    return scope;
+    return localScope(scope);
   }
 
   /** AI tool: open the document beside the conversation and describe it. `callId` lets the Client label the chat row. */
   async vacantPresentationTarget(sessionId, path, signal) {
     const scope = await this.scopeOf(sessionId);
-    try { await this.ctx.workspaceFiles.stat(scope, path, signal); }
+    try { await this.ctx.workspaceFiles.stat(scope, workspaceLocation(scope, path), signal); }
     catch (error) { return ['ENOENT','workspace-file/not-found'].includes(error?.code); }
     return false;
   }

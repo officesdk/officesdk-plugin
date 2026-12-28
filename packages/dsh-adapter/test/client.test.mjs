@@ -72,6 +72,8 @@ test('AI edit permission is private to the document and destructive operations s
 test('session addresses only; absolute addresses never borrow a Session', () => {
   assert.deepEqual(parseSource('dsh-resource://file/session/s1/docs/a%20b.docx'), { sessionId: 's1', path: 'docs/a b.docx' });
   assert.deepEqual(parseSource('dsh-resource://file/session/s1//etc/hosts.docx'), { sessionId: 's1', path: '/etc/hosts.docx' });
+  assert.throws(() => parseSource('dsh-resource://file/session/s1/a.docx?rev=1&host=remote'), /local Session/);
+  assert.deepEqual(parseSource('dsh-resource://file/session/s1/a%3Fhost%3Dfile.docx?rev=2'), { sessionId:'s1', path:'a?host=file.docx' });
   assert.throws(() => parseSource('dsh-resource://file/absolute/Users/a.docx'), /Session/);
   assert.throws(() => parseSource('https://x/a.docx'), /Session/);
   assert.throws(() => parseSource('dsh-resource://file/session/s1/%E0%A4%A'), /encoded/);

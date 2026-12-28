@@ -362,9 +362,14 @@ export function createCardFocus(sidebarOf,probe,canWrite=()=>false) {
     const key=pathKey(path,cwd);
     let tabs=officeTabs(sidebar,sessionId,canWrite);
     let match=tabs.find(entry=>pathKey(entry.path,cwd)===key);
-    if(!match&&tabs.length&&probe){
+    let resourcePath=path;
+    if(!match&&probe){
       const resolve=async file=>{
-        try{return (await probe(sessionId,file))?.realPath;}catch{return undefined;}
+        try{
+          const target=await probe(sessionId,file);
+          if(file===path&&target?.resourcePath)resourcePath=target.resourcePath;
+          return target?.realPath;
+        }catch{return undefined;}
       };
       const [real,...opened]=await Promise.all([path,...tabs.map(entry=>entry.path)].map(resolve));
       if(!current())return;
@@ -375,7 +380,7 @@ export function createCardFocus(sidebarOf,probe,canWrite=()=>false) {
     if(sidebar.isExpanded?.()===false)sidebar.toggleExpanded?.();
     if(match)sidebar.focus(match.tab.id);
     else if(!fullscreen && openFile)await openFile(path);
-    else await sidebar.openResource(fileAddress(sessionId,path,/^[A-Za-z]:[\\/]|^\\\\/.test(path)?'win32':undefined),{revealIfOpened:true});
+    else await sidebar.openResource(fileAddress(sessionId,resourcePath,/^[A-Za-z]:[\\/]|^\\\\/.test(path)?'win32':undefined),{revealIfOpened:true});
     if(!fullscreen||!current())return;
     const target=sidebar.commandTarget?.(null);
     if(!target||target.sessionId!==sessionId||(match&&target.tabId!==match.tab.id))return;

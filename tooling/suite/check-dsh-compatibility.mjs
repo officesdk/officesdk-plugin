@@ -13,8 +13,8 @@ const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const manifest = json(join(adapter, 'package.json'));
 const range = manifest.engines.dsh;
 assert.equal(json(join(adapter, 'capabilities.json')).requires.dsh, range);
-const accepted = ['0.2.1-rc.3', '0.2.1', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0', '0.3.1'];
-const rejected = ['0.2.1-rc.2', '0.3.0-beta.1', '0.3.0-rc.0', '0.4.0-0', '0.4.0-rc.1', '0.4.0', '1.0.0'];
+const accepted = ['0.2.1-rc.3', '0.2.1', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.5', '0.3.0', '0.3.1', '0.4.0-rc.1', '0.4.0-rc.10', '0.4.0', '0.4.1'];
+const rejected = ['0.2.1-rc.2', '0.3.0-beta.1', '0.3.0-rc.0', '0.4.0-0', '0.4.0-alpha.3', '0.4.0-rc.0', '0.5.0-0', '0.5.0-rc.1', '0.5.0', '1.0.0'];
 
 for (const root of roots) {
   const host = createRequire(resolve(root, 'package.json'));

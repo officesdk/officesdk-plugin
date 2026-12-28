@@ -15,10 +15,17 @@ export { fileAddress as sessionAddress } from './address.mjs';
  * Opening a Session's file from its chat row: the same address the AI's tab uses (so no second editor for the same
  * file), and only for the Session the right Sidebar shows (the one the bridge serves); `subscribeDeck` follows it.
  */
-export function deckOpener(sidebarOf, platform) {
+export function deckOpener(sidebarOf, platform, resolveResource) {
   return {
     // `platform`: the Host's, as a value or a getter, the same one AgentBridge spells the AI tab's address with.
-    openDeck: (sessionId, path) => sidebarOf()?.openResource?.(fileAddress(sessionId, path, typeof platform === 'function' ? platform() : platform)),
+    openDeck: async (sessionId, path) => {
+      const sidebar = sidebarOf();
+      if (resolveResource) {
+        path = await resolveResource(sessionId, path);
+        if (sidebar?.mounted?.getSnapshot?.() !== sessionId || sidebarOf() !== sidebar) return;
+      }
+      return sidebar?.openResource?.(fileAddress(sessionId, path, typeof platform === 'function' ? platform() : platform));
+    },
     canOpenDeck: sessionId => { const sidebar = sidebarOf(); return typeof sidebar?.openResource === 'function' && sidebar.mounted?.getSnapshot?.() === sessionId; },
     subscribeDeck: listener => sidebarOf()?.mounted?.subscribe?.(listener) ?? (() => {}),
   };
@@ -130,7 +137,7 @@ export class AgentBridge {
 
   /** The picker uses workspace-relative paths; models may name that very tab by its absolute path. */
   async documentAddress(sessionId, path, command) {
-    const address = this.address(sessionId, path, command);
+    const address = this.address(sessionId, command?.resourcePath ?? path, command);
     const open = this.controllers.byAddress;
     if (open.has(address)) return address;
     const tab = Array.from(open.values()).find(item => item.source?.sessionId === sessionId && item.probe);

@@ -2,6 +2,9 @@
 export function parseSource(address) {
   const prefix = 'dsh-resource://file/session/';
   if (typeof address !== 'string' || !address.startsWith(prefix)) throw new Error('Documents open only from a Session file address');
+  // DSH 0.4 marks execution-host addresses in the query. Dropping it would alias a local file.
+  const query = address.split('#', 1)[0].split('?').slice(1).join('?');
+  if (new URLSearchParams(query).getAll('host').some(Boolean)) throw new Error('OfficeSDK requires a local Session file');
   let parts;
   try { parts = address.slice(prefix.length).split(/[?#]/, 1)[0].split('/').map(decodeURIComponent); }
   catch { throw new Error('Invalid encoded document address'); }

@@ -1,13 +1,14 @@
+import { workspaceLocation } from './workspace-scope.mjs';
 import { fromWorkspaceFile } from './errors.mjs';
 
-/** Core's SourceProvider is WorkspaceFiles' own shape; only failures need translating. */
+/** Translate the host file protocol and errors at the SourceProvider boundary. */
 export function createSource(workspaceFiles) {
   return {
     async stat(scope, path, signal) {
-      try { return await workspaceFiles.stat(scope, path, signal); } catch (error) { throw fromWorkspaceFile(error); }
+      try { return await workspaceFiles.stat(scope, workspaceLocation(scope, path), signal); } catch (error) { throw fromWorkspaceFile(error); }
     },
     async readBytes(scope, path, options, signal) {
-      try { return await workspaceFiles.readBytes(scope, path, options, signal); } catch (error) { throw fromWorkspaceFile(error); }
+      try { return await workspaceFiles.readBytes(scope, workspaceLocation(scope, path, options), options, signal); } catch (error) { throw fromWorkspaceFile(error); }
     },
   };
 }

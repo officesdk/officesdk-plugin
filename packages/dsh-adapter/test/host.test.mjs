@@ -9,6 +9,8 @@ import { writableRoots } from '@deepseek-ai/dsh-sandbox';
 import { SandboxedFileSystem } from '@deepseek-ai/dsh-fs-sandbox';
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local';
 import { SuiteError } from '../../core/src/index.mjs';
+import { createSource } from '../src/host/source.mjs';
+import { localScope } from '../src/host/workspace-scope.mjs';
 import { createAuthorizer } from '../src/host/authorizer.mjs';
 import { fromWorkspaceFile, principalKey, toRemote } from '../src/host/errors.mjs';
 import { canonicalTarget, createWriter, isLocalFileSystem } from '../src/host/writer.mjs';
@@ -237,4 +239,55 @@ test('POST origin must be this host or the desktop app scheme', () => {
   assert.equal(sameOrigin('http://127.0.0.1:9999', req), false);
   assert.equal(sameOrigin('null', req), false);
   assert.equal(sameOrigin('file://127.0.0.1:7788', req), false);
+});
+
+test('0.4 workspace locations preserve the session, byte ranges, sibling resources and cancellation', async t => {
+  const f = await workspace(t);
+  const current = { sessionId: 's', roots: [{ host: { kind: 'local' }, rootDir: f.ws }] };
+  const request = signal(), file = join(f.ws, 'a.docx'), range = { offset: 0, length: 1 };
+  const source = createSource({ stat: (...args) => args, readBytes: (...args) => args });
+  assert.equal(localScope(current).workspaceRoot, f.ws);
+  assert.equal(current.workspaceRoot, undefined);
+  assert.deepEqual(await source.stat(current, 'a.docx', request), [current, { path: file }, request]);
+  assert.deepEqual(await source.readBytes(current, file, { range }, request), [current, { path: file }, { range }, request]);
+  assert.deepEqual(await source.readBytes(current, 'pic.png', { baseFile: file }, request),
+    [current, { path: 'pic.png' }, { baseFile: file }, request]);
+  assert.deepEqual(await source.readBytes(scope(f), 'a.docx', { range }, request), [scope(f), 'a.docx', { range }, request]);
+  for (const bad of [undefined, '', 'a\0b']) await assert.rejects(source.stat(current, bad, request), code('invalid-path'));
+});
+
+test('0.4 refuses remote, ambiguous and changed bindings before opening a local file', async t => {
+  const f = await workspace(t), local = { host: { kind: 'local' }, rootDir: f.ws };
+  let current = { sessionId: 's', roots: [local] };
+  const owner = { remote: { principal: { kind: 'owner' } } };
+  const auth = createAuthorizer({ typert: { lookups: new Map([['workspaceFileScope', { resolve: async () => current }]]) } });
+  const opened = localScope(current);
+  const check = () => auth.authorize(owner, opened, signal(), { action: 'save', path: 'a.docx' });
+  await check();
+  for (const roots of [null, [], [local, local], [{ ...local, rootDir: '.' }], [{ ...local, host: { kind: 'exec-host', id: 'remote' } }]]) {
+    current = { ...scope(f), roots };
+    await assert.rejects(check(), code('forbidden'));
+    const files = createSource({ stat: () => assert.fail('no disk access') });
+    await assert.rejects(files.stat(current, 'a.docx', signal()), code('forbidden'));
+  }
+  current = { sessionId: 's', roots: [{ ...local, rootDir: f.outside }] };
+  await assert.rejects(check(), code('forbidden'));
+});
+
+test('0.4 create and replace use local absolute locations with the live write policy and stale-version check', async t => {
+  const f = await workspace(t), current = { sessionId: 's', roots: [{ host: { kind: 'local' }, rootDir: f.ws }] };
+  const files = { stat(s, location) {
+    assert.equal(s, current);
+    assert.deepEqual(location, { path: join(f.ws, 'new.docx') });
+    return workspaceFiles(f.ws).stat(s, location.path);
+  } };
+  const writer = createWriter({ ctx: ctxFor({ ws: f.ws, mode: 'workspace-write' }), workspaceFiles: files,
+    dataRoot: f.data, writableRoots: policy => [policy.workspaceRoot], atomic: { withFileLock, writeFileAtomic } });
+  const { version } = await writer.create(current, 'new.docx', Buffer.from('one'), signal());
+  assert.ok(version);
+  const change = () => writer.replace(current, 'new.docx', Buffer.from('two'), { expectedVersion: version }, signal());
+  await change();
+  await assert.rejects(change(), code('source-changed'));
+  assert.equal(await readFile(join(f.ws, 'new.docx'), 'utf8'), 'two');
+  await assert.rejects(writer.create(current, join(f.outside, 'no.docx'), Buffer.from('out'), signal()), code('sandbox-denied'));
 });

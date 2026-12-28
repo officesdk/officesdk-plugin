@@ -593,3 +593,19 @@ test('tool diagnostics check each registered Office action and release their pro
   for(const fn of effects)fn?.();
   assert.equal(service.officeToolHealth,undefined);
 });
+
+test('0.4 AI commands and chat cards use the absolute sidebar resource, including a switch while resolving', async () => {
+  const file = 'slides/report.pptx', absolute = '/active/' + file;
+  const { bridge, opened } = bridgeFor(fakeController());
+  await bridge.serve('s1', { requestId: 'r', kind: 'read', path: file, resourcePath: absolute });
+  assert.equal(opened[0], sessionAddress('s1', absolute));
+  let mounted = 's1';
+  const tabs = [], sidebar = { openResource: address => tabs.push(address), mounted: { getSnapshot: () => mounted } };
+  const deck = deckOpener(() => sidebar, 'darwin', async () => absolute);
+  await deck.openDeck('s1', file);
+  assert.deepEqual(tabs, [opened[0]]);
+  const stale = deck.openDeck('s1', file);
+  mounted = 's2';
+  await stale;
+  assert.equal(tabs.length, 1);
+});
