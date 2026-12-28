@@ -167,16 +167,17 @@ export class KitDocuments {
    * Opens `path` of the Session for one tab. The first edit-mode view of a document is its writer; any
    * other view — another tab, conversation or principal — is read only.
    */
-  async open(scope, filePath, peer, { mode = 'edit', signal, bundledPreview } = {}) {
+  async open(scope, filePath, peer, { mode = 'edit', signal, bundledPreview, checkedPreview } = {}) {
     // Only the host supplies this installed, immutable template. A preparation
     // view never obtains a writer on it or resolves a user-supplied disk path.
     // A PDF is a snapshot, never an editable suite or a Save As destination.
     const pdf = this.pdfPreview && /\.pdf$/i.test(filePath);
-    if (bundledPreview || pdf) mode = 'view';
+    if (bundledPreview || checkedPreview || pdf) mode = 'view';
     await this.authorize(peer, scope, signal, { action: mode === 'edit' ? 'edit' : 'open', path: filePath });
-    const { absolutePath, version } = bundledPreview
+    // Only the host supplies the private, digest-checked candidate. The client never names a disk path.
+    const { absolutePath, version } = checkedPreview ?? (bundledPreview
       ? { absolutePath: bundledPreview, version: 'bundled-blank-presentation' }
-      : await this.stat(scope, filePath, signal);
+      : await this.stat(scope, filePath, signal));
     const real = await realpath(absolutePath);
     if (pdf && !/\.pdf$/i.test(real)) fail('unsupported-format', 'Expected a PDF file.');
     if (this.#disposing) fail('unavailable', 'The document service is stopping.');
@@ -192,14 +193,14 @@ export class KitDocuments {
       try {
         if (previous) await this.#drain(previous);
         if (!this.#live({ client, generation })) fail('edit-conflict', 'The document service restarted; reopen the document.', { rebuild: true });
-        return await this.#openView({ real, client, generation, signal, scope, filePath, peer, mode, bundledPreview, version, previous });
+        return await this.#openView({ real, client, generation, signal, scope, filePath, peer, mode, bundledPreview, checkedPreview, version, previous });
       } finally {
         if (previous) previous.replacing = false;
       }
     });
   }
 
-  async #openView({ real, client, generation, signal, scope, filePath, peer, mode, bundledPreview, version, previous }) {
+  async #openView({ real, client, generation, signal, scope, filePath, peer, mode, bundledPreview, checkedPreview, version, previous }) {
     const since = this.#clock;
     const markUnknown = () => {
       for (const record of this.#records.values()) if (record.realPath === real && record.client === client) record.unknown = true;
@@ -217,6 +218,17 @@ export class KitDocuments {
     const record = this.#record(client, generation, opened.documentId, real);
     this.#observe(record, opened.unsaved, since);
     try {
+      if (checkedPreview) {
+        // Kit can recognize the hash of its own last export and reuse the live grid.
+        // Validate a clean import of the saved bytes, never an existing view or draft.
+        if (record.realPath !== real || record.dirty || record.unknown || opened.unsaved || opened.diskChanged ||
+            [...this.views.values()].some(v=>!v.closed && v.record===record))
+          fail('edit-conflict', 'The preview must be a clean, private snapshot.');
+        const imported=await client.request('import', {documentId:opened.documentId}, {signal});
+        if (!imported.ok || imported.unsaved!==false || imported.documentId!==opened.documentId ||
+            imported.suite!==opened.suite) fail('unavailable','The saved bytes could not be re-imported.');
+        opened=imported;
+      }
       for (const key of Object.keys(opened)) if (PRIVATE_KEYS.has(key.toLowerCase())) fail('unavailable', 'The document service returned a private field.');
       // A record Kit opened as another suite gets no view; it is never discarded (that would drop unsaved edits).
       const expected = this.pdfPreview && mode === 'view' && /\.pdf$/i.test(filePath) && /\.pdf$/i.test(real) ? 'pdf' : suiteOf(real);
@@ -231,6 +243,7 @@ export class KitDocuments {
       const writer = mode === 'edit' && !this.#writerOf(record);
       const view = { id: randomUUID(), peerId: peer.id, principal: peer.principal ?? 'owner', peer, scope, path: filePath, realPath: real,
         ...(bundledPreview && {preparingPresentation:true}),
+        ...(checkedPreview && {qaPreview:{expected:checkedPreview.expected}}),
         documentId: opened.documentId, record, pending: new Set(), suite: opened.suite, writer, generation, nextSeq: 0, accepted: 0, queue: Promise.resolve(),
         // Kit restarted between the request and now: the document id may belong to the old process.
         stale: this.kit.generation !== generation || Boolean(client.broken) || (this.kit.client !== undefined && this.kit.client !== client),
@@ -340,7 +353,7 @@ export class KitDocuments {
     });
   }
 
-  async #save(view, peer, { approved = false, overwrite = false, signal } = {}) {
+  async #save(view, peer, { approved = false, overwrite = false, signal, expectedSequence, reservation, beforeWrite } = {}) {
     if (!view.writer) fail('read-only', 'Only the editing tab can save this document.');
     this.#ready(view, 'save');
     await this.authorize(peer, view.scope, signal, { action: 'save', path: view.path });
@@ -348,6 +361,13 @@ export class KitDocuments {
     await this.whenIdle(view.id);
     this.#ready(view, 'save');
     if (view.writing) fail('busy','A save is in progress. Wait for the previous save receipt.');
+    // A selected DSH file cannot be written by another tool, a tab close or an autosave.
+    if (view.workspaceReservation && view.workspaceReservation!==reservation)
+      fail('busy', 'Finish or close Office Workspace before saving this file.');
+    if (beforeWrite) await beforeWrite();
+    // A user change can arrive while authorization or the queue above is pending.
+    if (expectedSequence !== undefined && view.nextSeq !== expectedSequence)
+      fail('source-changed', 'The editor changed during save validation.');
     // A change Kit takes after this save frame (the page is not frozen) keeps the document unsaved.
     const accepted = view.accepted;
     // From the write until the new version is known, a disk check waits: the change it sees is this save.
@@ -682,7 +702,7 @@ export class KitDocuments {
       let saved = false;
       const record = view.record;
       if (view.unknown || (view.fault && record.inert)) record.unknown = true;
-      if (autosave && view.writer && !view.stale && view.unsaved && view.principal === 'owner' &&
+      if (autosave && !view.workspaceReservation && view.writer && !view.stale && view.unsaved && view.principal === 'owner' &&
           !view.fault && !view.saveFailed && !view.unknown && !record.unknown && !record.ai && !view.holds.size && this.#live(record)) {
         // #save rechecks the original Session and never grants outside-file approval.
         try { saved = (await this.#save(view, view.peer)).saved; }

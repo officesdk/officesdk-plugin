@@ -36,7 +36,7 @@
         { "id": "ai-tables-charts", "supported": false, "summary": "实时方式暂不插入表格、图表" },
         { "id": "print", "supported": false, "summary": "暂不提供打印" }
       ],
-      "aiTools": ["presentation_plan", "presentation_create", "presentation_suggest_styles", "presentation_read", "presentation_edit", "presentation_undo", "presentation_save"]
+      "aiTools": ["office_workspace", "presentation_plan", "presentation_create", "presentation_suggest_styles", "presentation_read", "presentation_edit", "presentation_undo", "presentation_save"]
     },
     {
       "id": "document",
@@ -53,7 +53,7 @@
         { "id": "ai-tables", "supported": false, "summary": "实时方式暂不插入表格，需要表格时用离线脚本" },
         { "id": "print", "supported": true, "summary": "打开系统打印对话框" }
       ],
-      "aiTools": ["document_create", "document_read", "document_edit", "document_finish_meeting_table", "document_finish_project_table", "document_finish_proposal_table", "document_save", "selection_rewrite"]
+      "aiTools": ["office_workspace", "document_create", "document_read", "document_edit", "document_finish_meeting_table", "document_finish_project_table", "document_finish_proposal_table", "document_save", "selection_rewrite"]
     },
     {
       "id": "spreadsheet",
@@ -70,7 +70,7 @@
         { "id": "ai-undo", "supported": false, "summary": "AI 修改不能自动撤销，出错或停止时保留已完成步骤" },
         { "id": "print", "supported": false, "summary": "暂不提供打印" }
       ],
-      "aiTools": ["spreadsheet_create", "spreadsheet_read", "spreadsheet_edit", "spreadsheet_save", "selection_rewrite"]
+      "aiTools": ["office_workspace", "spreadsheet_create", "spreadsheet_read", "spreadsheet_edit", "spreadsheet_save", "selection_rewrite"]
     }
   ]
 }

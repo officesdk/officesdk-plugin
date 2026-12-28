@@ -63,7 +63,7 @@ export function createWriter({ ctx, workspaceFiles, dataRoot, writableRoots, ato
   }
   const current = async (scope, path, signal) => { try { return await workspaceFiles.stat(scope, workspaceLocation(scope, path), signal); } catch (error) { throw fromWorkspaceFile(error); } };
   return {
-    async replace(scope, path, data, { expectedVersion, approved = false }, signal) {
+    async replace(scope, path, data, { expectedVersion, approved = false, beforeWrite }, signal) {
       const before = await current(scope, path, signal);
       const target = await checked(scope, before.absolutePath, { approved });
       const probe = await lstat(target);
@@ -71,8 +71,11 @@ export function createWriter({ ctx, workspaceFiles, dataRoot, writableRoots, ato
       return locked(target, async () => {
         const latest = await current(scope, path, signal);
         if (latest.version !== expectedVersion || latest.absolutePath !== before.absolutePath) fail('source-changed', 'The document changed before it could be saved.');
+        const mode=(await stat(target)).mode & 0o777;
+        // Generation can stop or the user can edit while waiting for the path lock.
+        if (beforeWrite) await beforeWrite(target);
         signal.throwIfAborted();
-        await atomic.writeFileAtomic(target, data, { mode: (await stat(target)).mode & 0o777 });
+        await atomic.writeFileAtomic(target, data, { mode });
         const written = await current(scope, path, signal);
         return { version: written.version, absolutePath: written.absolutePath };
       });

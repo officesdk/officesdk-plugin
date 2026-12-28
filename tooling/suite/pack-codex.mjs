@@ -3,7 +3,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 
-export async function buildCodex({repo,scratch,layer,output,version,build,shipNotices,includeOfficeIntent=false}) {
+export async function buildCodex({repo,scratch,layer,output,version,build,shipNotices,includeOfficeIntent=false,officeQA}) {
   const source=path.join(repo,'adapters/native/codex');
   const dest=path.join(scratch,'codex');
   const recipe=path.join(dest,'assembly');
@@ -17,6 +17,10 @@ export async function buildCodex({repo,scratch,layer,output,version,build,shipNo
   }
   await fs.copyFile(path.join(source,'assemble.mjs'),path.join(recipe,'assemble.mjs'));
   for(const f of ['LICENSE','THIRD-PARTY-NOTICES.md','icon.svg','skills','templates','.mcp.json','mcp.json','.codex-plugin','plugin.json'])await fs.cp(path.join(source,f),path.join(dest,f),{recursive:true});
+  if (officeQA) {
+    await fs.cp(officeQA,path.join(dest,'skills/office-qa'),{recursive:true,
+      filter:file=>!['__pycache__','.DS_Store'].includes(path.basename(file))});
+  }
   // Prompt access is opt-in for local validation. Keep ordinary builds unchanged.
   if(includeOfficeIntent === true){
     await fs.mkdir(path.join(dest,'hooks'),{recursive:true});
@@ -43,6 +47,7 @@ export async function buildCodex({repo,scratch,layer,output,version,build,shipNo
   const packages=path.join(repo,'packages');
   const result=await build({absWorkingDir:repo,entryPoints:[path.join(source,'src/server.mjs')],outfile:path.join(dest,'server.mjs'),bundle:true,platform:'node',format:'esm',target:'node22',minify:true,metafile:true,
     nodePaths:[path.join(repo,'tooling/node_modules')],alias:{zod:path.join(repo,'tooling/node_modules/zod'),'@kit':path.join(packages,'kit-host/src/index.mjs'),'@core':path.join(packages,'core/src'),'@dsh':path.join(packages,'dsh-adapter/src/host')},
+    define:{OFFICESDK_QA:JSON.stringify(Boolean(officeQA))},
     banner:{js:"import {createRequire as bundleRequire} from 'node:module';const require=bundleRequire(import.meta.url);"}});
   const modules=new Set(Object.keys(result.metafile.inputs).map(name=>name.match(/node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1]).filter(Boolean));
   await shipNotices(dest,'codex',modules);

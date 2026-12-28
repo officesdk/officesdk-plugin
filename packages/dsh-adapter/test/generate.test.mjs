@@ -425,7 +425,8 @@ test('tools: the workspace\'s remembered PPT style reaches the model as runtime 
   const ctx = { tools: { register: () => {} }, shimoPreview: service, get: () => undefined,
     inject: (names, apply) => { injected.push(names); apply({ systemPrompt: { context: entry => entries.push(entry) } }); } };
   applyTools(ctx);
-  assert.deepEqual(injected, [['systemPrompt']]);
+  assert.deepEqual(injected, [['skills'], ['systemPrompt'], ['systemPrompt'], ['systemPrompt']]);
+  assert.ok(entries.some(item=>item.name==='officesdk-generated-qa' && item.text().includes('quality.passed')));
   const entry = entries.find(item => item.name === STYLE_CONTEXT.name);
   assert.deepEqual([entry.name, entry.order, entry.interpolate], [STYLE_CONTEXT.name, 300, false]);
   const text = cwd => entry.text({ agent: { session: { header: { cwd } } } });
@@ -459,12 +460,12 @@ test('tools + Host: the context names the remembered style through a real Host, 
   const reminder = policy.text({ agent: { session: { header: { cwd: workspace } } } });
   for (const condition of ['Word documents and PowerPoint', 'native image output', 'absent or fails, use web image sources',
     'explicitly requests that service', 'read_image', 'addImage', 'Dreamina']) assert.ok(reminder.includes(condition), condition);
-  assert.equal(entries[0].text({ agent: { session: { header: { cwd: workspace } } } }), '');
+  assert.equal(entries.find(entry=>entry.name===STYLE_CONTEXT.name).text({ agent: { session: { header: { cwd: workspace } } } }), '');
   await service.styleMemory.set(workspace, 'default');
-  assert.equal(entries[0].text({ agent: { session: { header: { cwd: workspace } } } }), '', 'default needs no reminder');
+  assert.equal(entries.find(entry=>entry.name===STYLE_CONTEXT.name).text({ agent: { session: { header: { cwd: workspace } } } }), '', 'default needs no reminder');
   await service.styleMemory.set(workspace, 'second');
   await mkdir(join(workspace, 'sub'));
-  assert.equal(entries[0].text({ agent: { session: { header: { cwd: join(workspace, 'sub') } } } }),
+  assert.equal(entries.find(entry=>entry.name===STYLE_CONTEXT.name).text({ agent: { session: { header: { cwd: join(workspace, 'sub') } } } }),
     'Workspace default PPT style (officesdk-pptx): second (黑底画报 / Dark editorial). Use this pack only when the user requests the workspace default. Otherwise use content design.');
 });
 

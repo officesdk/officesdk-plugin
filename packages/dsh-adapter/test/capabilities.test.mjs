@@ -26,7 +26,7 @@ test('capabilities agree with package.json, the office-kit pin, the skills and t
   assert.deepEqual(capabilities.requires, { dsh: manifest.engines.dsh, node: manifest.engines.node });
   assert.deepEqual(capabilities.officeKit, { version: pin.officeKit.version, ...pin.officeKit.commit && { commit: pin.officeKit.commit }, platforms: [...pin.officeKit.platforms].sort() });
   assert.deepEqual(capabilities.skills, readSkills(join(adapter, 'skills')));
-  assert.deepEqual(capabilities.skills.map(skill => skill.name), ['officesdk-docx', 'officesdk-pptx', 'officesdk-xlsx']);
+  assert.deepEqual(capabilities.skills.map(skill => skill.name), ['office-workspace', 'officesdk-docx', 'officesdk-pptx', 'officesdk-xlsx']);
   const tools = readToolNames(join(adapter, 'src/tools'));
   // A tool may serve several products (selection_rewrite: Word and spreadsheets); every registered one belongs to one at least.
   assert.deepEqual([...new Set(capabilities.products.flatMap(product => product.aiTools))].sort(), [...tools].sort(), 'every registered tool belongs to a product');

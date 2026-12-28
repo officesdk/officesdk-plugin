@@ -21,20 +21,21 @@ test('the public file rule: published presentation styles and Word templates, th
   for (const rel of ['scripts/__pycache__/module.cpython-312.pyc', 'scripts/tool.pyc', 'scripts/tool.pyo']) assert.equal(publicSkillFile('shimo-pptx', rel), false);
 });
 
-test('prunePublicSkills on a copy of the real skills: two skills left, exactly the public files; the repository is untouched', async () => {
+test('prunePublicSkills on a copy of the real skills: four skills left, exactly the public files; the repository is untouched', async () => {
   const before = await readdir(join(skillsRoot, 'shimo-pptx/styles'));
   const work = await mkdtemp(join(tmpdir(), 'public-skills-'));
   try {
     await cp(skillsRoot, join(work, 'skills'), { recursive: true });
     const kept = await prunePublicSkills(join(work, 'skills'));
     assert.deepEqual(Object.keys(kept), PUBLIC_SKILL_NAMES);
-    assert.deepEqual((await readdir(join(work, 'skills'))).sort(), ['shimo-docx', 'shimo-pptx', 'shimo-xlsx'], 'no CHANGELOG.md');
+    assert.deepEqual((await readdir(join(work, 'skills'))).sort(), ['office-workspace', 'shimo-docx', 'shimo-pptx', 'shimo-xlsx'], 'no CHANGELOG.md');
     assert.deepEqual(await readdir(join(work, 'skills/shimo-pptx/styles')), ['default', 'slide-000', 'slide-002', 'slide-008']);
     assert.deepEqual(await readdir(join(work, 'skills/shimo-docx/templates')), ['blank.docx', 'formal-letter.docx', 'gongwen.docx', 'meeting-minutes.docx', 'product-requirements.docx', 'project-plan.docx', 'project-proposal.docx', 'weekly-report.docx']);
     assert.deepEqual(await readdir(join(work, 'skills/shimo-docx/examples')), ['plain-report.json']);
     for (const name of ['template.pptx', 'style.json', 'layouts.json', 'thumb.png']) assert.ok(kept['shimo-pptx'].includes(`styles/default/${name}`), name);
     // The catalog entry of what is left lists only that (the same generator CI uses).
     const pptx = skillEntry('shimo-pptx', readTree(join(work, 'skills/shimo-pptx')));
+    const workspace = skillEntry('office-workspace', readTree(join(work, 'skills/office-workspace')));
     const xlsx = skillEntry('shimo-xlsx', readTree(join(work, 'skills/shimo-xlsx')));
     assert.deepEqual(xlsx.templates, ['blank']);
     assert.ok(xlsx.files['checks/scripts/recalc.py'] && xlsx.files['checks/LICENSE.txt']);
@@ -46,8 +47,8 @@ test('prunePublicSkills on a copy of the real skills: two skills left, exactly t
       { id: 'presentation', aiTools: ['presentation_create'], capabilities: [{ id: 'style-packs', supported: true, summary: '多套风格' }], stylePacks: ['default', 'other-style'] },
       { id: 'document', aiTools: ['document_create'], capabilities: [], templates: ['basic', 'gongwen', 'redhead'] },
       { id: 'spreadsheet', aiTools: ['spreadsheet_create', 'spreadsheet_read'], capabilities: [], templates: ['blank'] },
-    ] }, { 'shimo-pptx': pptx, 'shimo-docx': docx, 'shimo-xlsx': xlsx });
-    assert.deepEqual(caps.skills, [{ name: 'officesdk-docx', version: docx.version }, { name: 'officesdk-pptx', version: pptx.version }, { name: 'officesdk-xlsx', version: xlsx.version }]);
+    ] }, { 'shimo-pptx': pptx, 'shimo-docx': docx, 'shimo-xlsx': xlsx, 'office-workspace': workspace });
+    assert.deepEqual(caps.skills, [{ name: 'office-workspace', version: workspace.version }, { name: 'officesdk-docx', version: docx.version }, { name: 'officesdk-pptx', version: pptx.version }, { name: 'officesdk-xlsx', version: xlsx.version }]);
     assert.deepEqual(caps.products.map(product => [product.id, product.stylePacks ?? product.templates, product.aiTools]), [
       ['presentation', ['default', 'slide-000', 'slide-002', 'slide-008'], ['presentation_create']], ['document', ['blank', 'formal-letter', 'gongwen', 'meeting-minutes', 'product-requirements', 'project-plan', 'project-proposal', 'weekly-report'], ['document_create']], ['spreadsheet', ['blank'], ['spreadsheet_create', 'spreadsheet_read']]]);
     assert.equal(caps.products[0].capabilities[0].summary, '内置蓝色品牌风格、团队工作汇报、培训与经验分享和空白幻灯片');

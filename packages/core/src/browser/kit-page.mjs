@@ -1,3 +1,4 @@
+import {measureOfficePreview} from './qa-layout.mjs';
 import { officeRibbonTerms } from './ribbon-terms.mjs';
 import {startWriter, writerRulerPreference} from './writer-start.mjs';
 import {rememberFileZoom,restoreFileZoom,withZoomMenu} from '../../../workspace/file-zoom.mjs';
@@ -196,7 +197,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       style.textContent = '#editor-root .pdf-ribbon .toolbar-ribbon-header__mode-button{display:none!important}';
       document.head.append(style);
     }
-    const preparingPresentation = meta.preparingPresentation === true && meta.suite === 'presentation' && meta.mode === 'view';
+    const preparingPresentation = (meta.preparingPresentation === true || !!meta.qaPreview) && meta.suite === 'presentation' && meta.mode === 'view';
     // Mount the same native slide sorter used during generation, while the host
     // holds only a read lease on its blank template. Input belongs to the output
     // document once its own file resource replaces this view.
@@ -633,7 +634,16 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
         acted = true;
         if(writerTaskMode){await initialZoom;await startWriterTask();abort?.throwIfAborted();}
         return meta.mode !== 'edit' ? Promise.reject(new PageError('read-only', `This ${SUITE_NOUN[meta.suite] ?? 'document'} is open read only.`))
-          : agent ? commit(abort,()=>delivered(agent.apply(args, abort, undefined, selection?.takeChatPreview()))) : Promise.reject(new PageError('unsupported-operation', 'This editor has no AI support.'));
+          : agent ? commit(abort,async()=>{
+              if (args?.workspaceRevision !== undefined) {
+                // The approval card may have stayed open while the user edited a cell or composed text.
+                await editor.prepare();
+                await queue.idle();
+                if (queue.stopped || queue.sent !== args.workspaceRevision)
+                  throw new PageError('source-changed','TARGET_CHANGED during review. Read the live view again.');
+              }
+              return delivered(agent.apply(args, abort, undefined, selection?.takeChatPreview()));
+            }) : Promise.reject(new PageError('unsupported-operation', 'This editor has no AI support.'));
       },
       // Selection rewrite: the conversation's state, the answer to a request, and the model's replacement.
       composer: async args => selection ? selection.composer(args) : { ok: false },
@@ -758,7 +768,7 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       else agent.beginTemplateCreation(generationMode);
       root.style.visibility = '';
     }
-    if (preparingPresentation) await agent.beginExistingTemplate();
+    if (preparingPresentation && !meta.qaPreview) await agent.beginExistingTemplate();
     if (initiallyBlankDeck) {
       const plan = JSON.parse(params.get('slidePlan') || 'null');
       if (plan && !(await agent.inspect()).slides.length) {
@@ -769,7 +779,9 @@ export async function startKitPage({ window, document, fetch: fetchImpl = window
       root.style.visibility = '';
     }
     setLoading(false);
-    channel.notify('ready', { mode: meta.mode, ...(meta.diskChanged && { diskChanged: true }) });
+    const previewPages=meta.qaPreview && meta.mode==='view'
+      ? await measureOfficePreview(document,editor,meta.suite,meta.qaPreview.expected,lifetime.signal) : undefined;
+    channel.notify('ready', { mode: meta.mode, ...(previewPages && {previewPages}), ...(meta.diskChanged && { diskChanged: true }) });
     // Unloading tears the editor down with the page; destroying it during pagehide only trips the SDK's own disposal.
     window.addEventListener('pagehide', () => lifetime.abort(), { once: true });
     return { get editor() { return editor; }, queue, rebuild, channel, get dirty() { return dirtyNotified; } };

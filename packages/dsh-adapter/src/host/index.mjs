@@ -18,6 +18,8 @@ import { writableRoots } from '@deepseek-ai/dsh-sandbox';
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths';
 import { DEFAULT_LIMITS, NEW_SLIDES_MESSAGE, PPTX_LIMITS, SuiteError, checkRewriteText, checkRewriteValues, countNewSlides, SuiteService, createHttpHandler, parallelEditMessage, selectionMessage, validateSelectionRequest } from '../../../core/src/index.mjs';
 import { KitDocuments, KitProcess, createKitHttpHandler } from '../../../kit-host/src/index.mjs';
+import { createOfficeWorkspace } from './office-workspace.mjs';
+import { createQAPreview } from './qa-preview.mjs';
 import { AgentHub } from './agent.mjs';
 import { createDocument, createSpreadsheet, nounOf } from './document.mjs';
 import { prepareLiveGongwen } from './live-gongwen.mjs';
@@ -282,7 +284,7 @@ export default class ShimoPreview extends TypertRemoteService {
           ...(!shared && !this.nativeWorkspaceFiles && view.suite === 'document' && { writerOutlineTree: true }),
           ...(!shared && !this.nativeWorkspaceFiles && ['document','presentation'].includes(view.suite) && { ribbonComments: view.suite === 'document' }),
           ...(menuZoom(view) && { writerMenuZoom:true }),
-          previousZoom:fileZoomPreference(dataRoot,zoomId(view)), id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), name: basename(view.path), diskChanged: view.diskChanged, user: this.wordAuthors.get(view) ?? editorUser(view.principal) }) };
+          previousZoom:fileZoomPreference(dataRoot,zoomId(view)), id: view.id, suite: view.suite, mode: view.writer ? 'edit' : 'view', ...(view.preparingPresentation && {preparingPresentation:true}), ...(view.qaPreview && {qaPreview:view.qaPreview}), name: basename(view.path), diskChanged: view.diskChanged, user: this.wordAuthors.get(view) ?? editorUser(view.principal) }) };
       kitHandler=createKitHttpHandler(pageOptions);
       if (!shared && !environment.localFileActions) this.documentWindows = new DocumentWindows(dataRoot, pageOptions);
       // Start the engine download soon after start-up, and drop other versions not used for 30 days.
@@ -294,7 +296,9 @@ export default class ShimoPreview extends TypertRemoteService {
       this.kitSweeper.unref?.();
     }
     const handler = async (req, res) => { if (kitHandler && await kitHandler(req, res)) return; return coreHandler(req, res); };
+    this.officeWorkspace = createOfficeWorkspace(this,environment.atomic ?? {withFileLock,writeFileAtomic});
     this.agents = new AgentHub({ platform: this.platform, ...environment.agentHub });
+    this.qaPreview = createQAPreview(this);
     // Skill resources (style packs, templates) download on first use in the universal package (spec 261110-universal-package
     // §4.5); the roots below then follow the skill's effective version. The repository and tests keep fixed directories.
     this.skills = environment.skills ?? (environment.styleRoot || !existsSync(join(packageRoot, 'skills-catalog.json')) ? undefined
@@ -344,6 +348,7 @@ export default class ShimoPreview extends TypertRemoteService {
       workspaceFileScope = localScope(workspaceFileScope);
       const pdf = this.pdfPreview && /\.pdf$/i.test(path ?? '');
       const selected = mode ?? 'view';
+      if (selected === 'qa-preview') return this.qaPreview.open(workspaceFileScope,path,peer,revision,signal);
       if (selected === 'ppt-preparation') {
         if (!this.kitDocs) throw unsupportedError(this.kitUnsupported ?? {platform:this.platform,reason:'missing'});
         const bundledPreview = join(packageRoot,'skills','shimo-pptx','styles','slide-000','template.pptx');
@@ -1078,14 +1083,16 @@ export default class ShimoPreview extends TypertRemoteService {
   }
 
   /** While the AI writes into a Kit view, saving and exporting it wait (spec §12.5). */
-  async whileAiWrites(sessionId, path, run) {
+  async whileAiWrites(sessionId, path, run, reservation) {
     const view = this.kitViewFor(sessionId, path);
+    if (view?.workspaceReservation && view.workspaceReservation!==reservation)
+      throw new SuiteError('busy','WORKSPACE_PROTECTED. Use the confirmed Office Workspace plan.');
     const done = view ? this.kitDocs.aiBegin(view.id) : () => {};
     try { return await run(); } finally { done(); }
   }
 
   /** AI tool: show the change for confirmation, apply it in the editor. The file is untouched until a save. */
-  async aiEdit(sessionId, { path, ops, summary, callId, readToken, completedSlideIds, requireReview=false }, signal) {
+  async aiEdit(sessionId, { path, ops, summary, callId, readToken, completedSlideIds, requireReview=false }, signal, workspaceEdit) {
     const scope = await this.scopeOf(sessionId);
     const editId = randomUUID();
     // Too many new slides fails before images are read or the editor is asked; the editor checks again.
@@ -1100,7 +1107,7 @@ export default class ShimoPreview extends TypertRemoteService {
     const auto = !requireReview && Boolean(generation && !generation.stopped && used.steps + steps <= GENERATION_LIMITS.maxSteps && used.imageBytes + loaded.imageBytes <= GENERATION_LIMITS.maxImageBytes);
     if (auto) { generation.reserved.steps += steps; generation.reserved.imageBytes += loaded.imageBytes; }
     let result;
-    try { result = await this.whileAiWrites(sessionId, path, () => this.agents.request(sessionId, { kind: 'edit', path, ops: loaded.ops, summary, editId, ...(completedSlideIds !== undefined && {completedSlideIds}), ...(callId && { callId }), ...(auto && { auto: true }), ...(auto && generation.slideProgress && { slideProgress: slideSnapshot(generation) }), ...(typeof readToken === 'string' && { readToken }) }, signal)); }
+    try { result = await this.whileAiWrites(sessionId, path, () => this.agents.request(sessionId, { kind: 'edit', path, ...(workspaceEdit && {workspaceView:workspaceEdit.id,workspaceEdit:{revision:workspaceEdit.revision,...(workspaceEdit.direct===true && workspaceEdit.reservation && {direct:true,refresh:workspaceEdit.refresh===true,linked:workspaceEdit.linked===true})}}), ops: loaded.ops, summary, editId, ...(completedSlideIds !== undefined && {completedSlideIds}), ...(callId && { callId }), ...(auto && { auto: true }), ...(auto && generation.slideProgress && { slideProgress: slideSnapshot(generation) }), ...(typeof readToken === 'string' && { readToken }) }, signal), workspaceEdit?.reservation); }
     catch (error) {
       // Stopped from the tab while this batch ran: the window is over (a PPT batch is undone; Word keeps the steps it finished).
       if (generation && error?.code === 'cancelled') generation.stopped = true;
@@ -1133,8 +1140,12 @@ export default class ShimoPreview extends TypertRemoteService {
   }
 
   /** AI save of a Kit view: the page hands over what it holds, then Kit writes the authorized real path. */
-  async aiSaveKit(sessionId, scope, path, view, { approve, signal }) {
-    const flushed = await this.agents.request(sessionId, { kind: 'flush', path }, signal);
+  async aiSaveKit(sessionId, scope, path, view, { approve, signal, workspaceSave }) {
+    if (view.workspaceReservation && view.workspaceReservation!==workspaceSave?.reservation)
+      throw new SuiteError('busy','WORKSPACE_PROTECTED. Use the confirmed Office Workspace plan.');
+    const flushed = await this.agents.request(sessionId, { kind: 'flush', path, ...(workspaceSave && {workspaceView:view.id}) }, signal);
+    if (workspaceSave && flushed?.editRevision!==workspaceSave.revision)
+      throw new SuiteError('source-changed','TARGET_CHANGED during save.');
     if (!view.unsaved) return { saved: false, unchanged: true, path: view.realPath };
     let approved = false;
     const access = await this.writer.accessFor(scope, view.realPath);
@@ -1145,23 +1156,24 @@ export default class ShimoPreview extends TypertRemoteService {
       approved = true;
     }
     let saved;
-    try { saved = await this.kitDocs.save(view.id, view.peer, { approved, signal }); }
+    try { saved = await this.kitDocs.save(view.id, view.peer, { approved, signal, ...(workspaceSave && {reservation:workspaceSave.reservation,expectedSequence:workspaceSave.sequence,beforeWrite:workspaceSave.check}) }); }
     catch (error) { throw fromKit(error); }
     this.agents.notify(sessionId, { kind: 'saved', path, version: saved.version, editRevision: flushed?.editRevision });
-    return { saved: true, path: view.realPath };
+    return { saved: true, path: view.realPath, ...(workspaceSave && {version:saved.version}) };
   }
 
   /**
    * AI tool: write the editor's changes back to the file. A target outside the writable roots needs
    * `approve(reason)` to return 'allowed-once' (DSH approval, asked inside the tool's turn).
    */
-  async aiSave(sessionId, path, { approve, signal } = {}) {
+  async aiSave(sessionId, path, { approve, signal, workspaceSave } = {}) {
     const scope = await this.scopeOf(sessionId);
     const kitView = this.kitViewFor(sessionId, path);
+    if (workspaceSave && kitView?.id!==workspaceSave.id) throw new SuiteError('source-changed','VIEW_CHANGED');
     if (kitView) {
       // Check the generation before saving. A successful atomic write can replace the inode.
       const generation=await this.generationOf(sessionId,scope,path);
-      const result = await this.aiSaveKit(sessionId, scope, path, kitView, { approve, signal });
+      const result = await this.aiSaveKit(sessionId, scope, path, kitView, { approve, signal, workspaceSave });
       if (result.saved || result.unchanged) {
         if(generation && !generation.stopped && !generation.layoutFinished){
           this.agents.notify(sessionId,{kind:'generation-finished',path,points:await workbookFontPoints(kitView.realPath)});

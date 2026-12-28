@@ -1,4 +1,5 @@
 import {writePersonalSkills} from './native-skills.mjs';
+import {normalizePackageFiles} from './package-permissions.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -27,5 +28,6 @@ try {
   await writePersonalSkills(path.join(pkg,'personal'));
   manifest.files.push('personal','runtime','kit-manifest.json','NOTICE');
   await fs.writeFile(path.join(pkg,'package.json'),JSON.stringify(manifest,null,2)+'\n');
+  await normalizePackageFiles(pkg, manifest.bin);
   execFileSync('npm',['pack','--pack-destination',output],{cwd:pkg,stdio:'inherit'});
 } finally { await fs.rm(root,{recursive:true,force:true}); }

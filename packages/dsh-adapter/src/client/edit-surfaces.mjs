@@ -1,7 +1,7 @@
 import { focusOfficeTurn, deckModels, createDeckCard, turnActivity } from './deck-chat.mjs';
 import { parallelMessage } from '../parallel-message.mjs';
 import {createChangeRail} from '../../../workspace/change-rail.mjs';
-import {stageChatEdit,documentQuoteSummary,tryParallelChat} from './document-context.mjs';
+import {stageChatEdit,documentQuoteSummary,tryParallelChat,linkedInstruction} from './document-context.mjs';
 
 export function focusChatRows(chat, {since,lastSeq}, en=false, running=false, snapshot) {
   const rows = [];
@@ -144,9 +144,9 @@ export function createEditSurfaces(React) {
       submitting.current=true;setOpen(true);setError('');
       const intent=!entry.running && stageChatEdit(controller,entry.draft);
       try {
-        if(intent){
+        if(intent || linkedInstruction(entry.draft)){
           const path=controller.source.path, quote=(en?'Editing target: ':'编辑目标：')+path;
-          const selected=intent.selection?.original, body=selected?quote+'\n'+selected:quote;
+          const selected=intent?.selection?.original, body=selected?quote+'\n'+selected:quote;
           if(!entry.draft.includes(quote))entry.actions.insertQuote?.(body,documentQuoteSummary(body,path,selected || path));
         }
         await entry.actions.submit();

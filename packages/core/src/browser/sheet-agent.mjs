@@ -58,9 +58,16 @@ function workbookBounds(worksheet, maxCells) {
  * Workbook as the page reads it: worksheets with size and the used range's cells (shown text and formula). Big sheets
  * are read only up to `maxCells` per sheet (whole rows from the top): every read crosses postMessage.
  */
-export function inspectWorkbook(sheetApi, { maxCells = XLSX_LIMITS.maxReadCells } = {}) {
-  const sheets = Array.from(sheetApi.workbook.getWorksheets() ?? [], worksheet => {
-    const used = workbookBounds(worksheet, maxCells);
+export function inspectWorkbook(sheetApi, { maxCells = XLSX_LIMITS.maxReadCells, workspace = false, area } = {}) {
+  const all = Array.from(sheetApi.workbook.getWorksheets() ?? []);
+  const region = workspace && area ? parseRange(area.range) : undefined;
+  if (workspace && area && (!region || region.rowCount * region.columnCount > maxCells ||
+      !all.some(w => w.name === area.sheet && region.row + region.rowCount <= w.rowCount &&
+        region.column + region.columnCount <= w.columnCount))) throw Error('INVALID_WORKSPACE_RANGE');
+  const sheets = all.map(worksheet => {
+    const used = region
+      ? (worksheet.name === area.sheet ? worksheet.getRange({ type:'cells', ...region }) : undefined)
+      : workbookBounds(worksheet, maxCells);
     let cells;
     if (used && used.rowCount > 0 && used.columnCount > 0) {
       const usedRange = { row: used.row, column: used.column, rowCount: used.rowCount, columnCount: used.columnCount };
@@ -70,7 +77,10 @@ export function inspectWorkbook(sheetApi, { maxCells = XLSX_LIMITS.maxReadCells 
       const read = clipped ? worksheet.getRange({ type: 'cells', ...usedRange, rowCount: rows, columnCount: columns }) : used;
       const data = plain(read.getData()) ?? [];
       cells = { range: { ...usedRange, rowCount: rows, columnCount: columns }, ...(clipped && { used: usedRange }),
-        rows: data.map(row => (row ?? []).map(cell => ({ text: String(cell?.text ?? (cell?.value && typeof cell.value === 'object' ? cell.value.value ?? '' : '')), ...(cell?.formula && {
+        rows: data.map(row => (row ?? []).map(cell => ({
+          ...(workspace && Number.isFinite(cell?.value?.value) && {number:cell.value.value}),
+          ...(workspace && cell?.value?.type==='error' && {error:true}),
+          text: String(cell?.text ?? (cell?.value && typeof cell.value === 'object' ? cell.value.value ?? '' : '')), ...(cell?.formula && {
           formula: String(cell.formula),
           // A calculated IF returning "" is a primitive, unlike an uncalculated formula.
           ...(!cell.text && cell.value?.value == null && cell.value?.type !== 'error' && { calculationPending: true }),
@@ -423,7 +433,8 @@ export function createKitSheetAgent({ editor, document, animate = () => true, lo
   const creation = createGenerationSurface(overlay,locale);
   let applying = false, firstInspection = true;
   async function inspect(options) {
-    let snapshot = inspectWorkbook(api());
+    const workspace = options?.workspace === true;
+    let snapshot = inspectWorkbook(api(), {workspace, area:options?.area});
     // Formula results can arrive just after the first ready event. An IF may intentionally
     // return blank, so never wait indefinitely or delay subsequent reads of those rows.
     // In a background webview even a 40 ms timer can take many seconds. Hosts
@@ -433,7 +444,7 @@ export function createKitSheetAgent({ editor, document, animate = () => true, lo
       for (const ms of [40, 100, 180]) {
         if (!snapshot.sheets.some(sheet => sheet.cells?.rows.some(row => row.some(cell => cell.calculationPending)))) break;
         await wait(ms);
-        snapshot = inspectWorkbook(api());
+        snapshot = inspectWorkbook(api(), {workspace, area:options?.area});
       }
     }
     return snapshot;

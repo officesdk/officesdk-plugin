@@ -1,0 +1,3 @@
+- insert:
+    - id: officesdk-qa
+      name: "@officesdk-local/office-qa-dsh"

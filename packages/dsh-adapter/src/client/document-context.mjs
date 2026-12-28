@@ -1,6 +1,7 @@
 import { newPresentationRequest, usesPresentationSource } from '../presentation-intent.mjs';
 import { PARALLEL_EDIT_COMMAND, parallelInputDefinition, parallelMessage } from '../parallel-message.mjs';
 import {isChatEdit,usesChatSelection} from '../../../core/src/agent/chat-edit-target.mjs';
+import {analysisIntent,refreshIntent,syncIntent} from '../tools/workspace-turn.mjs';
 import { registerEditQuote } from './edit-quote.mjs';
 import { baseName } from './paths.mjs';
 
@@ -49,16 +50,21 @@ export function documentQuoteSummary(text, title, label = text) {
 
 // Both composer surfaces use the same session. Stage the target here and start the visual
 // only when DSH reports that this submission has actually entered a running turn.
+// Do not send a cross-file instruction containing “修改” to the local
+// selection rewriter. The current file remains the anchor, never its selection.
+export function linkedInstruction(text){
+  return typeof text==='string' && !!(refreshIntent(text)||analysisIntent(text)||syncIntent(text));
+}
 export function stageChatEdit(controller,instruction) {
   const text=instruction?.trim();
-  controller.pendingChatEdit=!newPresentationRequest(text) && isChatEdit(text)?{instruction:text,selection:usesChatSelection(text)?controller.chatSelection:undefined}:undefined;
+  controller.pendingChatEdit=!newPresentationRequest(text) && isChatEdit(text) && !linkedInstruction(text)?{instruction:text,selection:usesChatSelection(text)?controller.chatSelection:undefined}:undefined;
   return controller.pendingChatEdit;
 }
 
 const chatDispatches=new WeakMap();
 export function tryParallelChat(controller,registry,id,lang='zh') {
   const entry=registry.get(id), instruction=entry?.draft;
-  if (!entry || newPresentationRequest(instruction) || (!entry.running && !/\.(?:xlsx|pptx)$/i.test(controller.source?.path ?? '')) || entry.attachments || !isChatEdit(instruction)) return;
+  if (!entry || newPresentationRequest(instruction) || (!entry.running && !/\.(?:xlsx|pptx)$/i.test(controller.source?.path ?? '')) || entry.attachments || !isChatEdit(instruction) || linkedInstruction(instruction)) return;
   const pending=chatDispatches.get(controller);
   if (pending?.instruction===instruction) return pending.promise;
   const job={instruction};
@@ -148,13 +154,24 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
 
     useEffect(() => {
       const seat = root.current?.closest('[data-composer-seat]');
-      if (!seat || seat.closest?.('.office-chat-decisions') || target?.mode !== 'edit' || input?.phase !== 'plain') return undefined;
+      if (!seat || seat.closest?.('.office-chat-decisions') || !['edit','view'].includes(target?.mode) || input?.phase !== 'plain') return undefined;
       const rememberTarget = event => {
         if (!composerSubmit(event)) return;
         const controller = readTarget(id);
         const entry = composers.get(id);
         const draft = entry?.draft ?? '';
         if (controller !== target.controller || (!draft.trim() && !entry?.attachments) || draft.trimStart().startsWith('/')) return;
+        if(target.mode==='view'){
+          // A visible, ready viewer may identify the origin of an outward
+          // sync. It never becomes an edit target or supplies selection text.
+          if(!controller?.state.ready || controller.state.loading || controller.state.fallback ||
+              !refreshIntent(draft)?.outward || entry.running || entry.attachments)return;
+          const path=controller.source.path;
+          if(!/\.(?:docx|xlsx|pptx)$/iu.test(path))return;
+          const body=(t?.('lang')==='en'?'Viewing source: ':'查看来源：')+path;
+          entry.actions.insertQuote?.(body,documentQuoteSummary(body,path,path));
+          return;
+        }
         if (newPresentationRequest(draft) && !usesPresentationSource(draft)) {
           controller.pendingChatEdit = undefined;
           return;
@@ -168,7 +185,7 @@ export function registerDocumentContext(ctx, React, { sidebarOf, controllers, co
         const path = controller.source.path;
         const quote = t?.('lang') === 'en' ? `Editing target: ${path}` : `编辑目标：${path}`;
         if (!draft.includes(quote)) {
-          const selected=controller.pendingChatEdit?.selection?.original;
+          const selected=linkedInstruction(draft)?undefined:controller.pendingChatEdit?.selection?.original;
           const body=selected?quote+'\n'+selected:quote;
           entry?.actions?.insertQuote?.(body,documentQuoteSummary(body,path,selected || path));
         }

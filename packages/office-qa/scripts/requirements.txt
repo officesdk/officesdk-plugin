@@ -1,0 +1,4 @@
+lxml>=5,<7
+openpyxl>=3.1,<4
+# Optional for rendering and repairs, also requires soffice on PATH.
+PyMuPDF>=1.23,<2

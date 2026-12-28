@@ -1,0 +1,4 @@
+interface:
+  display_name: "Office QA"
+  short_description: "检查 Word、Excel 和 PPT，定位问题并在授权后修复副本"
+  default_prompt: "用 $office-qa 只读检查这份文件，按位置列出问题、证据和修复建议。"

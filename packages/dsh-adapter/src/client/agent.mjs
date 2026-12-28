@@ -1,3 +1,5 @@
+import {renderQAPreview} from './qa-preview.mjs';
+import {directSync} from './workspace-approval.mjs';
 import { describePptxSteps, summarizeDeck, validatePptxOps } from '../../../core/src/agent/pptx.mjs';
 import { fileAddress, unwrapRemote } from './address.mjs';
 import { runDocumentCommand } from './document-agent.mjs';
@@ -39,8 +41,8 @@ const failure = (code, message) => Object.assign(new Error(message), { code: `of
  * `platform`: the Host's, as a value or a getter (a lease says it); a command that carries its own wins.
  */
 export class AgentBridge {
-  constructor({ rpc, openResource, controllers, mounted, views, platform, scheduler = globalThis, retryMs = 2_000, aliveMs = 15_000, generatingMs = 60_000 }) {
-    Object.assign(this, { rpc, openResource, controllers, mounted, views, platform, scheduler, retryMs, aliveMs, generatingMs });
+  constructor({ rpc, openResource, controllers, mounted, views, platform, doc, base, scheduler = globalThis, retryMs = 2_000, aliveMs = 15_000, generatingMs = 60_000 }) {
+    Object.assign(this, { rpc, openResource, controllers, mounted, views, platform, doc, base, scheduler, retryMs, aliveMs, generatingMs });
     this.running = new Map();
     this.loop = undefined;
   }
@@ -86,6 +88,11 @@ export class AgentBridge {
   async serve(sessionId, command) {
     if (command.kind === 'cancel') { this.running.get(command.target)?.abort(); return; }
     // One-way: the Host saved this file for the AI, so the tab must not treat the new revision as foreign.
+    if (command.kind==='workspace-release') {
+      for (const tab of this.controllers.byAddress.values()) if (tab.lease?.id===command.workspaceView)
+        tab.workspaceHold=command.keepDraft?'draft':undefined;
+      return;
+    }
     if(command.kind==='generation-finished'){
       const address=await this.documentAddress(sessionId,command.path,command);
       const c=this.controllers.byAddress.get(address);
@@ -177,7 +184,7 @@ export class AgentBridge {
         const creating = format === 'pptx' && (command?.initialBlank || command?.slideCount || command?.resumePlan);
         // Reveal the confirmed target even when another document is currently in front.
         const reveal = () => this.openResource(address, {revealIfOpened:true});
-        if (creating && this.controllers.byAddress.has(address)) await reveal();
+        if ((creating || command?.workspaceEdit) && this.controllers.byAddress.has(address)) await reveal();
         const controller = await this.controllers.wait(address, opening, creating ? reveal : () => this.openResource(address));
         await controller.ensureMode(mode, opening);
         opening.throwIfAborted();
@@ -206,6 +213,7 @@ export class AgentBridge {
   }
 
   async run(sessionId, command, signal) {
+    if (command.kind === 'qa-preview') return renderQAPreview(this,sessionId,command,signal);
     if (command.previewPhase) {
       if (command.previewPhase === 'prepare') return {preparing:false};
       if (this.mounted && this.mounted.getSnapshot() !== sessionId) await this.waitForSession(sessionId, signal);
@@ -216,7 +224,74 @@ export class AgentBridge {
       await controller.whenReady(signal);
       return {opened:true};
     }
+    if (command.kind === 'generation-check' || command.kind === 'generation-refresh') {
+      // A clean tab can reopen in place. Never reveal a closed tab or discard a local edit.
+      const address=await this.documentAddress(sessionId,command.path,command);
+      const tab=this.controllers.byAddress.get(address);
+      // handEdited is sticky across saves. The current saved revision and the
+      // host's edit sequence determine whether there is still unapplied input.
+      if (!tab) throw failure('source-changed','The generated tab was closed.');
+      const unsafe=()=>['dirty','unstaged','diskChanged','diverged','autoSaving'].find(k=>tab.state[k]) ||
+        (tab.workspaceHold?'workspace':tab.stopped?'closed':null);
+      if (command.kind==='generation-check') {
+        await tab.whenReady(signal);
+        await tab.flushEditor();
+        if (tab.lease?.id!==command.viewId || tab.savedVersion!==command.version)
+          throw failure('source-changed','The generated tab changed before finishing.');
+      } else {
+        // Harness already adopts the file change. Reopening here as well would
+        // abort its in-flight rebind and leave the original tab in an error state.
+        const ready=()=>unsafe() || tab.state.error || tab.savedVersion===command.version ||
+          (tab.lease?.id===command.viewId && tab.editRevision!==command.editRevision);
+        if (!ready()) await new Promise(resolve=>{
+          const done=()=>{off();this.scheduler.clearTimeout(timer);signal?.removeEventListener('abort',done);resolve()};
+          const off=tab.subscribe(()=>{if(ready())done()});
+          const timer=this.scheduler.setTimeout(done,command.recovery?1000:6000);
+          signal?.addEventListener('abort',done,{once:true});
+        });
+        signal?.throwIfAborted();
+        // A background tab can miss a workspace revision while a different draft
+        // owns the sidebar. Only refresh the same still-clean lease, without revealing it.
+        const canAdopt=()=>command.recovery && !unsafe() && tab.savedVersion!==command.version &&
+          tab.lease?.id===command.viewId && tab.editRevision===command.editRevision &&
+          tab.state.ready && !tab.state.loading && !tab.state.error && !tab.state.unsaved &&
+          this.controllers.byAddress.get(address)===tab;
+        if(canAdopt()){
+          await tab.flushEditor();
+          signal.throwIfAborted();
+          if(canAdopt())await tab.open(tab.revision,{mode:tab.state.mode,...tab.request,retainPreview:true});
+        }
+        if (tab.stopped || tab.savedVersion!==command.version)
+          throw failure('source-changed','The editor did not adopt the saved revision.');
+        await tab.whenReady(signal);
+      }
+      if (unsafe() || !tab.lease || tab.savedVersion!==command.version || this.controllers.byAddress.get(address)!==tab)
+        throw failure('source-changed','The saved version is not visible in this tab.');
+      return {viewId:tab.lease.id,editRevision:tab.editRevision,version:tab.savedVersion};
+    }
+    if (command.kind==='workspace-open') {
+      for (const tab of this.controllers.byAddress.values()) if (command.holdViews?.includes(tab.lease?.id))
+        tab.workspaceHold='selected';
+    }
     const { controller, format } = await this.document(sessionId, command.path, signal, command);
+    if (controller.workspaceHold==='selected' && !command.workspaceEdit &&
+        (['edit','rewrite','undo'].includes(command.kind) || command.kind.startsWith('table-') ||
+          command.initialBlank || command.creationArea || command.slideCount || command.resumePlan))
+      throw failure('forbidden','WORKSPACE_PROTECTED. Use the confirmed Office Workspace plan.');
+    if (command.workspaceView && command.workspaceView !== controller.lease?.id)
+      throw failure('source-changed','VIEW_CHANGED. Select the live files again.');
+    if (command.kind === 'workspace-open') {
+      controller.workspaceHold='selected';
+      return {viewId:controller.lease?.id};
+    }
+    if (command.kind === 'workspace-read') {
+      await controller.flushEditor();
+      const revision=controller.editRevision;
+      const data=await controller.agent('inspect',{workspace:true,area:command.area},signal);
+      if (controller.lease?.id !== command.workspaceView || controller.editRevision !== revision)
+        throw failure('source-changed','VIEW_CHANGED during read.');
+      return {data,revision};
+    }
     if (command.kind === 'read' && (command.creationArea || command.initialBlank || command.slideCount || command.resumePlan)) {
       controller.awaitingCreationEnd = true;
     }
@@ -294,22 +369,23 @@ export class AgentBridge {
     }
     // A file the model is generating (the Host decides): no card, the tab says so and offers Stop instead. After the
     // user pressed Stop in this tab the card is back even if the Host has not heard of it yet.
+    const direct=directSync(command,plan,controller,'pptx');
     const auto = command.auto === true && !controller.state.generating?.stopped;
     // For the chat row: the slides this call names, at their pages before the edit, until the edit settles them.
     const record = this.recorder(command, deck);
     if (auto) this.generating(sessionId, command, controller);
-    else {
+    else if (!direct) {
       record?.({ awaiting: true });
       let approved;
-      try { approved = await controller.propose({ summary: command.summary, rows: describePptxSteps(plan.steps, deck), danger: plan.danger, reasons: plan.reasons }, signal); }
+      try { approved = await controller.propose({ ...(command.workspaceEdit && {workspace:true}), summary: command.summary, rows: describePptxSteps(plan.steps, deck), danger: plan.danger, reasons: plan.reasons }, signal); }
       finally { record?.({ awaiting: false }); }
       if (!approved) return { declined: true };
     }
     try {
-      const result = await controller.agent('apply', { ops: command.ops, editId: command.editId, ...(command.slideProgress && { slideProgress: command.slideProgress }), ...(command.completedSlideIds !== undefined && {completedSlideIds:command.completedSlideIds}) }, signal);
+      const result = await controller.agent('apply', { ...(command.workspaceEdit && { workspaceRevision: command.workspaceEdit.revision }), ops: command.ops, editId: command.editId, ...(command.slideProgress && { slideProgress: command.slideProgress }), ...(command.completedSlideIds !== undefined && {completedSlideIds:command.completedSlideIds}) }, signal);
       controller.set({ edits: [...(controller.state.edits ?? []), { editId: command.editId, summary: command.summary }].slice(-20) });
       record?.settle(controller, result);
-      return result;
+      return direct?{...result,workspaceApproval:'user_request'}:result;
     } finally { if (auto) this.generating(sessionId, command, controller, { idle: true }); }
   }
 

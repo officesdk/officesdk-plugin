@@ -184,5 +184,5 @@ test('tools: presentation_suggest_styles is registered and reaches the Host with
   assert.deepEqual(await tool.execute({ candidates, topic: 't' }, { agent: { session: { id: 's9' } } }), { suggestionId: 'g1' });
   assert.deepEqual(calls, [['s9', { candidates, topic: 't' }]]);
   await assert.rejects(tool.execute({ candidates }, {}), /need an agent Session/);
-  assert.equal(entries[0].text({ agent: { session: { id: 's9', header: { cwd: '/ws' } } } }), '/ws|s9');
+  assert.equal(entries.find(entry=>entry.name==='officesdk-ppt-style').text({ agent: { session: { id: 's9', header: { cwd: '/ws' } } } }), '/ws|s9');
 });

@@ -1,3 +1,4 @@
+import {directSync} from './workspace-approval.mjs';
 import { checkDocxToken, describeDocxSteps, summarizeDocument, validateDocxOps } from '../../../core/src/agent/docx.mjs';
 import { callKey } from './tool-views.mjs';
 
@@ -45,6 +46,7 @@ export async function runDocumentCommand(bridge, sessionId, command, controller,
     plan = validateDocxOps(command.ops, doc);
   }
   catch (error) { throw failure(error.code ?? 'invalid-edit', error.message); }
+  const direct=directSync(command,plan,controller,'docx');
   const auto = command.auto === true && !controller.state.generating?.stopped;
   const keys = [command.callId && callKey(command.callId)];
   const record = bridge.views && keys.some(Boolean) ? extra => bridge.views.record(keys, { ...bridge.views.get(keys[0]), summary: command.summary, path: command.path, ops: command.ops, ...extra }) : undefined;
@@ -52,7 +54,7 @@ export async function runDocumentCommand(bridge, sessionId, command, controller,
   // Direct requests typed in the DSH composer can also target existing text without a selection ID.
   // Mixed/dependent batches retain their atomic approval. A pure text change in an existing paragraph
   // can use the same staged region and stale-text check as an explicit selection.
-  if (!auto && !plan.danger && controller.documentUi &&
+  if (!command.workspaceEdit && !auto && !plan.danger && controller.documentUi &&
       plan.steps.length === 1 && plan.steps[0].op === 'setText') {
     const step = plan.steps[0], i = step.target.paragraph;
     const original = step.find ?? step.before;
@@ -65,16 +67,16 @@ export async function runDocumentCommand(bridge, sessionId, command, controller,
     }
   }
   if (auto) bridge.generating(sessionId, command, controller);
-  else {
+  else if (!direct) {
     record?.({ awaiting: true });
     let approved;
-    try { approved = await controller.propose({ kind: 'document', summary: command.summary, rows: describeDocxSteps(plan.steps), danger: plan.danger, reasons: plan.reasons }, signal); }
+    try { approved = await controller.propose({ ...(command.workspaceEdit && {workspace:true}), kind: 'document', summary: command.summary, rows: describeDocxSteps(plan.steps), danger: plan.danger, reasons: plan.reasons }, signal); }
     finally { record?.({ awaiting: false }); }
     if (!approved) return { declined: true };
   }
   try {
-    const result = await controller.agent('apply', { ops: command.ops, editId: command.editId, ...(typeof command.readToken === 'string' && { readToken: command.readToken }) }, signal);
+    const result = await controller.agent('apply', { ...(command.workspaceEdit && { workspaceRevision: command.workspaceEdit.revision }), ops: command.ops, editId: command.editId, ...(typeof command.readToken === 'string' && { readToken: command.readToken }) }, signal);
     record?.({ applied: result?.applied });
-    return result;
+    return direct?{...result,workspaceApproval:'user_request'}:result;
   } finally { if (auto) bridge.generating(sessionId, command, controller, { idle: true }); }
 }

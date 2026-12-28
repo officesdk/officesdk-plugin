@@ -40,7 +40,7 @@ export const editQuoteRule = {
   id: NODE, order: -20,
   match(text, from) {
     if (from) return;
-    if (!/(?:编辑目标：|Editing target: )/.test(text)) {
+    if (!/(?:编辑目标：|Editing target: |查看来源：|Viewing source: )/.test(text)) {
       if (!text.startsWith('修改「') && !text.startsWith('Rewrite the text') && !text.startsWith('Change the cells')) return;
       const request = selectionRequest(text.replace(/\r\n/g, '\n'));
       if (request) return { id: NODE, start: 0, end: text.length, data: request };
@@ -48,13 +48,14 @@ export const editQuoteRule = {
     }
     for (const match of text.matchAll(QUOTE)) {
       const decoded = unquote(match[0].replace(/\r\n/g, '\n'));
-      const header = /^(编辑目标：|Editing target: )([^\n]+?\.(?:docx|xlsx|pptx))[ \t]*(?:\n|$)/i.exec(decoded);
+      const header = /^(编辑目标：|Editing target: |查看来源：|Viewing source: )([^\n]+?\.(?:docx|xlsx|pptx))[ \t]*(?:\n|$)/i.exec(decoded);
       if (!header) continue;
       const name = baseName(header[2], 'win32');
       const instruction = [text.slice(0, match.index).trim(), text.slice(match.index + match[0].length).trim()].filter(Boolean).join('\n\n');
       return {
         id: NODE, start: 0, end: text.length,
-        data: { name, original: selectedText(decoded.slice(header[0].length), name), instruction, en: header[1] === 'Editing target: ' }
+        data: { name, original: selectedText(decoded.slice(header[0].length), name), instruction, en: /^(Editing|Viewing)/.test(header[1]),
+          ...(/^(查看来源|Viewing)/.test(header[1])&&{viewing:true}) }
       };
     }
 
@@ -100,7 +101,7 @@ export function registerEditQuote(scope, React) {
 
   function EditQuote({ node }) {
     const { name, original, instruction, en } = node.data;
-    const label = en ? 'Editing' : '正在编辑';
+    const label = node.data.viewing ? (en?'Viewing':'正在查看') : en ? 'Editing' : '正在编辑';
     const anchor = useRef(null);
     const field = useRef(null);
     const tip = useRef(null);

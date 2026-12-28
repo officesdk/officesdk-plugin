@@ -38,7 +38,7 @@ var import_node_path3 = __toESM(require("node:path"), 1);
 var import_promises5 = __toESM(require("node:fs/promises"), 1);
 var import_node_crypto6 = require("node:crypto");
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/kit-host/src/frames.mjs
+// packages/kit-host/src/frames.mjs
 var PROTOCOL = "5";
 var MAX_FRAME = 67108864;
 var MAX_IN_FLIGHT = 8;
@@ -80,7 +80,7 @@ var FrameDecoder = class {
 };
 var idKey = (id) => `${typeof id}:${id}`;
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/kit-host/src/side-stream.mjs
+// packages/kit-host/src/side-stream.mjs
 var import_node_stream = require("node:stream");
 var MAX_SIDE_BODY = 268435456;
 var STREAM = /^[0-9]{1,20}$/;
@@ -195,7 +195,7 @@ function createSideStream(input, output = input) {
   };
 }
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/kit-host/src/client.mjs
+// packages/kit-host/src/client.mjs
 var UNKNOWN = Object.freeze({ ok: false, unknown: true });
 var KitClient = class {
   #decoder = new FrameDecoder();
@@ -324,7 +324,7 @@ var KitClient = class {
   }
 };
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/kit-host/src/process.mjs
+// packages/kit-host/src/process.mjs
 var import_node_child_process = require("node:child_process");
 var import_node_events = require("node:events");
 var import_node_crypto = require("node:crypto");
@@ -516,7 +516,7 @@ var KitProcess = class extends import_node_events.EventEmitter {
   }
 };
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/kit-host/src/documents.mjs
+// packages/kit-host/src/documents.mjs
 var import_node_crypto2 = require("node:crypto");
 var import_node_fs2 = require("node:fs");
 var import_promises = require("node:fs/promises");
@@ -1054,7 +1054,7 @@ var KitDocuments = class {
   }
 };
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/kit-host/src/http.mjs
+// packages/kit-host/src/http.mjs
 var import_node_fs3 = require("node:fs");
 var import_promises2 = require("node:fs/promises");
 var nodePath3 = __toESM(require("node:path"), 1);
@@ -1335,7 +1335,7 @@ var import_node_path2 = __toESM(require("node:path"), 1);
 var import_node_fs4 = require("node:fs");
 var import_node_crypto4 = require("node:crypto");
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/dsh-adapter/src/host/template-match.mjs
+// packages/dsh-adapter/src/host/template-match.mjs
 var wordIntents = {
   "meeting-minutes": ["\u4F1A\u8BAE\u7EAA\u8981", "\u4F1A\u8BAE\u8BB0\u5F55", "\u4F8B\u4F1A\u7EAA\u8981", "\u4F8B\u4F1A\u8BB0\u5F55", "meeting minutes", "meeting notes", "\u4F1A\u540E\u7EAA\u8981", "\u4F1A\u540E\u6574\u7406", "\u6574\u7406\u4F1A\u8BAE\u51B3\u5B9A"],
   "weekly-report": ["\u5DE5\u4F5C\u5468\u62A5", "\u4E2A\u4EBA\u5468\u62A5", "\u5DE5\u4F5C\u65E5\u62A5", "\u5468\u62A5", "\u65E5\u62A5", "weekly report", "weekly update", "daily report"],
@@ -1370,7 +1370,7 @@ function wordTemplate(intent, path4, ids) {
   return "blank";
 }
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/core/src/errors.mjs
+// packages/core/src/errors.mjs
 var ERROR_STATUS = Object.freeze({
   "forbidden": 403,
   "sandbox-denied": 403,
@@ -1411,10 +1411,10 @@ var ERROR_STATUS = Object.freeze({
   "no-editor": 503
 });
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/core/src/agent/images.mjs
+// packages/core/src/agent/images.mjs
 var IMAGE_LIMITS = Object.freeze({ maxImageBytes: 10 * 1024 * 1024, maxBatchImageBytes: 20 * 1024 * 1024 });
 
-// ../../output/officesdk-dsh-update-close-20261127/packages/core/src/agent/docx.mjs
+// packages/core/src/agent/docx.mjs
 var DOCX_ALL_OPS = Object.freeze(["insertParagraph", "setText", "replaceText", "formatParagraph", "deleteParagraph", "insertTable", "setCell", "insertPageBreak", "addImage"]);
 var DOCX_HELD_OPS = Object.freeze(["insertTable", "setCell"]);
 var DOCX_OPS = Object.freeze(DOCX_ALL_OPS.filter((op) => !DOCX_HELD_OPS.includes(op)));

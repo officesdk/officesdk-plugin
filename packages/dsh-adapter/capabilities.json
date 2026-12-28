@@ -164,6 +164,7 @@
         }
       ],
       "aiTools": [
+        "office_workspace",
         "presentation_plan",
         "presentation_create",
         "presentation_suggest_styles",
@@ -236,6 +237,7 @@
         }
       ],
       "aiTools": [
+        "office_workspace",
         "document_create",
         "document_read",
         "document_edit",
@@ -313,6 +315,7 @@
         }
       ],
       "aiTools": [
+        "office_workspace",
         "spreadsheet_create",
         "spreadsheet_read",
         "spreadsheet_edit",
@@ -325,6 +328,10 @@
     }
   ],
   "skills": [
+    {
+      "name": "office-workspace",
+      "version": "0.1.1"
+    },
     {
       "name": "officesdk-docx",
       "version": "0.0.11"

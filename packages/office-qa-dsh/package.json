@@ -1,0 +1,28 @@
+{
+  "name": "@officesdk-local/office-qa-dsh",
+  "version": "0.1.0-test.4",
+  "private": true,
+  "type": "module",
+  "description": "Office QA for the isolated DSH desktop test profile",
+  "license": "MIT",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json",
+    "./plugin.yml": "./plugin.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "engines": {
+    "node": ">=22.19.0",
+    "dsh": "0.4.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./plugin.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.1"
+  }
+}

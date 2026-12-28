@@ -84,8 +84,9 @@ export function createToolbar({ state, io, host, canSendSelection, focusMode = f
   function run(fn) {
     return () => Promise.resolve().then(fn).catch(problem);
   }
-  async function save(finish = false,automatic=false) {
+  async function save(finish = false,automatic=false,guard) {
     if (!writable) throw Error('文件只读');
+    if (saving && guard) throw Error('SAVE_IN_PROGRESS');
     if (saving) return saving;
     saving = (async () => {
       if (finish && generated) {
@@ -94,7 +95,8 @@ export function createToolbar({ state, io, host, canSendSelection, focusMode = f
       }
       await op('flush', { settle: true });
       const revision=changes;
-      const value = await io('save');
+      if (guard && guard.revision!==changes) throw Error('LIVE_VERSION_CHANGED');
+      const value = await io('save',guard?{permit:guard.permit}:{automatic});
       const receipt = hostFile ? await host('save', { blob: value.blob }) : value;
       if (hostFile) await io('saved');
       dirty=changes!==revision;showFileSaveState($('#save'),dirty?'dirty':automatic?'auto':'manual');
@@ -137,12 +139,19 @@ export function createToolbar({ state, io, host, canSendSelection, focusMode = f
     try {
       if (action === 'read') {
         await op('flush', { settle: true });
-        result = { value: await op('inspect') };
+        if (args.workspace) {
+          const revision=changes;
+          const data=await op('inspect',{workspace:true,area:args.area});
+          if (revision!==changes || saving) throw Error('LIVE_VERSION_CHANGED');
+          result={value:{revision,data}};
+        } else result = { value: await op('inspect') };
       } else if (action === 'edit') {
         if (!writable) throw Error('文件只读');
         const requestId = crypto.randomUUID();
         ctrl.signal.onabort = () => op('cancel', { target: requestId }).catch(() => {});
-        const value = await op('apply', { ...args, editId: key }, requestId);
+        const {guard,...edit}=args;
+        if (guard && (guard.revision!==changes || saving)) throw Error('LIVE_VERSION_CHANGED');
+        const value = await op('apply', { ...edit, editId: key }, requestId);
         result = { value };
       } else if (action === 'rewrite') {
         const selected = selections.get(args.selection);
@@ -156,7 +165,7 @@ export function createToolbar({ state, io, host, canSendSelection, focusMode = f
         selections.delete(args.selection);
         result = { value };
       } else if (action === 'save') {
-        result = { value: await save(true) };
+        result = { value: await save(true,false,args.guard) };
       } else throw Error('未知操作');
     } catch (error) {
       // Tool failures go back to the requesting agent, which can correct and retry the batch.

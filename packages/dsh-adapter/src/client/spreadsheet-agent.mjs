@@ -37,7 +37,7 @@ export async function runSpreadsheetCommand(bridge, sessionId, command, controll
   else {
     record?.({ awaiting: true });
     let approved;
-    try { approved = await controller.propose({ kind: 'spreadsheet', summary: command.summary, rows: describeXlsxSteps(plan.steps), danger: plan.danger, reasons: plan.reasons }, signal); }
+    try { approved = await controller.propose({ ...(command.workspaceEdit && {workspace:true}), kind: 'spreadsheet', summary: command.summary, rows: describeXlsxSteps(plan.steps), danger: plan.danger, reasons: plan.reasons }, signal); }
     finally { record?.({ awaiting: false }); }
     if (!approved) return { declined: true };
   }
@@ -45,7 +45,7 @@ export async function runSpreadsheetCommand(bridge, sessionId, command, controll
   // the user switches sheets while the card is open.
   const ops = command.ops.map((op, index) => op && typeof op === 'object' && op.sheet === undefined && typeof plan.steps[index]?.sheet === 'string' ? { ...op, sheet: plan.steps[index].sheet } : op);
   try {
-    const result = await controller.agent('apply', { ops, editId: command.editId }, signal);
+    const result = await controller.agent('apply', { ...(command.workspaceEdit && { workspaceRevision: command.workspaceEdit.revision }), ops, editId: command.editId }, signal);
     record?.({ applied: result?.applied });
     return result;
   } finally { if (auto) bridge.generating(sessionId, command, controller, { idle: true }); }

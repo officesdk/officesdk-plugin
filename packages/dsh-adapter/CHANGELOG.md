@@ -4,6 +4,20 @@
 
 新版本按[发布前确认更新说明](../../docs/NPM.md#发布前确认更新说明)执行。每个明确功能单列一条，纯修复或维护版采用约定的一句说明。发布前确认版本号、渠道和完整中英文文案，将确认稿放在该版本的「### 更新要点」和「### Highlights」中，两种语言逐条对应。运行 `node scripts/whats-new.mjs` 同步随包说明。
 
+## 未发布
+
+## 1.0.14 — 2026-12-28
+
+### 更新要点
+
+- **优化排版格式检查流程** — Word、Excel 和 PPT 新稿保存时自动检查排版、公式和文件结构。
+- **跨文件同步** — 把表格/文稿/幻灯片内容同步到相关文件。首次同步后记住关联，下次说「同步更新一下」即可。来源、目标或修改意图不明确时，先请你选择。
+
+### Highlights
+
+- **Improved layout and formatting checks** — OfficeSDK automatically checks layout, formulas, and file structure when it saves new Word, Excel, and PowerPoint files.
+- **Cross-file updates** — Sync content across spreadsheets, documents, and presentations. OfficeSDK remembers which files are linked after the first sync. Next time, just say “Sync again.” If the source, destination, or intended change is unclear, OfficeSDK asks you to choose first.
+
 ## 1.0.13 — 2026-12-28
 
 ### 更新要点

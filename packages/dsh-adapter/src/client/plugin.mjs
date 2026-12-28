@@ -356,7 +356,7 @@ export function install(ctx, React, environment = {}) {
       h('div',{className:'sbp-actions os-split'},
         h('button',{type:'button',className:'sbp-btn sbp-flat',onClick:()=>decide(false)},t?.('decline')),
         h('button',{type:'button',className:'sbp-btn '+(proposal.danger?'os-danger':'sbp-primary'),onClick:()=>decide(true)},t?.('apply')),
-        h('button',{type:'button',className:'sbp-btn sbp-flat os-preference',onClick:alwaysApply},compactLabels(t).always)));
+        !proposal.workspace && h('button',{type:'button',className:'sbp-btn sbp-flat os-preference',onClick:alwaysApply},compactLabels(t).always)));
   }
 
   /**
@@ -930,7 +930,7 @@ export function install(ctx, React, environment = {}) {
     const sidebar = environment.sidebarRight ?? ctx.get?.('sidebarRight');
     if (!sidebar?.mounted || !sidebar.openResource) return () => {};
     const previous = bridge?.lastPlatform;
-    bridge = new AgentBridge({ rpc: ctx.connection.rpc, openResource: (...args) => openResource(sidebar,...args), controllers: registry, mounted: sidebar.mounted, views: toolViews, platform: hostPlatform });
+    bridge = new AgentBridge({ doc, base:environment.base || doc?.baseURI, rpc: ctx.connection.rpc, openResource: (...args) => openResource(sidebar,...args), controllers: registry, mounted: sidebar.mounted, views: toolViews, platform: hostPlatform });
     bridge.lastPlatform = previous;
     return bridge.start();
   });

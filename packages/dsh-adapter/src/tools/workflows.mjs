@@ -39,7 +39,7 @@ async function build(ctx,service,exec,runner,scope,j,save){
   const signal=exec.signal;
   if(j.status==='completed'){
     await verifyOutput(service,scope,j,signal);
-    return status(j);
+    return {...status(j),verifiedHash:j.hash};
   }
   const empty=await absent(service,scope,j.path,signal);
   if(!empty){
@@ -86,7 +86,7 @@ async function build(ctx,service,exec,runner,scope,j,save){
   }
   const done={...status(j),status:'completed',done:j.done,units:j.units,hash:j.hash,size:j.size,refs:j.refs};
   await save(done); // Drop draft text and source excerpts after the verified write.
-  return status(done);
+  return {...status(done),verifiedHash:done.hash};
 }
 
 export function registerWorkflows(ctx,service,defineTool){
@@ -154,9 +154,19 @@ export function registerWorkflows(ctx,service,defineTool){
         const abort=new AbortController();
         active.set(id,abort);
         try{
+          const emptyAtStart=j.status==='running';
           const result=await build(ctx,service,{agent:exec.agent,signal:AbortSignal.any([exec.signal,abort.signal]),
             deferContext:message=>exec.deferContext?.(message)},runner,scope,j,save);
           if(spec.action==='inbox')await imSpec(service,sid).change((_,write)=>write({cwd:scope.workspaceRoot,path}));
+          // Only this execution's newly created draft can advance the resume checkpoint.
+          if(result.status==='completed' && emptyAtStart){
+            Object.defineProperty(result,'finalizeNew',{value:(hash,size)=>store.change(async (job,write)=>{
+              requireValue(job?.status==='completed' && job.hash===result.verifiedHash,'任务已变化。','source-changed');
+              const updated={...job,hash,size};
+              await verifyOutput(service,scope,updated,exec.signal);
+              await write(updated);
+            })});
+          }
           return result;
         }
         finally{active.delete(id);}

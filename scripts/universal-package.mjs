@@ -17,8 +17,9 @@ export const EDITOR_DIR = 'resources/office-kit';
 export const PLATFORM_DIRS = Object.freeze(['resources/kit', EDITOR_DIR, 'resources/runtime']);
 /** Unpacked bytes: about 4 MB with its skills complete; the editor resources (about 122 MB) never count. */
 export const MAX_UNIVERSAL_BYTES = 20 * 1024 * 1024;
+const DSH_CHECKS = ['lib/tools/office-qa/SKILL.md', ...['office_qa','layout','package_check','sheet','slides'].map(name=>'lib/tools/scripts/'+name+'.py')];
 /** Files the plugin cannot start without (and skills/<name>/SKILL.md of each skill its download profile requires). */
-export const REQUIRED = Object.freeze(['package.json', '.gitattributes', 'plugin.yml', 'kit-manifest.json', 'skills-catalog.json', 'capabilities.json', 'whats-new.json', 'CHANGELOG.md', 'lib/host/index.mjs', 'lib/tools/index.mjs',
+export const REQUIRED = Object.freeze([...DSH_CHECKS, 'package.json', '.gitattributes', 'plugin.yml', 'kit-manifest.json', 'skills-catalog.json', 'capabilities.json', 'whats-new.json', 'CHANGELOG.md', 'lib/host/index.mjs', 'lib/tools/index.mjs',
   'lib/skills/index.mjs', 'lib/client.js', 'resources/kit-page/index.html', 'resources/kit-page/kit-page.js', 'resources/kit-page/editor-loading.svg', 'resources/editor/bundle/offline-editor.js', 'resources/host-fonts/sheet-host-fonts.css',
   'locale/skills/zh.json', 'download-sources.json', 'LICENSE', 'THIRD-PARTY-NOTICES.md']);
 export const NPMJS = 'https://registry.npmjs.org/';
@@ -56,15 +57,15 @@ export function thirdPartyNotices({ bundled = [], officeKit } = {}) {
   const lines = ['# Third-party notices', '', 'Components this package ships that are not its own source code. The office-kit files listed below are not covered by this package\'s LICENSE (MIT).', '', '## Bundled open-source packages', ''];
   if (bundled.length) for (const item of bundled) lines.push(`- ${item.name}${item.version ? ` ${item.version}` : ''} — ${item.license ?? 'UNKNOWN'}`);
   else lines.push('Adaptations bundled with the plugin are listed below. DeepSeek Harness supplies the peer dependencies.');
-  lines.push('', '## Anthropic Skills', '',
-    '- DOCX and XLSX instructions adapted for live OfficeSDK editing. Selected scripts, including a macOS adaptation of recalc.py, are bundled under Apache-2.0.',
-    '- Source: https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills (docx and xlsx).',
+  lines.push('', '## OfficeSDK Word and Excel checks', '',
+    '- OfficeSDK adapts DOCX and XLSX instructions by Anthropic for live editing. Selected scripts, including a macOS adaptation of recalc.py, are bundled under Apache-2.0.',
+    '- Upstream revision: c82f95bc9d46711013adb11f692bcd915f559ce0 (DOCX and XLSX).',
     '- Both checks directories contain LICENSE.txt. Word comments default to a neutral reviewer. Workflow changes are described in checks/guide.md.',
     '', '## Presentation typography and review', '',
     '- Includes typography_summary.py and adapted presentation preparation and review instructions.',
     '- Copyright (c) 2025-2026 Hugo He. MIT license in skills/shimo-pptx/checks/LICENSE.txt.',
     '', '## Chinese official document formatting', '',
-    '- Adapted from https://github.com/mizzlelover/gongwen-gbt9704-skill/tree/6a5e47a9077d30aa62d6a1cd511bcac6887a7b75 (2.0.0).',
+    '- Adapted from version 2.0.0, revision 6a5e47a9077d30aa62d6a1cd511bcac6887a7b75.',
     '- Copyright (c) 2026 mizzlelover. MIT license in skills/shimo-docx/references/gbt9704/LICENSE.txt.',
     '- OfficeSDK uses an in-memory generator, inline attachments and a modified verifier for footer references and hanging indents.');
   lines.push('', '## office-kit', '', `- resources/editor/bundle/offline-editor.js and resources/host-fonts/: the office-kit editor page${officeKit ? ` (office-kit ${officeKit})` : ''} with OfficeSDK’s Sheet adapter, and the Sheet icon fonts; covered by office-kit's terms.`,
@@ -135,7 +136,8 @@ export async function universalProblems(root, { kitManifest, version, layer = 'l
   if (manifest.name !== PACKAGE_NAME) problems.push(`name is ${manifest.name}`);
   if (version && manifest.version !== version) problems.push(`version is ${manifest.version}, expected ${version}`);
   if (manifest.os || manifest.cpu) problems.push('package.json must not set os or cpu: the package serves every platform');
-  for (const file of REQUIRED) if (!await fs.access(path.join(root, file)).then(() => true, () => false)) problems.push(`${file} is missing`);
+  const legacy = rollback && /^(?:0\.|1\.0\.(?:[0-9]|1[0-3])(?:-|$))/.test(manifest.version);
+  for (const file of REQUIRED) if (!(legacy && DSH_CHECKS.includes(file)) && !await fs.access(path.join(root, file)).then(() => true, () => false)) problems.push(`${file} is missing`);
   // Skills: the public build's skills are `bundled`, exactly the public ones (spec 261113-bundle-public-skills); the
   // catalog lists exactly what skills/ holds.
   let sources;
@@ -144,8 +146,9 @@ export async function universalProblems(root, { kitManifest, version, layer = 'l
   const bundledPublic = sources?.profile === 'public' && skillIds.length > 0 && skillIds.every(id => id === 'bundled');
   if (!bundledPublic) problems.push('download-sources.json must name the public profile with bundled skills');
   const profile = 'public';
-  // A rollback may repackage the pre-1.0.10 two-skill catalog. New builds always require Excel.
-  const wanted = rollback && !catalog?.skills?.['shimo-xlsx'] ? ['shimo-pptx', 'shimo-docx'] : PUBLIC_SKILL_NAMES;
+  // Rollback can restore a historical two- or three-skill bundle. New builds must include Workspace.
+  const wanted = legacy && !catalog?.skills?.['office-workspace']
+    ? ['shimo-pptx','shimo-docx',...(catalog?.skills?.['shimo-xlsx'] ? ['shimo-xlsx'] : [])] : PUBLIC_SKILL_NAMES;
   for (const name of wanted) if (!await fs.access(path.join(root, 'skills', name, 'SKILL.md')).then(() => true, () => false)) problems.push(`skills/${name}/SKILL.md is missing`);
   const skillDirs = (await fs.readdir(path.join(root, 'skills'), { withFileTypes: true }).catch(() => [])).filter(entry => entry.isDirectory()).map(entry => entry.name);
   for (const name of skillDirs) if (!wanted.includes(name)) problems.push(`skills/${name} must not ship in the ${profile} build`);

@@ -85,8 +85,20 @@ export async function viewOperation(s, action, data, { checked, publish, plugin 
     case 'save':
       if (!s.writable) throw Error('文件只读');
       if (!s.hostFile) await checked(s.file);
-      await docs.checkDisk(id, peer);
-      await docs.save(id, peer);
+      let expectedSequence;
+      if (s.workspace || data.permit) {
+        const grant=s.workspaceSave;
+        if (!grant || grant.permit!==data.permit) throw Error('WORKSPACE_PLAN_REQUIRED');
+        delete s.workspaceSave;
+        expectedSequence=grant.sequence;
+        await grant.check();
+        await docs.checkDisk(id,peer);
+        if (view.nextSeq!==grant.sequence || view.accepted!==grant.accepted) throw Error('LIVE_VERSION_CHANGED');
+      } else {
+        if ((s.workspaceDraft || s.workspaceSourceDraft) && data.automatic) throw Error('REVIEW_UNSAVED_WORKSPACE_DRAFT');
+        await docs.checkDisk(id, peer);
+      }
+      await docs.save(id, peer, {expectedSequence});
       if (!s.hostFile) return { saved: s.file };
       s.awaitingHost = true;
       return { blob: (await readFile(s.file)).toString('base64') };

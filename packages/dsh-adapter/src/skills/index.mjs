@@ -18,7 +18,7 @@ import { readDownloadSources, selectProfile } from '../host/fetch/download-sourc
 export const name = 'officesdk-skills';
 export const inject = ['skills'];
 
-export const SKILL_NAMES = ['shimo-pptx', 'shimo-docx', 'shimo-xlsx'];
+export const SKILL_NAMES = ['shimo-pptx', 'shimo-docx', 'shimo-xlsx', 'office-workspace'];
 /** `BUNDLED_SKILL_RANK` of `@deepseek-ai/dsh-skill` 0.2.x: packaged providers sort after every project and user root. */
 export const BUNDLED_RANK = 600;
 export const PROVIDER = 'officesdk';

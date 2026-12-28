@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { REQUIRED, isExecutableImage, releaseVersion, renameClient, renamePlugin, universalManifest, universalProblems } from '../universal-package.mjs';
+import { REQUIRED, isExecutableImage, releaseVersion, renameClient, renamePlugin, thirdPartyNotices, universalManifest, universalProblems } from '../universal-package.mjs';
 
 const sri = data => `sha256-${createHash('sha256').update(data).digest('base64')}`;
 const source = { name: 'officesdk', version: '0.0.50', private: true, os: ['darwin'], cpu: ['arm64'], officesdkSource: {}, files: ['lib/host', 'resources/kit', 'resources/office-kit', 'resources/runtime', 'resources/editor', 'skills', '.gitattributes'] };
@@ -48,6 +48,7 @@ async function tree(files) {
 const X = `sha512-${createHash('sha512').update('x').digest('base64')}`;
 const CATALOG = JSON.stringify({ v: 1, layer: 'full', remoteCatalog: false, skills: {
   'shimo-pptx': [{ version: '0.0.9', files: { 'SKILL.md': { sha512: X } } }],
+  'office-workspace': [{ version: '0.1.0', files: { 'SKILL.md': { sha512: X } } }],
   'shimo-xlsx': [{ version: '1.0.0', files: { 'SKILL.md': { sha512: X } } }],
   'shimo-docx': [{ version: '0.0.5', files: { 'SKILL.md': { sha512: X } } }],
 } });
@@ -55,7 +56,7 @@ const SOURCES = JSON.stringify({ v: 1, profile: 'public', profiles: { public: { 
 const M = JSON.stringify({ editor: { files: { 'catalog.json': { sha256: sri('{}') } } } });
 const base = () => ({
   ...Object.fromEntries(REQUIRED.map(name => [name, name === 'package.json' ? JSON.stringify({ name: '@officesdk/officesdk-plugin-dsh', version: '0.1.0', files: ['lib'] }) : name === 'kit-manifest.json' ? M : name === 'skills-catalog.json' ? CATALOG : name === 'download-sources.json' ? SOURCES : 'x'])),
-  'skills/shimo-pptx/SKILL.md': 'x', 'skills/shimo-docx/SKILL.md': 'x', 'skills/shimo-xlsx/SKILL.md': 'x',
+  'skills/shimo-pptx/SKILL.md': 'x', 'skills/shimo-docx/SKILL.md': 'x', 'skills/shimo-xlsx/SKILL.md': 'x', 'skills/office-workspace/SKILL.md': 'x',
 });
 const FULL = { kitManifest: M, version: '0.1.0', layer: 'full' };
 
@@ -93,13 +94,42 @@ test('universalProblems: the public build carries exactly its two skills, comple
   assert.ok(other.includes('download-sources.json must name the public profile with bundled skills'), other.join(' | '));
 });
 
-test('only an explicit rollback accepts the original two-skill bundle', async () => {
+test('only an explicit rollback accepts historical two- and three-skill bundles', async () => {
   const files = base();
   const catalog = JSON.parse(CATALOG);
+  delete catalog.skills['office-workspace'];
+  delete files['skills/office-workspace/SKILL.md'];
+  files['skills-catalog.json'] = JSON.stringify(catalog);
+  const previous = await tree(files);
+  assert.ok((await universalProblems(previous,FULL)).includes('skills/office-workspace/SKILL.md is missing'));
+  assert.deepEqual(await universalProblems(previous,{...FULL,rollback:true}),[]);
   delete catalog.skills['shimo-xlsx'];
   delete files['skills/shimo-xlsx/SKILL.md'];
   files['skills-catalog.json'] = JSON.stringify(catalog);
   const root = await tree(files);
   assert.ok((await universalProblems(root, FULL)).includes('skills/shimo-xlsx/SKILL.md is missing'));
   assert.deepEqual(await universalProblems(root, { ...FULL, rollback: true }), []);
+});
+
+test('native QA is mandatory on release and absent only on rollback to a pre-1.0.14 build',async()=>{
+  const files=base();
+  for(const k of Object.keys(files))if(k.startsWith('lib/tools/scripts/') || k.startsWith('lib/tools/office-qa/'))delete files[k];
+  const check=async(version,rollback)=>{
+    files['package.json']=JSON.stringify({...JSON.parse(files['package.json']),version});
+    return universalProblems(await tree(files),{...FULL,version,rollback});
+  };
+  assert.deepEqual(await check('1.0.13',true),[]);
+  for(const rollback of [true,false]){
+    const errors=await check('1.0.14',rollback);
+    for(const name of ['office_qa.py','package_check.py','layout.py','slides.py','sheet.py','office-qa/SKILL.md'])
+      assert(errors.some(message=>message.includes(name+' is missing')),name);
+  }
+});
+
+test('package notices credit upstream authors without advertising unrelated skill names', () => {
+  const notices = thirdPartyNotices();
+  assert.doesNotMatch(notices, /github\.com\/[^/]+\/[^\s]*skill|^## .*\bskills?\s*$/im);
+  for (const attribution of ['Anthropic', 'Apache-2.0', 'Copyright (c) 2026 mizzlelover', 'Copyright (c) 2025-2026 Hugo He', 'MIT license']) {
+    assert.ok(notices.includes(attribution), attribution);
+  }
 });

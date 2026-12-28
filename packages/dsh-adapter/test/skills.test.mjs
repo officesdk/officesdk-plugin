@@ -14,14 +14,14 @@ test('every bundled skill ships and lists with description, whenToUse and resour
   const candidates = bundledSkills(ROOT, text => warnings.push(text));
   assert.deepEqual(warnings, []);
   assert.deepEqual(candidates.map(c => c.name), SKILL_NAMES);
-  assert.deepEqual(SKILL_NAMES, ['shimo-pptx', 'shimo-docx', 'shimo-xlsx']);
+  assert.deepEqual(SKILL_NAMES, ['shimo-pptx', 'shimo-docx', 'shimo-xlsx', 'office-workspace']);
   for (const c of candidates) {
     assert.equal(c.rank, BUNDLED_RANK);
     assert.equal(c.provider, PROVIDER);
     assert.equal(c.source, 'bundled');
     assert.deepEqual(c.invocation, { modelInvocable: true, userInvocable: true });
     assert.match(c.description, /OfficeSDK/);
-    assert.match(c.description, c.name === 'shimo-docx' ? /Word/ : c.name === 'shimo-xlsx' ? /Excel/ : /slide|presentation/i);
+    assert.match(c.description, c.name === 'office-workspace' ? /跨文件协作/ : c.name === 'shimo-docx' ? /Word/ : c.name === 'shimo-xlsx' ? /Excel/ : /slide|presentation/i);
     assert.match(c.whenToUse, /加载/);
     assert.equal(c.path, join(ROOT, c.name, 'SKILL.md'));
     assert.equal(c.resourceBase.kind, 'directory');
@@ -61,7 +61,7 @@ test('Word uses the live editor for letterhead and explains native object limita
 });
 
 test('skill versions follow the plugin rule (shimo-pptx 1.1.0, shimo-docx 0.0.11, shimo-xlsx 1.0.0) and the old names are gone from the shipped skills', () => {
-  const versions = { 'shimo-pptx': '1.1.0', 'shimo-docx': '0.0.11', 'shimo-xlsx': '1.0.0' };
+  const versions = { 'shimo-pptx': '1.1.0', 'shimo-docx': '0.0.11', 'shimo-xlsx': '1.0.0', 'office-workspace': '0.1.1' };
   assert.deepEqual(Object.keys(versions).toSorted(), [...SKILL_NAMES].toSorted());
   for (const name of SKILL_NAMES) assert.match(readFileSync(join(ROOT, name, 'SKILL.md'), 'utf8'), new RegExp(`\\n {2}version: ${versions[name].replaceAll('.', '\\.')}\\n`), name);
   // Plan the whole deck before page content is available.
@@ -142,11 +142,12 @@ test('a bad SKILL.md skips only that skill', () => {
   cpSync(ROOT, root, { recursive: true });
   writeFileSync(join(root, 'shimo-docx', 'SKILL.md'), '---\nname: Bad_Name\ndescription: x\n---\nbody');
   const warnings = [];
-  assert.deepEqual(bundledSkills(root, text => warnings.push(text)).map(c => c.name), ['shimo-pptx', 'shimo-xlsx']);
+  assert.deepEqual(bundledSkills(root, text => warnings.push(text)).map(c => c.name), ['shimo-pptx', 'shimo-xlsx', 'office-workspace']);
   assert.match(warnings[0], /shimo-docx/);
   writeFileSync(join(root, 'shimo-pptx', 'SKILL.md'), 'no frontmatter');
-  assert.deepEqual(bundledSkills(root, () => {}).map(c => c.name), ['shimo-xlsx']);
+  assert.deepEqual(bundledSkills(root, () => {}).map(c => c.name), ['shimo-xlsx', 'office-workspace']);
   writeFileSync(join(root, 'shimo-xlsx', 'SKILL.md'), 'no frontmatter');
+  writeFileSync(join(root, 'office-workspace', 'SKILL.md'), 'no frontmatter');
   assert.deepEqual(bundledSkills(root, () => {}), []);
 });
 
@@ -157,7 +158,7 @@ test('apply registers one provider; nothing when no skill is valid', async () =>
   assert.equal(registered.length, 1);
   assert.equal(registered[0].name, PROVIDER);
   const visible = await registered[0].list();
-  assert.deepEqual(visible.map(c => c.name), ['officesdk-pptx', 'officesdk-docx', 'officesdk-xlsx']);
+  assert.deepEqual(visible.map(c => c.name), ['officesdk-pptx', 'officesdk-docx', 'officesdk-xlsx', 'office-workspace']);
   for (const item of visible) {
     const skill = await registered[0].get(item);
     assert.equal(skill.name, item.name);

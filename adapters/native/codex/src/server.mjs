@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {codexRoots} from './workspace.mjs';
 import { readFile } from 'node:fs/promises';
 import {revealOriginal} from '../../../../packages/workspace/native-file-actions.mjs';
+import {officeWorkspace} from '../../../../packages/core/src/agent/office-workspace.mjs';
 import { makeEngine } from './engine.mjs';
 import { resumeBlocker } from './live-tools.mjs';
 import { deckStyles } from './templates.mjs';
@@ -53,6 +54,18 @@ tool(
   'OfficeSDK',
 );
 const run = promisify(execFile);
+if (typeof OFFICESDK_QA !== 'undefined' && OFFICESDK_QA) {
+  tool('officesdk_qa', '只读质检工作区内已保存的 DOCX、XLSX 或 PPTX。仅对可信文件启用本地渲染。',
+    {path:scalar,render:z.boolean().default(false)}, {}, async ({path:input,render}, extra) => {
+      const file = await engine.qaPath(input);
+      const script = path.join(plugin, 'skills/office-qa/scripts/office_qa.py');
+      const args = ['-IB',script,...(render ? ['--render'] : []),'--',file];
+      const {stdout} = await run(process.env.OFFICESDK_QA_PYTHON || 'python3', args, {
+        timeout:90000, maxBuffer:2*1024*1024, signal:extra.signal, cwd:plugin, windowsHide:true
+      });
+      return result(JSON.parse(stdout));
+    }, 'Office QA');
+}
 // A delivery id is private to one tool result and follows its inline and expanded instances.
 const deliveries = new Map();
 const viewThreads = new Map();
@@ -65,6 +78,33 @@ function originalIdentity(view) {
   }
   return view.zoomIdentity || view.id;
 }
+const workspace = officeWorkspace(engine,id=>viewThreads.get(id),originalIdentity);
+const placement=z.object({left:z.number(),top:z.number(),width:z.number().positive(),height:z.number().positive()}).strict();
+tool('officesdk_workspace',
+  'Use Office Workspace for explicitly selected files in this chat. list shows open local views. select binds files by viewId and source/target role. search returns snapshot references. Use optional files[].area={sheet,range} for bounded Excel reads. calculate returns facts without writes. plan joins source facts (value checks agreement, numeric sum/min/max/difference use raw Excel cells) into {{key}} templates at target references or Word append. apply a confirmed plan once. Check status and close to release. Never bypass a conflict.',
+  {
+    action:z.enum(['list','select','search','calculate','plan','apply','status','close']),
+    workspaceId:id.optional(),
+    files:z.array(z.object({viewId:id,role:z.enum(['source','target']),
+      area:z.object({sheet:scalar,range:scalar}).strict().optional()}).strict()).min(1).max(12).optional(),
+    fileId:scalar.optional(),query:z.string().max(512).optional(),
+    offset:z.number().int().nonnegative().optional(),limit:z.number().int().min(1).max(50).optional(),
+    facts:z.array(z.object({
+      key:z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
+      method:z.enum(['value','sum','min','max','difference']),
+      refs:z.array(scalar).min(1).max(2000).optional(),areaFileId:scalar.optional()
+    }).strict()).min(1).max(100).optional(),
+    targets:z.array(z.object({fileId:scalar,edits:z.array(z.object({
+      at:scalar,text:scalar.max(4000),box:placement.optional(),cite:z.array(scalar).min(1).max(100).optional()
+    }).strict()).min(1).max(100)}).strict()).min(1).max(12).optional(),
+    planId:id.optional(),confirmed:z.boolean().optional()
+  },{},async(args,extra)=>{
+    try { return result(await workspace(args,threadKey(extra),extra.signal)); }
+    catch(e) {
+      if(e.conflicts) return {...result({error:e.message,conflicts:e.conflicts}),isError:true};
+      throw e;
+    }
+  },'Office Workspace');
 function labelChoices(choices) {
   const files = [...choices.values()];
   return files.map((file, index) => {
@@ -159,6 +199,7 @@ tool(
   {
     path: scalar,
     create: z.boolean().default(false),
+    workspace: z.boolean().optional().describe('For Office Workspace, share one local Kit in this chat. Bind source and target roles with officesdk_workspace select.'),
     intent: z.string().optional(),
     template: z.string().optional(),
     planId: id.optional(),
@@ -167,7 +208,7 @@ tool(
     projectMetadata: z.record(z.string(), z.unknown()).optional(),
   },
   viewMeta,
-  async (args,extra) => trackView(await engine.prepare(args),threadKey(extra)),
+  async (args,extra) => trackView(await engine.prepare(args,threadKey(extra)),threadKey(extra)),
   'OfficeSDK',
 );
 // Some background chats do not mount fullscreen results. Offer the exact
@@ -196,6 +237,7 @@ tool(
   { viewId: id },
   {},
   async ({ viewId }, extra) => {
+    if (engine.get(viewId).workspace && viewThreads.get(viewId)!==threadKey(extra)) throw Error('VIEW_NOT_IN_THIS_CHAT');
     let value;
     try {
       value = await engine.command(viewId, 'read', {}, extra.signal);

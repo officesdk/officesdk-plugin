@@ -63,8 +63,10 @@ export async function makeEngine(plugin, workspace) {
     plans.set(id, { file, count, style });
     return { planId: id, count, ...(style ? {designMode:'template',style} : {designMode:'content'}), confirmationRequired: true };
   }
-  async function prepare(args) {
+  async function prepare(args,thread) {
+    if (args.workspace && !thread) throw Error('CHAT_ID_REQUIRED');
     let file = await checked(args.path, { existing: !args.create, planOnly: !!args.create });
+    if ([...sessions.values()].some(s=>s.file===file && s.workspace)) throw Error('USE_SELECTED_WORKSPACE_VIEW');
     const requested = file;
     let generation = {};
     if (args.create) {
@@ -78,7 +80,7 @@ export async function makeEngine(plugin, workspace) {
       generation = settings;
       if (choice) plans.delete(args.planId);
     }
-    return open(file, true, false, generation, undefined, !!args.create);
+    return open(file, true, false, generation, undefined, !!args.create, args.workspace ? thread : undefined);
   }
   async function attach({ name, blob, writable, resourceUri }) {
     if (!office.test(name) || name !== path.basename(name) || /[\\/\x00-\x1f]/.test(name))
@@ -91,28 +93,50 @@ export async function makeEngine(plugin, workspace) {
     await writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
     return open(file, writable, true, {},resourceUri);
   }
-  async function open(file, writable, hostFile, generation, resourceUri, created=false) {
+  // Opt-in local views in one chat share one Kit process, never a mutable cache
+  // across processes. Each view still gets its own peer, exact path and capability.
+  const groups=new Map();
+  async function borrow(group,dir,peer,grant) {
+    const binary=path.join(JSON.parse(await readFile(path.join(homedir(),'.officesdk/codex/settings.json'),'utf8')).kit,
+      process.platform==='win32'?'offline-kit-runtime.exe':'offline-kit-runtime');
+    const key=group || peer.id;
+    if (!groups.has(key)) {
+      const grants=new Map();
+      const docs=new KitDocuments({
+        kit:new KitProcess({binary,work:path.join(dir,'work')}),
+        exportRoot:path.join(dir,'exports'),
+        authorize:async (caller,scope,_signal,req)=>{
+          const g=grants.get(caller.id);
+          if (!g || scope.sessionId!==caller.id || req.path!==g.file ||
+              await realpath(g.file)!==g.file || !(await lstat(g.file)).isFile()) throw Error('原文件位置已改变');
+          if (!g.hostFile) await checked(g.file);
+        },
+        stat:async (scope,file)=>{
+          if (grants.get(scope.sessionId)?.file!==file) throw Error('VIEW_CHANGED');
+          const s=await stat(file);
+          return {absolutePath:file,version:[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':')};
+        },
+        writeAccess:async (scope,file)=>{
+          const g=grants.get(scope.sessionId);
+          return g?.writable && file===g.file?'allowed':'denied';
+        },
+      });
+      groups.set(key,{docs,grants});
+    }
+    const {docs,grants}=groups.get(key);
+    if (group && [...grants.values()].some(g=>g.file===grant.file)) throw Error('USE_SELECTED_WORKSPACE_VIEW');
+    grants.set(peer.id,grant);
+    return {docs,release:async()=>{
+      if (!grants.delete(peer.id) || grants.size) return;
+      groups.delete(key);
+      await docs.dispose();
+    }};
+  }
+  async function open(file, writable, hostFile, generation, resourceUri, created=false, group) {
     const key = cap(),
       dir = await mkdtemp(path.join(scratch, 'view-'));
-    const kit = new KitProcess({
-      binary: path.join(JSON.parse(await readFile(path.join(homedir(),'.officesdk/codex/settings.json'),'utf8')).kit,process.platform === 'win32' ? 'offline-kit-runtime.exe' : 'offline-kit-runtime'),
-      work: path.join(dir, 'work'),
-    });
     const peer = { id: randomUUID(), principal: 'owner', signal: new AbortController().signal };
-    const docs = new KitDocuments({
-      kit,
-      exportRoot: path.join(dir, 'exports'),
-      authorize: async (_p, _scope, _signal, req) => {
-        if (req.path !== file || (await realpath(file)) !== file || !(await lstat(file)).isFile())
-          throw Error('原文件位置已改变');
-        if (!hostFile) await checked(file);
-      },
-      stat: async () => {
-        const s = await stat(file);
-        return { absolutePath: file, version: [s.dev, s.ino, s.size, s.mtimeMs, s.ctimeMs].join(':') };
-      },
-      writeAccess: async () => (writable ? 'allowed' : 'denied'),
-    });
+    const {docs,release}=await borrow(group,dir,peer,{file,writable,hostFile});
     try {
       const view = await docs.open({ workspaceRoot: path.dirname(file), sessionId: peer.id }, file, peer, {
         mode: writable ? 'edit' : 'view',
@@ -127,7 +151,7 @@ export async function makeEngine(plugin, workspace) {
         name,
         writable,
         hostFile,
-        docs,
+        docs, release, group,
         peer,
         generation,
         dir,
@@ -146,7 +170,7 @@ export async function makeEngine(plugin, workspace) {
         ...(!hostFile && { path: file }),
       };
     } catch (error) {
-      await docs.dispose();
+      await release();
       throw error;
     }
   }
@@ -160,18 +184,21 @@ export async function makeEngine(plugin, workspace) {
     if (!s) return;
     await s.docs.whenIdle(id);
     const dirty = s.docs.views.get(id)?.unsaved || s.awaitingHost;
+    if (s.workspace?.busy && !shutdown) throw Error('WORKSPACE_BUSY');
     if (dirty && !shutdown) throw Error('当前修改尚未写回原件，请先保存');
     if (dirty) {
       const recovered = await s.docs.export(id, s.peer, { target: 'download' });
-      const dest = path.join(s.dir, '未保存-' + s.name);
+      const folder=s.group ? await mkdtemp(path.join(tmpdir(),'officesdk-recovered-')) : s.dir;
+      const dest = path.join(folder, '未保存-' + s.name);
       await copyFile(recovered.file, dest);
       s.recovery = dest;
       console.error('OfficeSDK recovery file:', dest);
     }
     sessions.delete(id);
     live.closed(id);
-    await s.docs.close(id, s.peer, { autosave: false }).finally(() => s.docs.dispose());
-    return s.recovery;
+    await s.docs.close(id, s.peer, { autosave: false }).finally(s.release);
+    // A successful grouped recovery lives independently of the transient Kit work root.
+    return !s.group && s.recovery;
   }
   return {
     async operation(id, key, action, args, signal) {
@@ -180,11 +207,23 @@ export async function makeEngine(plugin, workspace) {
       if (action === 'next') return live.next(id, signal);
       if (action === 'reply') return live.reply(id, args);
       const value = await viewOperation(s, action, args, { checked, publish, plugin });
-      if (action === 'save' && value?.saved === s.file) s.saved = true;
+      if (action === 'save' && value?.saved === s.file) {
+        s.saved = true;
+        delete s.workspaceSourceDraft;
+        if (!s.workspace) delete s.workspaceDraft;
+      }
       return value;
+    },
+    async qaPath(input) {
+      const file = await checked(input);
+      if ([...sessions.values()].some(s => s.file === file &&
+          (s.workspaceDraft || s.workspaceSourceDraft || (s.created && !s.saved) || s.docs.views.get(s.id)?.unsaved)))
+        throw Error('当前文档有未保存的修改，请确认保存版本后再检查。');
+      return file;
     },
     async deliveryPath(input) {
       const file = await checked(input);
+      if ([...sessions.values()].some(s=>s.file===file && s.workspaceDraft)) throw Error('UNVERIFIED_WORKSPACE_DRAFT');
       if ([...sessions.values()].some(s => s.file === file && s.created && (!s.saved || s.docs.views.get(s.id)?.unsaved)))
         throw Error('草稿尚未保存，请在原编辑器中完成写入并保存后再交付。');
       return file;
@@ -195,8 +234,11 @@ export async function makeEngine(plugin, workspace) {
     attach,
     get,
     close,
-    async command(id, op, args, signal) {
+    views: () => [...sessions.values()],
+    async command(id, op, args, signal, workspace) {
       const s = get(id);
+      if (op!=='read' && (s.workspace || s.workspaceDraft) && (!workspace || s.workspace!==workspace))
+        throw Error('WORKSPACE_PLAN_REQUIRED');
       if (['edit', 'rewrite'].includes(op) && !s.writable) throw Error('文件只读');
       if (op === 'edit') {
         const ops = [];
@@ -219,6 +261,7 @@ export async function makeEngine(plugin, workspace) {
       return live.execute(id, op, args, signal);
     },
     async stop() {
+      const failed=new Set();
       let keep = false;
       for (const id of [...sessions.keys()]) {
         try {
@@ -227,9 +270,10 @@ export async function makeEngine(plugin, workspace) {
           keep = true;
           const s = sessions.get(id);
           console.error('OfficeSDK draft retained:', s?.dir, e.message);
-          await s?.docs.kit.stop().catch(() => {});
+          if (s) failed.add(s.docs.kit);
         }
       }
+      for (const kit of failed) await kit.stop().catch(()=>{});
       if (!keep) await rm(scratch, { recursive: true, force: true });
     },
   };

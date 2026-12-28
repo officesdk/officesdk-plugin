@@ -1,5 +1,5 @@
 import { CLARIFY_EDIT } from './selection.mjs';
-import { defineTool } from '@deepseek-ai/dsh-tools';
+import {defineTool as nativeTool} from '@deepseek-ai/dsh-tools';
 import { XLSX_ALIGN, XLSX_LIMITS, XLSX_OPS } from '../../../core/src/index.mjs';
 
 /**
@@ -39,7 +39,7 @@ const NO_ROLLBACK = 'There is no rollback: if a step fails, or the user presses 
 const GENERATE = 'Use the requested layout, including columns to the right of the initial grid. The worksheet extends to those columns automatically. To build a table, send it in parts the user can watch: headers and the first rows, then more rows, then formulas (totals, averages), then a chart if asked, then formatting (bold header, fills, number formats, column widths, frozen header row).';
 const json = { schema: { type: 'json' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] };
 
-export function registerSpreadsheetTools(ctx, { service, approvalFor, failure }) {
+export function registerSpreadsheetTools(ctx, { service, approvalFor, failure, defineTool=nativeTool }) {
   const sessionOf = exec => {
     const id = exec.agent?.session?.id;
     if (!id) throw new Error('Spreadsheet tools need an agent Session.');

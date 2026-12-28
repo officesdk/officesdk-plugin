@@ -18,6 +18,7 @@ import { skillLabel } from '../packages/dsh-adapter/src/skills/catalog.mjs';
 export const PUBLIC_SKILLS = Object.freeze({
   'shimo-pptx': Object.freeze({ styles: Object.freeze(['default', 'slide-000', 'slide-002', 'slide-008']), drop: Object.freeze(['agents/openai.yaml']) }),
   'shimo-docx': Object.freeze({ templates: Object.freeze(['blank', 'formal-letter', 'gongwen', 'meeting-minutes', 'product-requirements', 'project-plan', 'project-proposal', 'weekly-report']), drop: Object.freeze(['examples/redhead-notice.json']) }),
+  'office-workspace': Object.freeze({ drop: Object.freeze([]) }),
   'shimo-xlsx': Object.freeze({ templates: Object.freeze(['blank']), drop: Object.freeze([]) }),
 });
 export const PUBLIC_SKILL_NAMES = Object.freeze(Object.keys(PUBLIC_SKILLS));
@@ -92,8 +93,8 @@ async function removeEmptyDirs(dir) {
 
 /** Display text of the skills component for the public build (locale/skills/<lang>.json). */
 export const PUBLIC_SKILLS_LOCALE = Object.freeze({
-  zh: { meta: { title: 'OfficeSDK · 默认风格 skill', description: '内置 Word、Excel 和 PPT 技能。Excel 可创建台账和预算，按单元格更新原表并核对公式。Word 可起草会议纪要、工作周报、产品需求文档、项目计划、项目建议书和正式信函，并按需排版中文公文。PPT 可制作团队工作汇报、员工培训和经验分享。三种格式均可从空白文件开始。技能随插件安装，你自己的同名 skill 优先。' } },
-  en: { meta: { title: 'OfficeSDK · Default style skills', description: 'Create and edit Word, Excel and PowerPoint files. In Excel, build trackers and budgets, update individual cells, and check formulas. In Word, draft meeting minutes, weekly reports, product requirements, project plans, proposals, and formal letters. Format Chinese official documents on request. In PowerPoint, create team updates, training decks, and knowledge-sharing presentations. All three can start from a blank file. The skills ship with the plugin, and your own skills of the same name take precedence.' } },
+  zh: { meta: { title: 'OfficeSDK · 默认风格 skill', description: '使用 Office Workspace 跨文件引用资料并核对来源。内置 Word、Excel 和 PPT 技能。Excel 可创建台账和预算，按单元格更新原表并核对公式。Word 可起草会议纪要、工作周报、产品需求文档、项目计划、项目建议书和正式信函，并按需排版中文公文。PPT 可制作团队工作汇报、员工培训和经验分享。三种格式均可从空白文件开始。技能随插件安装，你自己的同名 skill 优先。' } },
+  en: { meta: { title: 'OfficeSDK · Default style skills', description: 'Use Office Workspace to cite and combine selected files. Create and edit Word, Excel and PowerPoint files. In Excel, build trackers and budgets, update individual cells, and check formulas. In Word, draft meeting minutes, weekly reports, product requirements, project plans, proposals, and formal letters. Format Chinese official documents on request. In PowerPoint, create team updates, training decks, and knowledge-sharing presentations. All three can start from a blank file. The skills ship with the plugin, and your own skills of the same name take precedence.' } },
 });
 
 /**

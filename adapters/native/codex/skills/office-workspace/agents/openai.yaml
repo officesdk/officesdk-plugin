@@ -1,0 +1,4 @@
+interface:
+  display_name: "Office Workspace"
+  short_description: "跨文件引用 Word、Excel 和 PPT，核对来源并逐份保存"
+  default_prompt: "使用 $office-workspace，把我指定的销售表和会议纪要作为只读来源，更新已有汇报并新建复盘文档。"

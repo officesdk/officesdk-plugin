@@ -214,6 +214,37 @@ function bridgeFor(controller, views) {
   return { bridge, replies, opened, registry };
 }
 
+test('client: finish a saved generation in its existing tab, waiting for Harness to adopt the new version', async () => {
+  const tab = fakeController(), listeners = new Set();
+  const { bridge, registry, opened } = bridgeFor(tab);
+  const path = 'new.xlsx', signal = new AbortController().signal;
+  registry.add(sessionAddress('s1',path),tab);
+  Object.assign(tab, {
+    state:{handEdited:true}, lease:{id:'original'}, editRevision:2,
+    flushEditor:async()=>{}, whenReady:async()=>{},
+    subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
+    open(){assert.fail('the file watcher owns refresh');}
+  });
+  const probe = {kind:'generation-check',path,viewId:'original',version:'v1'};
+  const checked = await bridge.run('s1',probe,signal);
+  const refresh = {kind:'generation-refresh',path,...checked,version:'v2'};
+  tab.set({dirty:true});
+  await assert.rejects(bridge.run('s1',probe,signal), e=>e.code==='officesdk/source-changed');
+  tab.set({dirty:false});
+  tab.editRevision++;
+  await assert.rejects(bridge.run('s1',refresh,signal), e=>e.code==='officesdk/source-changed');
+  tab.editRevision--;
+  const result = bridge.run('s1',refresh,signal);
+  await tick();
+  assert.equal(listeners.size,1);
+  tab.savedVersion='v2'; tab.lease={id:'adopted'};
+  for(const change of listeners)change();
+  assert.equal((await result).version,'v2');
+  assert.equal(listeners.size,0);
+  assert.equal((await bridge.run('s1',refresh,signal)).viewId,'adopted');
+  assert.deepEqual(opened,[]);
+});
+
 test('client: the bridge records each call for its chat row: read outline, pages before approval, actual pages after', async () => {
   const deckOf = ids => ({ slides: ids.map(id => ({ id, shapes: [{ id: 't', name: `T-${id}`, left: 0, top: 0, width: 1, height: 1, text: `text ${id}` }] })) });
   let slides = ['a', 'b'], made = 0, release;
@@ -383,7 +414,7 @@ test('tools: model-facing tools call the service with the agent Session; save as
   };
   const approval = { request: async request => { asked.push(request); return 'allowed-once'; } };
   applyTools({ tools: { register: tool => tools.set(tool.name, tool) }, shimoPreview: service, get: name => name === 'approval' ? approval : undefined });
-  assert.deepEqual([...tools.keys()], ['presentation_plan', 'presentation_create', 'presentation_suggest_styles', 'presentation_read', 'presentation_edit', 'presentation_undo', 'presentation_save', 'document_create', 'document_read', 'document_edit', 'document_finish_project_table', 'document_finish_meeting_table', 'document_finish_proposal_table', 'document_save', 'spreadsheet_create', 'spreadsheet_read', 'spreadsheet_edit', 'spreadsheet_save', 'selection_rewrite', 'office_sources', 'office_team', 'office_workflow']);
+  assert.deepEqual([...tools.keys()], ['office_qa_check', 'office_qa_open', 'office_qa_repair', 'presentation_plan', 'presentation_create', 'presentation_suggest_styles', 'presentation_read', 'presentation_edit', 'presentation_undo', 'presentation_save', 'document_create', 'document_read', 'document_edit', 'document_finish_project_table', 'document_finish_meeting_table', 'document_finish_proposal_table', 'document_save', 'office_workspace', 'spreadsheet_create', 'spreadsheet_read', 'spreadsheet_edit', 'spreadsheet_save', 'selection_rewrite', 'office_sources', 'office_team', 'office_workflow']);
   const exec = { agent: { session: { id: 's9' } }, name: 'presentation_save', callId: 'c1', signal: new AbortController().signal };
   assert.deepEqual(await tools.get('presentation_read').execute({ path: 'a.pptx' }, exec), { deck: {} });
   await assert.rejects(tools.get('presentation_edit').execute({ path: 'a.pptx', summary: 'x', operations: [] }, exec), /invalid-edit: Operation 1: bad/);

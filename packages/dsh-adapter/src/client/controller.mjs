@@ -138,6 +138,7 @@ export class DocumentController {
       }
       if (typeof lease.platform === 'string') this.platform = lease.platform;
       this.savedVersion = lease.version;
+      this.workspaceHold=undefined;
       this.editRevision = lease.editRevision ?? 0;
       const url = new URL(hostUrl(lease.entry, this.base));
       url.searchParams.set('revision', String(revision));
@@ -456,7 +457,7 @@ export class DocumentController {
   propose(proposal, signal) {
     if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('Cancelled'));
     this.decision?.resolve(false);
-    if (this.state.aiPermission === 'always' && !proposal.danger) return Promise.resolve(true);
+    if (this.state.aiPermission === 'always' && !proposal.danger && !proposal.workspace) return Promise.resolve(true);
     return new Promise((resolve, reject) => {
       const clear = () => {
         signal?.removeEventListener('abort', abort);
@@ -552,6 +553,7 @@ export class DocumentController {
   print() { return this.agent('print'); }
 
   async saveOnLeave() {
+    if (this.workspaceHold) return;
     if (!this.state.ready || this.state.mode!=='edit' || this.state.backend!=='kit') return;
     await this.flushEditor({settle:true});
     if (this.state.dirty || this.state.unstaged) {
@@ -594,7 +596,7 @@ export class DocumentController {
   }
 
   autosaveReady() {
-    return Boolean(this.lease) && this.state.backend === 'kit' && this.state.mode === 'edit' && this.state.dirty && !this.autosavePaused && this.state.authorized === true;
+    return Boolean(this.lease) && this.state.backend === 'kit' && this.state.mode === 'edit' && this.state.dirty && !this.workspaceHold && !this.autosavePaused && this.state.authorized === true;
   }
 
   /** The Session may not write this file (now): the tab says read only, as if it had opened so, and reports no autosave failure. */
@@ -677,6 +679,7 @@ export class DocumentController {
     if (this.state.backend === 'kit') {
       if (result.version !== undefined) { this.savedVersion = result.version; this.lease.version = result.version; }
       if (result.saved && this.editRevision === editRevision) this.set({ dirty: false, lastSaveKind:auto?'auto':'manual', diskSaveConfirmed:true, saveOutside: undefined, saveNeedsApproval: undefined, overwritePrompt: undefined, ...this.cleared() });
+      if (result.saved && !auto && this.workspaceHold==='draft') this.workspaceHold=undefined;
       if (result.saved) this.set({ autosaveFailed: undefined });
     }
     else this.markSaved(result.version, result.editRevision);

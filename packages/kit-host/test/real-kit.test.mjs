@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,14 @@ const skip = binary && existsSync(binary) ? false : 'no Kit: set OFFICESDK_KIT_D
 test('the staged Kit opens a PPTX, reads it back and stops without leaving a process', { skip, timeout: 120_000 }, async t => {
   const dir = mkdtempSync(path.join(tmpdir(), 'real-kit-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Mac acceptance tests may use a verified cache for this Kit version. Isolate
+  // all writes and fail if APFS cannot clone it instead of copying gigabytes.
+  const cache = process.env.OFFICESDK_TEST_FONT_CACHE;
+  if (process.platform === 'darwin' && cache) {
+    const work = path.join(dir, 'work');
+    mkdirSync(work);
+    execFileSync('/bin/cp', ['-cR', path.resolve(cache), path.join(work, 'fonts')]);
+  }
   const deck = path.join(dir, 'deck.pptx');
   copyFileSync(path.join(repo, 'test', 'fixtures', 'sample.pptx'), deck);
   const kit = new KitProcess({ binary, work: path.join(dir, 'work') });

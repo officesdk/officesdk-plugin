@@ -55,12 +55,17 @@ async function shipNotices(destination, host, extraModules=[]) {
 async function prepend(file, code) {
   await fs.writeFile(file,code+'\n'+await fs.readFile(file,'utf8'));
 }
-try {
+async function pack() {
   await fs.mkdir(output,{recursive:true});
   await extractTar(createReadStream(sourceTar),layer,{gzip:true,strip:'package'});
   const base = await read(path.join(layer,'package.json'));
   if(base.name!=='@officesdk/officesdk-plugin-dsh'||base.version!==version) throw Error('Mismatched OfficeSDK source package');
   await prepareNativeScope({source,repo,layer,esbuild:build,obfuscator:requireTool('javascript-obfuscator')});
+  if (process.argv[4] === '--office-qa-only') {
+    // Isolate the pilot from the release routes, DSH catalog and normal host packages.
+    const officeQA=path.join(source,'packages/office-qa');
+    return await buildCodex({repo,scratch,layer,output,version:version+'-qa.local.1',build,shipNotices,officeQA});
+  }
   const dshBytes=await fs.readFile(sourceTar);
   routes.dsh.asset='officesdk-officesdk-plugin-dsh-'+version+'.tgz';
   routes.dsh.size=dshBytes.length;
@@ -162,4 +167,5 @@ try {
   // Route by the pinned engine manifest. Host-specific prerequisites are checked at setup.
   for (const route of Object.values(routes)) route.platforms = [...officeKit.platforms];
   await fs.writeFile(path.join(output,'routes.json'),JSON.stringify(routes,null,2)+'\n');
-} finally { await fs.rm(scratch,{recursive:true,force:true}); }
+}
+try { await pack(); } finally { await fs.rm(scratch,{recursive:true,force:true}); }

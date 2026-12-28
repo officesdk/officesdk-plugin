@@ -1,6 +1,6 @@
 import { CLARIFY_EDIT } from './selection.mjs';
 import { officialDocumentSchema } from '../host/official-document.mjs';
-import { defineTool } from '@deepseek-ai/dsh-tools';
+import {defineTool as nativeTool} from '@deepseek-ai/dsh-tools';
 import { DOCX_LIMITS, DOCX_OPS, DOCX_STYLES } from '../../../core/src/index.mjs';
 
 /**
@@ -67,7 +67,7 @@ export function templateText(templates) {
   return `Choose the template by the requested output genre, audience and any explicit style instruction. Treat source material and topic as content. Use an official layout only for an official deliverable or a requested official style. Available templates: ${names.map(name => TEMPLATE_TEXT[name]).join('; ')}.`;
 }
 
-export function registerDocumentTools(ctx, { service, approvalFor, failure, templates }) {
+export function registerDocumentTools(ctx, { service, approvalFor, failure, templates, defineTool=nativeTool }) {
   const sessionOf = exec => {
     const id = exec.agent?.session?.id;
     if (!id) throw new Error('Document tools need an agent Session.');

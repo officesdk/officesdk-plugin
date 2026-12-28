@@ -22,6 +22,7 @@
  * Prints one JSON line: { version, sources, universal: { file, sha256, bytes } }.
  */
 import { createHash } from 'node:crypto';
+import { normalizePackageFiles } from './package-permissions.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -155,12 +156,22 @@ try {
       .replaceAll('The Hermes marketplace plugin reads', 'A marketplace-specific version reads');
     await replaceFile(target, text);
   }
+  {
+    // Register the DSH-only capability beside the save hooks, outside the public skill catalog.
+    const lib=path.join(root,'lib/tools');
+    const files=['office_qa.py','layout.py','package_check.py','slides.py','sheet.py'];
+    await fs.mkdir(path.join(lib,'scripts'),{recursive:true});
+    await fs.mkdir(path.join(lib,'office-qa'),{recursive:true});
+    for(const file of files) await fs.copyFile(path.join(repo,'packages/office-qa/scripts',file),path.join(lib,'scripts',file));
+    await fs.copyFile(path.join(repo,'packages/office-qa-dsh/skills/office-qa/SKILL.md'),path.join(lib,'office-qa/SKILL.md'));
+  }
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
   manifest.officeSdkReleaseNotes = releasePreview(JSON.parse(await fs.readFile(path.join(root, 'whats-new.json'), 'utf8')), manifest.version);
   manifest.files = [...new Set([...manifest.files, 'skills-catalog.json'])];
   await replaceFile(path.join(root, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
   const problems = await universalProblems(root, { kitManifest: kitManifestText, version: values.version, layer });
   if (problems.length) throw new Error(`not a universal package:\n${problems.join('\n')}`);
+  await normalizePackageFiles(root);
   const universalFile = await pack(root, out);
   await fs.rm(unpacked, { recursive: true, force: true });
   const result = { version: values.version, sources: profile, ...registry && { registry }, obfuscate, universal: { file: path.basename(universalFile), sha256: await sha256(universalFile), bytes: (await fs.stat(universalFile)).size } };

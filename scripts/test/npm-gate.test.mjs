@@ -34,7 +34,7 @@ async function fixture({ pkg = {}, publicBase, edit } = {}) {
   await writeFile(join(root, 'package.json'), JSON.stringify(info));
   await writeFile(join(root, 'whats-new.json'), JSON.stringify({ v: 1, entries: [{ ...preview, version: section }] }));
   await writeFile(join(root, 'CHANGELOG.md'), `## ${section} — 2026-11-24\n### 更新要点\n- 新版功能\n### Highlights\n- New feature\n`);
-  const names = ['shimo-pptx', 'shimo-docx', 'shimo-xlsx'];
+  const names = ['shimo-pptx', 'shimo-docx', 'office-workspace', 'shimo-xlsx'];
   for (const name of names) { await mkdir(join(root, 'skills', name), { recursive: true }); await writeFile(join(root, 'skills', name, 'SKILL.md'), SKILL_MD); }
   await writeFile(join(root, 'skills-catalog.json'), skillCatalog(names, !publicBase ? { layer: 'full', remoteCatalog: false } : { layer: 'light' }));
   await writeFile(join(root, 'kit-manifest.json'), KIT_MANIFEST);
@@ -88,7 +88,7 @@ test('the allow file names no editor resources any more, and every rule has a re
 test('public skills in the package: no mirror needed, but the catalog must carry them complete with no remote catalog (261113)', async () => {
   const strict = await checks({}, { target: 'npmjs' });
   assert.deepEqual(strict.errors, []);
-  assert.ok(strict.notes.includes('sources: skills bundled in the package (shimo-pptx, shimo-docx, shimo-xlsx)'), strict.notes.join('\n'));
+  assert.ok(strict.notes.includes('sources: skills bundled in the package (shimo-pptx, shimo-docx, office-workspace, shimo-xlsx)'), strict.notes.join('\n'));
   const light = await checks({ edit: root => writeFile(join(root, 'skills-catalog.json'), skillCatalog(['shimo-pptx', 'shimo-docx'], { layer: 'light' })) }, { target: 'npmjs' });
   assert.ok(light.errors.includes('sources: skills are bundled but skills-catalog.json is not layer full with remoteCatalog false'), light.errors.join('\n'));
   const extra = await checks({ edit: async root => { await mkdir(join(root, 'skills/shimo-extra'), { recursive: true }); await writeFile(join(root, 'skills/shimo-extra/SKILL.md'), SKILL_MD); } }, { target: 'npmjs' });
